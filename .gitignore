@@ -1,0 +1,11 @@
+node_modules/
+dist/
+_site/
+.claude/
+.wrangler/
+.dev.vars
+.DS_Store
+*.log
+# Back-ups en exports bevatten persoonsgegevens: nooit committen
+zib-backup-*.json
+backups/
