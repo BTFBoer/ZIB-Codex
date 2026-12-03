@@ -19,6 +19,7 @@ import { CONTROLES } from './formats.js';
 import { ui, ordeJarenOverzicht, ingeklapt } from './uistate.js';
 import { organogramSVG, organogramNotitie } from './organogram.js';
 import { geldstromenTabel } from './geldstromen.js';
+import { dividendVolgensBelang } from '../engine/aandelenwijziging.js';
 import { overwinstBlok } from './overwinst.js';
 
 const kv = (paren) => `<dl class="kv">${paren.filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
@@ -38,8 +39,19 @@ function financieleTabel(ond, r, soort) {
     const posten = soort === 'balans'
       ? [['ev', 'Eigen vermogen'], ['bt', 'Balanstotaal'], ['va', 'Vlottende activa'], ['kvv', 'Kort vreemd vermogen']]
       : [['omzet', 'Omzet'], ['nettowinst', 'Nettowinst'], ['managementFee', 'Management fee (betaald)'], ['internDividend', 'Intern dividend (uitgekeerd)']];
-    const body = posten.filter(([k]) => jaren.some((y) => isIngevuld(ond.jaren?.[y]?.bzi?.[k])))
-      .map(([k, l]) => `<tr><td>${esc(l)}</td>${jaren.map((y) => `<td class="num">${isIngevuld(ond.jaren?.[y]?.bzi?.[k]) ? fmt.getal(num(ond.jaren[y].bzi[k])) : ''}</td>`).join('')}</tr>`).join('');
+    const analyse = r.ondernemingen.find((a) => a.id === ond.id);
+    const waarde = (y, k) => {
+      const j = analyse?.jaren[y];
+      if (!j) return null;
+      if (k === 'managementFee' || k === 'internDividend') return j.geldstroom[`${k}Bron`];
+      if (j.aggBalans && soort === 'balans') return ond.jaren?.[y]?.bzi?.[k];
+      if (j.aggVW && k === 'omzet') return ond.jaren?.[y]?.bzi?.omzet;
+      if (k === 'nettowinst' && !j.heeftResultaatinvoer) return null;
+      if (soort === 'balans') return j.heeftBalans ? j.bal[{ ev: 'EV', bt: 'TA', va: 'VA', kvv: 'KVV' }[k]] : null;
+      return j.heeftVW ? (k === 'omzet' ? j.vw.OMZET : j.winst.NW) : null;
+    };
+    const body = posten.filter(([k]) => jaren.some((y) => isIngevuld(waarde(y, k))))
+      .map(([k, l]) => `<tr><td>${esc(l)}</td>${jaren.map((y) => `<td class="num">${isIngevuld(waarde(y, k)) ? fmt.getal(num(waarde(y, k))) : ''}</td>`).join('')}</tr>`).join('');
     return `<div class="scroll"><table class="tabel"><thead><tr><th>${soort === 'balans' ? 'Balans' : 'Winst- en verliesrekening'} (${esc(ond.naam)}, totaalposten)</th>${jaren.map((y) => `<th class="num">${y}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
   const tot = (y) => (soort === 'balans' ? balansTotalen(ond.jaren?.[y]?.balans) : vwTotalen(ond.jaren?.[y]?.vw));
@@ -117,6 +129,9 @@ function kernBlok(d, r, kader) {
   if (isNul) {
     label = '0-verklaring';
     zin = r.nul?.conclusie || '';
+  } else if (hoofduitkomst(r).soort === 'open') {
+    label = 'Toetsinkomen nog te bepalen';
+    zin = hoofduitkomst(r).label + '.';
   } else if (r.beleid) {
     label = r.beleid.bewijs ? 'Uitkomst op basis van bewijsstuk' : 'Voorlopige rekenindicatie';
     zin = `${hoofduitkomst(r).label}. Ter beoordeling volgens de route van de geldverstrekker.`;
@@ -557,11 +572,17 @@ export function conceptFinancieel(d, r, ondId) {
   jarenC.forEach((y) => {
     const j = a.jaren[y];
     if (!j) return;
+    const v = j.resultaatverdeling;
+    if (v?.fout) regels.push(`- Toerekening resultaat ${y} open. ${v.fout}`);
+    else if (v) {
+      const f = v.fasen[0];
+      regels.push(`- Aandeel in het resultaat ${y}: ${e(v.winstVoor)} × ${fmt.pct(f.voor)} vóór ${fmt.datum(f.datum)} en ${e(v.winstNa)} × ${fmt.pct(f.na)} vanaf die datum, samen ${e(v.aandeel)}. Bron: ${v.winstBron}.`);
+    }
     [...j.winst.pos.map((x) => [x, 1]), ...j.winst.neg.map((x) => [x, -1])].forEach(([x, t]) => wc.push(`${x.label} ${y}: ${e(t * x.bedrag)}${x.toelichting ? ` (${x.toelichting})` : ''}`));
   });
   if (wc.length) regels.push(`- Correcties: ${wc.join('; ')}`);
   if (ouder) {
-    const fee = perJaar(jarenC, (y) => num(o.jaren?.[y]?.bzi?.managementFee) || null);
+    const fee = perJaar(jarenC, (y) => a.jaren[y]?.geldstroom.managementFeeBron);
     if (fee.length) {
       regels.push(`- Management fee aan ${ouder.naam}: ${fee.map(([y, v]) => {
         const ontv = ouder.jaren?.[y]?.geldstromen?.ontvangenFee?.[o.id];
@@ -596,13 +617,14 @@ export function conceptFinancieel(d, r, ondId) {
   regels.push('');
   const dividendRegels = [];
   if (ouder) {
-    const pctOuder = Math.min(1, Math.max(0, (isIngevuld(o.aandeelPct) ? num(o.aandeelPct) : 100) / 100));
-    const id = perJaar(jarenC, (y) => num(o.jaren?.[y]?.bzi?.internDividend) || null);
-    if (id.length && pctOuder < 1) dividendRegels.push(`- Intern dividend uitgekeerd (totaal): ${jaarLijst(id)}`);
-    if (id.length) {
-      dividendRegels.push(`- Uitgekeerd dividend aan ${ouder.naam}${pctOuder < 1 ? ` (${fmt.pct(pctOuder, 0)})` : ''}: ${id.map(([y, v]) => {
+    const id = perJaar(jarenC, (y) => a.jaren[y]?.geldstroom.internDividendBron);
+    if (id.some(([y]) => a.jaren[y].aandeel < 1 || a.jaren[y].aandelenwijziging)) dividendRegels.push(`- Intern dividend uitgekeerd (totaal): ${jaarLijst(id)}`);
+    const uitJaren = jarenC.filter((y) => isIngevuld(a.jaren[y]?.geldstroom.internDividendBron) || a.jaren[y]?.aandelenwijziging);
+    if (uitJaren.length) {
+      dividendRegels.push(`- Uitgekeerd dividend aan ${ouder.naam}: ${uitJaren.map((y) => {
         const ontv = ouder.jaren?.[y]?.geldstromen?.ontvangenDividend?.[o.id];
-        const deel = Math.round(v * pctOuder);
+        const deel = dividendVolgensBelang(a.jaren[y]);
+        if (deel === null) return `${y}: ${isIngevuld(ontv) ? `${e(ontv)} ontvangen volgens ${ouder.naam}; verdeling bij betaler open` : 'verdeling open'}`;
         return `${y}: ${e(deel)}${isIngevuld(ontv) ? ` (ontvangen volgens ${ouder.naam}: ${e(ontv)}${Math.abs(num(ontv) - deel) > 1 ? `, verschil ${e(deel - num(ontv))}` : ''})` : ''}`;
       }).join(', ')}`);
     }
@@ -616,6 +638,8 @@ export function conceptFinancieel(d, r, ondId) {
     if (bg.length) dividendRegels.push(`- Betaalbaar gesteld dividend (DGA in privé): ${bg.map(([y, v]) => `${y}: ${e(v)} (box 2: ${e(d.ib?.[y]?.perOnd?.[o.id]?.dividend)})`).join(', ')}`);
   }
   if (dividendRegels.length) regels.push('Dividend', ...dividendRegels, '');
+  const voorbeloning = perJaar(jarenC, (y) => d.ib?.[y]?.perOnd?.[o.id]?.voorbeloning);
+  if (voorbeloning.length) regels.push(`- Voorbeloning voorperiode BV (specificatie van het persoonlijke ROW): ${jaarLijst(voorbeloning)}`);
   const zk = zkLijst(d).filter((x) => x.ondId === o.id);
   if (zk.length) regels.push('ZK', ...zk.map((x) => `- ${zkTekst(x)}${x.toelichting ? ` (${x.toelichting})` : ''}`), '');
   return regels.join('\n').replace(/\n{3,}/g, '\n\n').trim();

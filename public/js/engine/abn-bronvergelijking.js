@@ -1,16 +1,20 @@
 import { gemiddelde, rond2 } from '../util.js';
 import { balansOntbreekt, heeftBedrag, heeftVW } from './financieel.js';
+import { dividendVolgensBelang } from './aandelenwijziging.js';
 
 const getal = (waarde) => heeftBedrag(waarde) ? Number(waarde) : null;
 
 function ontvangenMinderheidsdividend(ouder, jaar, opties, perId, structuur, zeggenschap, opgenomenInBron) {
   const j = ouder.jaren?.[jaar] || {};
   const aandeelOuder = zeggenschap(ouder.id, jaar)?.belangJaar(jaar) ?? 0;
-  const kandidaten = structuur.kinderen(ouder.id).filter((link) => link.pctJaar(jaar) > 0);
+  const kandidaten = structuur.kinderen(ouder.id).filter((link) => link.pctJaar(jaar) > 0 || perId.get(link.kind)?.jaren[jaar]?.belangFasen?.some((f) => f.voor > 0));
   const minderheidsLinks = kandidaten.filter((link) => {
     const kind = perId.get(link.kind);
     const belang = zeggenschap(link.kind, jaar);
-    return kind?.soort === 'VPB' && !opgenomenInBron(kind) && !kind.geconsolideerd && belang?.keten === false && belang.belangJaar(jaar) <= 0.5;
+    const fasen = kind?.jaren[jaar]?.belangFasen;
+    return kind?.soort === 'VPB' && !opgenomenInBron(kind) && !kind.geconsolideerd && (fasen
+      ? fasen.some((f) => !f.zeggenschapVoor && f.voor > 0 && f.voor <= 0.5 || !f.zeggenschapNa && f.na > 0 && f.na <= 0.5)
+      : belang?.keten === false && belang.belangJaar(jaar) <= 0.5);
   });
   if (!opties.minderheidsdividendInWinst || aandeelOuder <= 0) return 0;
   const totaal = getal(j.geldstroom?.totaalOntvangenDividend);
@@ -24,13 +28,23 @@ function ontvangenMinderheidsdividend(ouder, jaar, opties, perId, structuur, zeg
   let bekendeOntvangsten = 0;
   for (const link of minderheidsLinks) {
     const kind = perId.get(link.kind);
-    const betaald = getal(kind.jaren?.[jaar]?.geldstroom?.internDividendBron);
     const ontvangen = getal(j.geldstroom?.ontvangenDividend?.[link.kind]);
-    if (betaald === null || betaald < 0 || (ontvangen !== null && ontvangen < 0)) return null;
-    const aandeel = link.pctJaar(jaar);
-    nominaal += betaald * aandeel;
+    const child = kind.jaren?.[jaar];
+    let betaald = dividendVolgensBelang(child, link.pctJaar(jaar), !link.extra);
+    const fasen = child?.belangFasen;
+    if (fasen?.some((f) => f.zeggenschapVoor !== f.zeggenschapNa)) {
+      const wijziging = child.aandelenwijziging;
+      if (fasen.length !== 1 || link.extra || aandeelOuder !== 1 || kind.extraParents?.length || !wijziging
+        || wijziging.minderheid === null || ontvangen === null || betaald === null || Math.abs(betaald - ontvangen) > 0.01) return null;
+      nominaal += wijziging.minderheid;
+      aantoonbaar += wijziging.minderheid;
+      bekendeOntvangsten += ontvangen;
+      continue;
+    }
+    if (betaald === null || (ontvangen !== null && ontvangen < 0)) return null;
+    nominaal += betaald;
     heeftAlleOntvangsten &&= ontvangen !== null || betaald === 0;
-    aantoonbaar += Math.min(betaald * aandeel, ontvangen ?? 0);
+    aantoonbaar += Math.min(betaald, ontvangen ?? 0);
     bekendeOntvangsten += ontvangen ?? 0;
   }
   if (heeftAlleOntvangsten && (totaal === null || bekendeOntvangsten <= totaal + 0.01)) return rond2(aantoonbaar * aandeelOuder);
@@ -53,6 +67,12 @@ export function vergelijkAbnBronmodel(d, ctx, analyses, st, dga, zeggenschap, ov
   const opgenomenInBron = (a) => uitgesloten ? !uitgesloten.has(a.id) : a.meenemen;
   const relevanteBV = new Set(analyses.filter((a) => a.soort === 'VPB' && opgenomenInBron(a) && !a.geconsolideerd && ondernemingen.get(a.id)?.actief !== false).map((a) => a.id));
   const open = [];
+  const puntenOverdracht = [];
+  const controleDividend = (a, jaar, tekst, geraakt) => {
+    open.push(tekst);
+    if (geraakt) puntenOverdracht.push({ key: 'bronDividendOverdracht', ondId: a.id, jaar, paneel: 'diversen', label: 'Dividend bij gewijzigde aandelen',
+      bind: `ond:${a.id}.jaren.${jaar}.aandelenwijziging.dividendVoor`, tekst });
+  };
   const perJaar = {};
   if (dga?.factor !== 1 || !dga.compleet || !T.every((jaar) => Number.isFinite(dga.perJaar[jaar]?.inkomen))) open.push('De herleidbare loonreeks voor drie volledige boekjaren ontbreekt.');
   if ([...relevanteBV].some((id) => ondernemingen.get(id)?.holdingroute)) open.push('De ingestelde holdingroute wijkt af van dit horizontale bronmodel.');
@@ -71,28 +91,36 @@ export function vergelijkAbnBronmodel(d, ctx, analyses, st, dga, zeggenschap, ov
       const o = ondernemingen.get(a.id);
       if (!j?.actief || !j.meegeteld || o?.actief === false) continue;
       const belang = zeggenschap(a.id, jaar)?.belangJaar(jaar) ?? 0;
-      if (belang <= 0) continue;
+      if (belang <= 0 && !j.resultaatverdeling) continue;
       const brutoUit = getal(j.geldstroom?.dividendPriveBruto);
       const priveUit = getal(j.ibOnd?.dividend);
       const direct = st.hoofden.find((h) => h.id === a.id)?.pctJaar(jaar) ?? 0;
-      const toegerekend = brutoUit !== null ? brutoUit * direct : priveUit ?? 0;
-      if (direct > 0 && brutoUit !== null && priveUit !== null && Math.abs(toegerekend - priveUit) > 0.01) {
-        open.push(`${jaar}: het uitgekeerde dividend van ${a.naam} sluit niet aan op de privé-aangifte.`);
+      const directHoofd = st.hoofden.some((h) => h.id === a.id);
+      const berekendDividend = j.aandelenwijziging && directHoofd ? j.resultaatverdeling?.dividend?.aandeel ?? null : brutoUit !== null ? brutoUit * direct : null;
+      if (brutoUit > 0 && berekendDividend === null && priveUit === null) controleDividend(a, jaar, `${jaar}: tijdstip of ontvangst van het privédividend van ${a.naam} ontbreekt.`, j.aandelenwijziging);
+      const toegerekend = priveUit ?? berekendDividend ?? 0;
+      if (directHoofd && berekendDividend !== null && priveUit !== null && Math.abs(berekendDividend - priveUit) > 0.01) {
+        controleDividend(a, jaar, `${jaar}: het uitgekeerde dividend van ${a.naam} sluit niet aan op de privé-aangifte.`, j.aandelenwijziging);
       }
-      if (direct > 0) uitgekeerd += toegerekend;
+      if (directHoofd) uitgekeerd += toegerekend;
       if (!relevanteBV.has(a.id)) continue;
       uitkeringUitWinst += toegerekend;
       if (!j.heeftResultaatinvoer) open.push(`${jaar}: nettowinst ontbreekt bij ${a.naam}.`);
       else {
         const afschrijvingOnbekend = ctx.kader.cashflowCorrectie && Number(j.div.aflossingenLVV) > 0 && !j.div.cashflowNietToepassen
           && !(o.jaren?.[jaar]?.winstCorrecties || []).some((x) => x.type === 'cashflow' && heeftBedrag(x.bedrag))
-          && !heeftVW(j.vwRuw) && !heeftBedrag(o.jaren?.[jaar]?.bzi?.afschrijvingen);
+          && !heeftVW(j.vwRuw, o.jaren?.[jaar]?.bzi) && !heeftBedrag(o.jaren?.[jaar]?.bzi?.afschrijvingen);
         if (afschrijvingOnbekend) open.push(`${jaar}: afschrijvingen ontbreken voor de cashflowcorrectie bij ${a.naam}.`);
-        winst += j.winst.NWcor * belang;
+        if (j.resultaatverdeling?.fout) open.push(`${jaar}: ${a.naam}: ${j.resultaatverdeling.fout}`);
+        winst += j.resultaatverdeling ? j.resultaatverdeling.aandeel ?? 0 : j.winst.NWcor * belang;
         winstAanwezig = true;
       }
       const dividend = ontvangenMinderheidsdividend(a, jaar, opties, perId, st, zeggenschap, opgenomenInBron);
-      if (dividend === null) open.push(`${jaar}: ontvangen minderheidsdividend bij ${a.naam} vraagt een aansluiting op de betaalde dividenden en de belangen.`);
+      const belangGewijzigd = j.belangFasen?.length || st.kinderen(a.id).some((link) => perId.get(link.kind)?.jaren[jaar]?.belangFasen);
+      if (dividend === null) controleDividend(a, jaar, `${jaar}: ontvangen minderheidsdividend bij ${a.naam} vraagt een aansluiting op de betaalde dividenden en de belangen.`, belangGewijzigd);
+      else if (j.belangFasen && (dividend > 0 || !belang && opties.minderheidsdividendInWinst && getal(j.geldstroom.totaalOntvangenDividend) > 0)) {
+        controleDividend(a, jaar, `${jaar}: het ontvangen minderheidsdividend van ${a.naam} vraagt toerekening naar haar economische belang op de ontvangstdatums. Onderbouw dit afzonderlijk voor de groepsbeoordeling.`, true);
+      }
       else minderheidsdividend += dividend;
       if (balansOntbreekt(o?.jaren?.[jaar]).length || j.liqRuimte === null || (direct > 0 && j.solvRuimte === null)) balansCompleet = false;
       else {
@@ -108,7 +136,7 @@ export function vergelijkAbnBronmodel(d, ctx, analyses, st, dga, zeggenschap, ov
   }
   const l = perJaar[laatste];
   if (opties.overwinstMeenemen && opties.uitkeringsruimteMaximeren && l.uitkeringsruimte === null) open.push(`${laatste}: de balans voor de groepsuitkeringstoets is onvolledig.`);
-  if (open.length) return { perJaar, open: [...new Set(open)], horizontaal: null };
+  if (open.length) return { perJaar, open: [...new Set(open)], horizontaal: null, ...(puntenOverdracht.length ? { puntenOverdracht } : {}) };
 
   const gemiddeldeVan = (key) => gemiddelde(T.map((jaar) => perJaar[jaar][key]));
   const winstplafond = Math.max(0, Math.min(gemiddeldeVan('netto'), l.netto));

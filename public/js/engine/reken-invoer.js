@@ -51,12 +51,21 @@ export function rekenInvoerStatus(d, r) {
     dossier.push({ key, label, paneel: 'klant', bind: `beleidsinvoer.${kader}.${key}`, melding, blokkeert });
   const klantveld = (key, label, melding, bind = key, blokkeert = false) =>
     dossier.push({ key, label, paneel: 'klant', bind, melding, blokkeert });
+  for (const punt of r.bedrijfsverloop || []) {
+    klantveld('bedrijfsverloop', 'Bedrijfsoverdracht of beëindiging', punt.tekst, `ond:${punt.ondId}.${punt.jaar ? 'jaren.' + punt.jaar + '.van' : 'voortzetting.datum'}`, true);
+  }
   const dossierBedrag = (key, jaren, melding) => {
     const ontbreekt = jaren.filter((y) => !heeftBedrag(d.ib?.[y]?.[key]));
     if (ontbreekt.length) dossier.push({
       key, label: LABELS[key], paneel: 'invoer', bind: `ib.${ontbreekt[0]}.${key}`, jaren: ontbreekt, melding, blokkeert: true,
     });
   };
+  for (const p of r.bronpunten || []) {
+    const groep = byId.get(p.ondId);
+    if (!groep) continue;
+    groep.punten.push({ key: p.key, label: p.label, jaren: [p.jaar], paneel: p.paneel, bind: p.bind, melding: p.tekst, blokkeert: true });
+    if (!groep.jaren.includes(p.jaar)) groep.jaren.push(p.jaar);
+  }
   const voegToe = (o, key, jaren, bind, melding, blokkeert = false) => {
     if (!jaren.length) return;
     const groep = byId.get(o.id);

@@ -7,6 +7,51 @@ import { bedrag, veld, keuze, vink, tekstvak, melding, icoon } from './ui.js';
 
 const ondOpties = (d, filter = () => true) => (d.ondernemingen || []).filter(filter).map((o) => [o.id, o.naam || '(naamloos)']);
 
+export function historieOnderneming(d, o) {
+  const b = `ond:${o.id}`;
+  const v = o.voortzetting || {};
+  const kandidaten = ondOpties(d, (ander) => ander.id !== o.id);
+  return `<details class="historie-onderneming"${v.soort || o.einddatum ? ' open' : ''}>
+    <summary>Beëindiging, rechtsvormwijziging of overname</summary>
+    <div class="raster-3">
+      ${veld('Laatste dag eigen activiteiten', `${b}.einddatum`, o.einddatum, { type: 'datum' })}
+      ${keuze('Voortzetting', `${b}.voortzetting.soort`, { rechtsvormwijziging: 'Rechtsvormwijziging', overname: 'Overname' }, v.soort, { leeg: 'Geen', render: true })}
+      ${v.soort ? keuze('Voorganger in dit dossier', `${b}.voortzetting.voorgangerId`, kandidaten, v.voorgangerId, { leeg: 'Kies onderneming' }) : ''}
+      ${v.soort ? veld('Economische of fiscale ingangsdatum', `${b}.voortzetting.datum`, v.datum, { type: 'datum' }) : ''}
+      ${v.soort ? tekstvak('Toelichting en bewijsstukken', `${b}.voortzetting.toelichting`, v.toelichting, { rijen: 2 }) : ''}
+      ${v.soort ? vink('Continuïteit onderbouwd met stukken', `${b}.voortzetting.onderbouwd`, v.onderbouwd === true) : ''}
+    </div>
+  </details>`;
+}
+
+export function aandelenverloop(d, o, jaren, { bzi = false } = {}) {
+  if (soortOndernemer(o.rechtsvorm) !== 'VPB') return '';
+  const jd = (jaar) => o.jaren?.[jaar] || {};
+  const rij = (label, invoer) => `<tr><th scope="row">${esc(label)}</th>${jaren.map((y) => `<td class="invoer">${invoer(y, `ond:${o.id}.jaren.${y}`)}</td>`).join('')}</tr>`;
+  const percentage = (bind, waarde, label, terugval = '') => `<input type="text" inputmode="decimal" aria-label="${esc(label)}" data-bind="${esc(bind)}" data-type="pct" placeholder="${esc(terugval)}" value="${isIngevuld(waarde) ? esc(String(waarde).replace('.', ',')) : ''}">`;
+  const kinderen = bzi ? [] : (d.ondernemingen || []).filter((kind) =>
+    kind.parentId === o.id || kind.extraParents?.some((p) => p.id === o.id)
+    || jaren.some((y) => isIngevuld(jd(y).geldstromen?.ontvangenDividend?.[kind.id])));
+  const gewijzigd = jaren.some((y) => Object.values(jd(y).aandelenwijziging || {}).some(isIngevuld));
+  const grondslag = d.soort === 'ANALYSE' ? 'Volg voor Optimaal de winst exclusief deelnemingsresultaat en voor ABN AMRO de gekozen groepsbron.'
+    : kaderVoor(d).id === 'OPT' ? 'Gebruik de winst exclusief deelnemingsresultaat.'
+      : kaderVoor(d).id === 'ABN' ? 'Sluit aan op de gekozen groepsbron van ABN AMRO.' : '';
+  return `<details class="paneel aandeelverloop"${gewijzigd ? ' open' : ''}>
+    <summary>Belang, resultaat en dividend per boekjaar</summary>
+    <p>Registreer de overdrachtsdatum en het eerdere belang bij de onderneming waarvan de aandelen zijn overgedragen. Verandert alleen het belang in de bovenliggende holding? Vul hier de resultaatdelen en hun bron in en splits een eventuele bruto dividenduitkering volgens de uitkeringsbesluiten.</p>
+    <div class="scroll"><table class="kern-tabel" aria-label="Belang, resultaat en dividend per boekjaar"><thead><tr><th scope="col">Gegeven</th>${jaren.map((y) => `<th scope="col">${y}</th>`).join('')}</tr></thead><tbody>
+      ${bzi ? '' : rij('Belang aan einde boekjaar (%)', (y, b) => percentage(`${b}.aandeelPct`, jd(y).aandeelPct, `Belang aan einde boekjaar ${y} (%)`, o.aandeelPct ?? 100))}
+      ${rij('Overdrachtsdatum', (y, b) => `<input type="date" aria-label="Overdrachtsdatum ${y}" data-bind="${esc(b)}.aandelenwijziging.datum" data-type="datum" value="${esc(jd(y).aandelenwijziging?.datum || '')}">`)}
+      ${rij('Belang vóór overdracht (%)', (y, b) => percentage(`${b}.aandelenwijziging.voorPct`, jd(y).aandelenwijziging?.voorPct, `Belang vóór overdracht ${y} (%)`))}
+      <tr class="kern-tussenkop"><th colspan="${jaren.length + 1}">Nettoresultaat na correcties<small>Gebruik de werkelijke bedragen per periode, inclusief verlies. ${grondslag}</small></th></tr>
+      ${[['winstVoor', 'Nettoresultaat vóór overdracht'], ['winstNa', 'Nettoresultaat vanaf overdracht']].map(([k, label]) => rij(label, (y, b) => bedrag(`${b}.aandelenwijziging.${k}`, jd(y).aandelenwijziging?.[k], { label: `${label} ${y}` }))).join('')}
+      ${rij('Bron van de resultaatverdeling', (y, b) => `<input type="text" aria-label="Bron van de resultaatverdeling ${y}" placeholder="Document, rekening of pagina" data-bind="${esc(b)}.aandelenwijziging.winstBron" data-type="tekst" value="${esc(jd(y).aandelenwijziging?.winstBron || '')}">`)}
+      <tr class="kern-tussenkop"><th colspan="${jaren.length + 1}">Dividend<small>Gebruik de uitkeringsbesluiten of de werkelijk geboekte ontvangst bij de ontvangende onderneming.</small></th></tr>
+      ${[['dividendVoor', 'Bruto dividend vóór overdracht'], ['dividendNa', 'Bruto dividend na overdracht']].map(([k, label]) => rij(label, (y, b) => bedrag(`${b}.aandelenwijziging.${k}`, jd(y).aandelenwijziging?.[k], { label: `${label} ${y}` }))).join('')}
+      ${kinderen.map((kind) => rij(`Ontvangen dividend van ${kind.naam || 'deelneming'}`, (y, b) => bedrag(`${b}.geldstromen.ontvangenDividend.${kind.id}`, jd(y).geldstromen?.ontvangenDividend?.[kind.id], { label: `Ontvangen dividend van ${kind.naam || 'deelneming'} ${y}` }))).join('')}
+    </tbody></table></div></details>`;
+}
+
 export function paneelRC(d, r) {
   const rc = d.rc || {};
   return `<div class="paneel"><h2>Rekening-courant directie</h2>

@@ -72,6 +72,7 @@ export function balk(actief) {
   const extra = (key) => (key === 'mijn-taken' ? teller : '');
   const meerActief = MENU_MEER.some(([, , key]) => key === actief);
   return `<header class="balk"><div class="balk-binnen">
+    <button type="button" class="naar-inhoud" data-actie="naar-inhoud">Naar werkblad</button>
     <a class="woordmerk" href="#/klanten" title="Naar aanvragen"><span class="woordmerk-teken" aria-hidden="true">${icoon('reken')}</span><span class="woordmerk-tekst"><b>ZIB</b><span>Zakelijk inkomen</span></span></a>
     <nav class="menu" aria-label="Hoofdmenu">
       ${MENU_HOOFD.map((m) => menuLink(m, actief, extra(m[2]))).join('')}
@@ -117,8 +118,8 @@ export function banners() {
   } else if (state.modus === 'lokaal' && !(globalThis.ZIB_ARTIFACT && drive.status === 'ok')) {
     const verborgen = (() => { try { return sessionStorage.getItem('zib.banner.lokaal') === '1'; } catch { return false; } })();
     if (!verborgen) {
-      out.push(`<div class="melding info">Je dossiers staan alleen in deze browser en gaan niet naar een server. Maak regelmatig een back-up via Downloads.
-        <button class="knop link klein" data-actie="verberg-banner">Verbergen</button></div>`);
+      out.push(`<div class="melding info opslag-banner"><span>Je dossiers staan alleen in deze browser. <a href="#/downloads">Back-up maken</a></span>
+        <button class="knop link klein" data-actie="verberg-banner" aria-label="Opslagmelding verbergen">${icoon('sluit')}</button></div>`);
     }
   }
   if (state.opslag.status === 'fout') {

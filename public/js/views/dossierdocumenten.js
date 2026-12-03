@@ -126,12 +126,16 @@ export function renderDossierDocumenten(d, r, docs, { magBeoordelen = false } = 
   const datum = r?.datum ? String(r.datum).split('-').reverse().join('-') : '';
   const eisen = (r?.vereisten?.teksten || []).join(' ');
   const kader = r?.kaderCfg?.kort || r?.kaderNaam || '';
+  const oefenpakket = d.demo && d.id === 'dos_demo_bijzonder_getijwerk'
+    ? 'ZIB-oefendossier-0157-Getijwerk.zip'
+    : d.demo && /^ZIB-2026-015[0-5]$/.test(d.nummer) && d.id.startsWith('dos_demo_bijzonder_') ? 'ZIB-oefendossiers-0150-0155.zip' : '';
   return `<div class="paneel doc-kop">
     <div class="paginakop" style="margin:0 0 6px"><h2>Benodigde stukken</h2>
       ${ov.ontbrekend.length ? `<button type="button" class="knop sec" data-actie="mail-adviseur">${icoon('mail')}Ontbrekende stukken mailen naar adviseur</button>` : ''}</div>
     <p class="doc-telling">${pil(t.ontbreekt ? 'attentie' : 'akkoord', `${t.ontbreekt} ${t.ontbreekt === 1 ? 'ontbreekt' : 'ontbreken'}`)} ${pil('info', `${t.teBeoordelen} te beoordelen`)} ${pil('akkoord', `${t.akkoord} akkoord`)}
       <span class="dempen klein">van ${t.benodigd} benodigde ${t.benodigd === 1 ? 'stuk' : 'stukken'}</span></p>
     ${eisen ? `<p class="dempen klein">Berekeningsdatum ${esc(datum)}${kader ? ` (${esc(kader)})` : ''}: ${esc(eisen)}</p>` : ''}
+    ${oefenpakket ? `<p><a class="knop sec klein" href="https://github.com/BTFBoer/ZIB-Codex/blob/main/voorbeelden/${oefenpakket}" target="_blank" rel="noopener noreferrer">${icoon('document')}Jaarstukken en leeswijzer (privé-GitHub)</a></p>` : ''}
     <p class="dempen klein">${magBeoordelen
     ? 'Als acceptant zet je Benodigd uit als een stuk niet nodig is en geef je akkoord of niet akkoord. Bij niet akkoord vul je een toelichting in en gaat het stuk weer open.'
     : 'Alleen de acceptant kan Benodigd uitzetten en stukken akkoord of niet akkoord geven.'}

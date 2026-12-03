@@ -164,6 +164,7 @@ export function rekenGrondslag(d, r = bereken(d)) {
   // Ontbrekende invoer maakt de uitkomst voorlopig, maar verbergt de berekende bedragen niet.
   const blokkeert = open.some((p) => p.blokkeert) || r.bron === 'open' || r.inkomensanalyse;
   const referentie = r.inkomen?.abnVaststelling ?? null;
+  const broncontroleOpen = r.bron === 'open' && (r.bronpunten?.length || r.bedrijfsverloop?.length);
   const basis = beleid ? beleid.perJaar : r.inkomen?.perJaar;
   const perJaar = jaren.filter((jaar) => Number.isFinite(basis?.[jaar]) && !r.inkomensanalyse).map((jaar) => ({
     jaar, waarde: basis[jaar], type: 'eur', controlejaar: jaar === r.C,
@@ -175,8 +176,8 @@ export function rekenGrondslag(d, r = bereken(d)) {
     stappen: rekenstappen(r), regels: k.regels || [], aannames: k.aannames || [], ontbreekt: open,
     voorwaarden: beleid?.checks || [],
     uitkomst: {
-      berekend: beleid ? bedrag(beleid.indicatie) : r.inkomensanalyse ? null : bedrag(r.berekend),
-      toetsinkomen: beleid ? (beleid.bewijs && r.status !== 'niet_akkoord' ? bedrag(beleid.bedrag) : null) : r.inkomensanalyse ? null : bedrag(r.toetsinkomen),
+      berekend: broncontroleOpen ? null : beleid ? bedrag(beleid.indicatie) : r.inkomensanalyse ? null : bedrag(r.berekend),
+      toetsinkomen: broncontroleOpen ? null : beleid ? (beleid.bewijs && r.status !== 'niet_akkoord' ? bedrag(beleid.bedrag) : null) : r.inkomensanalyse ? null : bedrag(r.toetsinkomen),
       vastgesteld: beleid && !beleid.bewijs || r.inkomensanalyse ? null : bedrag(r.vastgesteld),
       indicatie: beleid ? bedrag(beleid.indicatie) : null, bewijs: beleid?.bewijs ?? null, referentie,
       open: blokkeert || (beleid?.methode === 'extern' && !beleid.bewijs),

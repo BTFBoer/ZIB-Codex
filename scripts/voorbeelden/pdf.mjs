@@ -14,6 +14,7 @@ import { bouwContext, enkelvoudigHtml, titelVan, periodeVan, persoonNaam } from 
 import { tekstenVoor } from './pdf-teksten.mjs';
 import { bouwConsContext, geconsolideerdHtml, titelCons } from './pdf-geconsolideerd.mjs';
 import { maakOverzicht } from './pdf-overzicht.mjs';
+import { periodespecificatieHtml } from './pdf-periodespecificatie.mjs';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(hier, '..', '..');
@@ -41,16 +42,21 @@ export function documentenLijst(m) {
     for (const o of volgorde) {
       for (const p of o.perioden) {
         const y = p.sleutel;
-        if (y < 2023) continue;
+        if (y < (v.jaarstukkenVanaf ?? 2023)) continue;
         const soort = p.status === 'tussentijds' ? 'tussentijds' : 'enkelvoudig';
         const titel = soort === 'tussentijds' ? `Tussentijdse cijfers ${p.tot.slice(0, 4)}` : `Jaarrekening ${jaar(p)} (enkelvoudig)`;
         lijst.push({ v, soort, o, y, titel, map, bestand: bestandsNaam(o.naam, titel) });
       }
     }
+    for (const specificatie of v.specificaties || []) {
+      const o = v.ondernemingen.find((o) => o.id === specificatie.onderneming);
+      const { titel, jaar: y } = specificatie;
+      lijst.push({ v, soort: 'periodespecificatie', o, y, titel, map, bestand: bestandsNaam(o.naam, titel), specificatie });
+    }
     for (const c of v.consolidaties || []) {
       const moeder = v.ondernemingen.find((o) => o.id === c.moeder);
       for (const p of c.perioden) {
-        if (p.sleutel < 2023 || p.status === 'tussentijds') continue;
+        if (p.sleutel < (v.jaarstukkenVanaf ?? 2023) || p.status === 'tussentijds') continue;
         const titel = `Jaarrekening ${jaar(p)} (geconsolideerd)`;
         lijst.push({ v, soort: 'geconsolideerd', cons: c, o: moeder, y: p.sleutel, titel, map, bestand: bestandsNaam(moeder.naam, titel) });
       }
@@ -75,6 +81,7 @@ function diepte(v, o) {
 }
 
 export function htmlVoor(m, doc, toc) {
+  if (doc.soort === 'periodespecificatie') return periodespecificatieHtml(doc);
   const teksten = tekstenVoor(doc.v.sleutel);
   if (doc.soort === 'geconsolideerd') {
     const cctx = bouwConsContext({ m, v: doc.v, c: doc.cons, y: doc.y, teksten });

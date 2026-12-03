@@ -325,7 +325,7 @@ export function renderAanvragen(afgerond) {
   const eigen = ui.aanvragen.kolommen;
   const zichtbaar = new Set(zichtbareKolommen(afgerond).map((k) => k.k));
   const chips = afgerond ? '' : SNELFILTERS.map(([k, label, test]) => {
-    if (k === 'beleid-voorbeelden') return '';
+    if (['beleid-voorbeelden', 'telaat', 'bijna', 'taken'].includes(k)) return '';
     const n = basis.filter((d) => test(d, vandaag)).length;
     if (!n && ui.aanvragen.snel !== k) return '';
     return `<button type="button" class="snelfilter ${k}${ui.aanvragen.snel === k ? ' actief' : ''}" data-actie="snelfilter" data-snel="${k}" aria-pressed="${ui.aanvragen.snel === k}">${esc(label)} <b>${n}</b></button>`;
@@ -333,16 +333,12 @@ export function renderAanvragen(afgerond) {
   const urgentie = SNELFILTERS.filter(([k]) => ['telaat', 'bijna', 'taken'].includes(k));
   return `<section class="werkstart geen-print" aria-labelledby="werkstart-titel">
     <div class="werkstart-inhoud">
-      <div class="werkstart-label"><span></span> ZIB · WERKRUIMTE</div>
       <h1 id="werkstart-titel">Aanvragen</h1>
-      <p>Van jaarcijfers naar een onderbouwd toetsinkomen.</p>
+    </div>
       <div class="werkstart-acties">
         <button class="knop" data-actie="nieuwe-aanvraag">${icoon('plus')} Nieuwe aanvraag</button>
-        <a class="knop sec" href="#/toetskaders">${icoon('boek')} Toetskaders</a>
         ${!afgerond && kanBeleidsvoorbeeldenLaden() ? `<button type="button" class="knop sec" data-actie="beleid-voorbeelden-laden" aria-pressed="${ui.aanvragen.snel === 'beleid-voorbeelden'}">${icoon('map')} Oefendossiers</button>` : ''}
       </div>
-    </div>
-    <div class="werkstart-illustratie" aria-hidden="true"><span></span><span></span><span></span><span></span><svg viewBox="0 0 360 110" preserveAspectRatio="none"><path d="M0 99 61 73 113 83 175 49 231 58 285 21 360 9" /><circle cx="285" cy="21" r="5" /></svg></div>
   </section>
   ${afgerond ? '' : `<div class="werkstart-kaarten geen-print" aria-label="Dossiers die aandacht vragen">
     ${urgentie.map(([k, label, test], i) => {
@@ -353,10 +349,10 @@ export function renderAanvragen(afgerond) {
       </button>`;
     }).join('')}
   </div>`}
-  <div class="viiz-tabs geen-print" role="tablist">
-      <a href="#/klanten" role="tab" class="${afgerond ? '' : 'actief'}" aria-selected="${!afgerond}">Nieuwe en lopende aanvragen <span class="teller">${lopend}</span></a>
-      <a href="#/klanten/afgerond" role="tab" class="${afgerond ? 'actief' : ''}" aria-selected="${afgerond}">Afgeronde aanvragen <span class="teller">${klaar}</span></a>
-    </div>
+  <nav class="viiz-tabs geen-print" aria-label="Aanvraagstatus">
+      <a href="#/klanten" class="${afgerond ? '' : 'actief'}"${afgerond ? '' : ' aria-current="page"'}>Lopende aanvragen <span class="teller">${lopend}</span></a>
+      <a href="#/klanten/afgerond" class="${afgerond ? 'actief' : ''}"${afgerond ? ' aria-current="page"' : ''}>Afgeronde aanvragen <span class="teller">${klaar}</span></a>
+    </nav>
     <div class="grid-paneel">
       <div class="grid-toolbar geen-print">
         <div class="zoekveld">${icoon('zoek')}<input class="zoek" type="search" placeholder="Zoek op naam, dossiernummer, aanvraagnummer, onderneming of KvK" value="${esc(filters.zoek)}" data-filter="zoek" aria-label="Zoeken"></div>

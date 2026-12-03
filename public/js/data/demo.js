@@ -3,6 +3,7 @@
 import { balansTotalen } from '../engine/financieel.js';
 import { renewiRecords } from './demo-renewi.js';
 import { bijzondereRecords } from './demo-bijzonder.js';
+import { concernRecords } from './demo-concern.js';
 import { iconRecords } from './demo-icon.js';
 import { praktijkRecords } from './demo-praktijk.js';
 import { groepRecords } from './demo-groepen.js';
@@ -514,7 +515,7 @@ export function beleidVoorbeelden() {
 
 /** Alle oefendossiers die los van de basisdemo kunnen worden aangevuld. */
 export function oefenRecords() {
-  return [...beleidVoorbeelden(), ...praktijkRecords(), ...groepRecords(), ...iconRecords(), ...bijzondereRecords()];
+  return [...beleidVoorbeelden(), ...praktijkRecords(), ...groepRecords(), ...iconRecords(), ...bijzondereRecords(), ...concernRecords()];
 }
 
 export function demoRecords() {

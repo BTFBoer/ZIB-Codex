@@ -24,7 +24,11 @@ export function balansTotalen(b = {}) {
 }
 
 export function heeftBalans(b = {}) {
-  return Object.values(b).some((x) => num(x) !== 0);
+  const posten = Object.entries(b).filter(([, v]) => heeftBedrag(v));
+  if (posten.some(([, v]) => Number(v) !== 0)) return true;
+  // Een nihilbalans na staking heeft aan beide zijden een expliciet vastgelegde nul.
+  return posten.some(([k]) => /^(iva|mva|fva|vord|debiteuren$|liquideMiddelen$|voorraden$|onderhandenWerk$|effecten$)/.test(k))
+    && posten.some(([k]) => /^(ev|vz|ll|kl)/.test(k));
 }
 
 export function vwTotalen(w = {}) {
@@ -43,25 +47,24 @@ export function vwTotalen(w = {}) {
   return { OMZET: v('omzet'), BRUTO, AFSCHRIJVINGEN, KOSTEN, BEDRIJFSRESULTAAT, FIN, BUITENGEWOON, RVB, NW, KOSTPRIJS };
 }
 
-export function heeftVW(w = {}) {
-  return Object.entries(w).some(([k, x]) => k !== 'prognose' && k !== 'fte' && num(x) !== 0);
+export function heeftVW(w = {}, agg = {}) {
+  const posten = Object.entries(w).filter(([k, x]) => k !== 'prognose' && k !== 'fte' && heeftBedrag(x));
+  if (posten.some(([, x]) => Number(x) !== 0)) return true;
+  const opbrengst = (key) => key === 'omzet' || key === 'overigeOpbrengsten';
+  return posten.some(([k]) => opbrengst(k))
+    && (!heeftAggVW(agg) || posten.some(([k]) => !opbrengst(k) && k !== 'vpb'));
 }
 
 /** Een expliciet nulresultaat is invoer. Bij totaalposten volstaat alleen omzet niet. */
 export function heeftResultaatinvoer(jd = {}) {
   const agg = jd.bzi || {};
-  return heeftResultaatDetail(jd) || heeftBedrag(agg.nettowinst)
+  return heeftVW(jd.vw, agg) || heeftBedrag(agg.nettowinst)
     || (heeftBedrag(agg.resultaatVoorBelasting) && heeftBedrag(agg.vpb));
-}
-
-function heeftResultaatDetail(jd) {
-  return heeftVW(jd.vw) || (!heeftAggVW(jd.bzi) && Object.entries(jd.vw || {}).some(([k, x]) =>
-    k !== 'prognose' && k !== 'fte' && heeftBedrag(x)));
 }
 
 export function heeftResultaatVoorBelasting(jd = {}) {
   const agg = jd.bzi || {};
-  return heeftResultaatDetail(jd) || heeftBedrag(agg.resultaatVoorBelasting)
+  return heeftVW(jd.vw, agg) || heeftBedrag(agg.resultaatVoorBelasting)
     || (heeftBedrag(agg.nettowinst) && heeftBedrag(agg.vpb));
 }
 
@@ -123,7 +126,7 @@ export function totalenJaar(jd = {}) {
   const w = jd.vw || {};
   const agg = jd.bzi || {};
   const detailB = heeftBalans(b);
-  const detailW = heeftVW(w);
+  const detailW = heeftVW(w, agg);
   const aggB = !detailB && heeftAggBalans(agg);
   const aggW = !detailW && heeftAggVW(agg);
   let bal;

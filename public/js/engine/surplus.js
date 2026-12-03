@@ -39,11 +39,12 @@ export function verdeelSurplusWerkkapitaal(dossier, r, st, bel) {
     }
     return beste;
   };
-  const voorouders = (id, pad = new Set()) => (ouders.get(id) || []).flatMap((l) => (pad.has(l.ouder) ? [] : [l.ouder, ...voorouders(l.ouder, new Set([...pad, id]))]));
+  const voorouders = (id, y, pad = new Set()) => (ouders.get(id) || []).flatMap((l) =>
+    pad.has(l.ouder) || l.pctJaar(y) <= 0 ? [] : [l.ouder, ...voorouders(l.ouder, y, new Set([...pad, id]))]);
   const factorVoor = (gever, ontvanger, y) => {
-    if (ketenBelang(gever, ontvanger, y) !== null) return 1;
+    if (ketenBelang(gever, ontvanger, y) > 0) return 1;
     let beste = null;
-    for (const h of [ontvanger, ...voorouders(ontvanger)]) {
+    for (const h of [ontvanger, ...voorouders(ontvanger, y)]) {
       const k = ketenBelang(h, gever, y);
       if (k !== null && k > 0) beste = Math.max(beste ?? 0, k);
     }
@@ -65,7 +66,8 @@ export function verdeelSurplusWerkkapitaal(dossier, r, st, bel) {
       const KVV = num(j.KVVcor);
       const EV = num(j.EVcor);
       const TV = num(j.TVcor);
-      const meerderheid = bel.get(a.id)?.keten === true && (bel.get(a.id)?.belangJaar(y) ?? 0) > 0.5;
+      const belang = bel.get(a.id);
+      const meerderheid = belang?.ketenJaar(y) && belang.belangJaar(y) > 0.5;
       // Ruimte: wat de vennootschap kan missen zonder zelf onder de normen te zakken.
       const liqRuimte = VA - crNorm * KVV;
       const solvRuimte = (EV - svNorm * TV) / (1 - svNorm);

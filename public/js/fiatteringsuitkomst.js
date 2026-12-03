@@ -8,6 +8,9 @@ export function blokkadeUitkomst(dossier) {
   }
   if (dossier.soort !== 'IKV') return '';
   const uitkomst = bereken(dossier);
+  if (uitkomst.bron === 'open' && (uitkomst.bronpunten?.length || uitkomst.bedrijfsverloop?.length)) {
+    return (uitkomst.bronpunten[0] || uitkomst.bedrijfsverloop[0]).tekst;
+  }
   // ZIB toont het inkomen altijd; voor de formele vastlegging moet het gezamenlijke DGA-loon wel sluitend zijn,
   // tenzij het inkomen is vastgesteld met het groepsmodel van ABN AMRO of als gemotiveerd afwijkend inkomen.
   const dga = uitkomst.inkomen?.dgaGezamenlijk;

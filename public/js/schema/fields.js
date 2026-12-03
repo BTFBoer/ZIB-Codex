@@ -216,6 +216,8 @@ export const DIVERSEN_RIJEN = [
   { k: 'balansOverigNegatief', label: 'Overige negatieve correctie EV en balanstotaal' },
 
   { t: 'kop', label: 'Overige gegevens' },
+  { k: 'managementFeeBetaald', label: 'Managementvergoeding betaald aan de directe moeder', soorten: ['VPB'],
+    hint: 'Specificatie van de vergoeding die al als kosten in de V&W staat. Vul het werkelijk betaalde bedrag in.' },
   { k: 'dividenduitkering', label: 'Dividenduitkering door de onderneming in het boekjaar', soorten: ['VPB'] },
 ];
 
@@ -242,6 +244,8 @@ export function veldZichtbaar(def, kader, soort) {
 export const IB_ONDERNEMING_RIJEN = [
   { k: 'sfw', label: 'Saldo fiscale winst', soorten: ['IB'] },
   { k: 'loon', label: 'Loon uit dienstbetrekking (DGA)', soorten: ['VPB'] },
+  { k: 'voorbeloning', label: 'Waarvan voorbeloning in de voorperiode van de BV', soorten: ['VPB'],
+    hint: 'Specificatie van het bedrag in het persoonlijke resultaat uit overige werkzaamheden over dit kalenderjaar.' },
   { k: 'bijtelling', label: 'Bijtelling privégebruik auto', hint: 'Als positief bedrag invullen; wordt in mindering gebracht.' },
   { k: 'dividend', label: 'Ontvangen dividend (box 2, bruto)', soorten: ['VPB'] },
 ];
@@ -250,7 +254,7 @@ export const IB_PERSOON_RIJEN = [
   { k: 'voorStart', label: 'Looninkomsten vóór starten onderneming', hint: 'Excl. eenmalige (ontslag)vergoedingen.' },
   { k: 'naast', label: 'Looninkomen naast/tijdens ondernemerschap' },
   { k: 'uitkeringen', label: 'Inkomensvervangende uitkeringen' },
-  { k: 'row', label: 'Resultaat uit overige werkzaamheden' },
+  { k: 'row', label: 'Resultaat uit overige werkzaamheden', hint: 'Netto kalenderjaarbedrag uit de IB-aangifte, inclusief eventuele voorbeloning in de voorperiode van een BV.' },
   { k: 'box3', label: 'Box 3: vrij beschikbaar vermogen per 31-12' },
 ];
 

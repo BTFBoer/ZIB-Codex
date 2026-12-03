@@ -47,7 +47,7 @@ function bronLink(bron) {
 function invoerLink(d, punt) {
   if (punt.bind?.startsWith('beleidsinvoer.')) return 'Bij Beleidsinvoer in dit toetskader';
   const tab = punt.paneel || (punt.pad?.startsWith('ib.') ? 'ib' : punt.ondId ? 'invoer' : 'klant');
-  const labels = { klant: 'Klantgegevens', invoer: 'Cijfers invoeren', ib: 'IB-aangifte', documenten: 'Documenten', fiat: 'Fiattering' };
+  const labels = { klant: 'Klantgegevens', invoer: 'Cijfers invoeren', vw: 'Winst en verlies', balans: 'Balans', diversen: 'Diversen', ib: 'IB-aangifte', documenten: 'Documenten', fiat: 'Fiattering' };
   return labels[tab] ? `<a href="${esc(kerninvoerPad(d, tab, punt.ondId, punt.bind || punt.pad))}">${labels[tab]}</a>` : '';
 }
 

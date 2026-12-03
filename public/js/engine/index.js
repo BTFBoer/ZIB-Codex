@@ -8,6 +8,9 @@ import { beoordeelNul, zkLijst } from './nulverklaring.js';
 import { Trace, cel, g, p, lijstF, laagsteF } from './trace.js';
 import { documentenlijst } from '../schema/documenten.js';
 import { balansOntbreekt, heeftBedrag, heeftResultaatinvoer, totalenJaar } from './financieel.js';
+import { bedrijfsverloop } from './bedrijfsverloop.js';
+import { dividendVolgensBelang, controleerAandelenwijzigingen, resultaatPerFase, dividendPerFase } from './aandelenwijziging.js';
+import { controleerBronperioden } from './bronperioden.js';
 import { num, rond, rond2, gemiddelde, isIngevuld, todayISO, naamAanvrager } from '../util.js';
 import { toetsBeleidsprofiel } from './beleid.js';
 import { rekenInvoerStatus } from './reken-invoer.js';
@@ -193,24 +196,28 @@ export function belangen(dossier, st = structuur(dossier), { telt = () => true, 
   const onds = dossier.ondernemingen || [];
   const byId = new Map(onds.map((o) => [o.id, o]));
   const hoofdIds = new Set(st.hoofden.map((h) => h.id));
-  const pctL = (l) => (jaar && l.pctJaar ? l.pctJaar(jaar) : l.pct);
-  // Zeggenschap: hoofdbedrijven direct, daarna herhaald over de deelnemingen tot er niets meer verandert.
-  const keten = new Map();
-  st.hoofden.forEach((h) => {
-    const o = byId.get(h.id);
-    const pct = jaar && h.pctJaar ? h.pctJaar(jaar) : h.pct;
-    keten.set(h.id, o?.rechtsvorm === 'EZ' || pct > 0.5 || o?.zeggenschap === true);
-  });
-  for (let n = 0, gewijzigd = true; gewijzigd && n < 12; n += 1) {
-    gewijzigd = false;
-    onds.forEach((o) => {
-      if (hoofdIds.has(o.id)) return;
-      const inn = st.links.filter((l) => l.kind === o.id);
-      const share = inn.reduce((s, l) => s + (keten.get(l.ouder) ? pctL(l) : 0), 0);
-      const k = share > 0.5 || (o.zeggenschap === true && inn.some((l) => keten.get(l.ouder)));
-      if (keten.get(o.id) !== k) { keten.set(o.id, k); gewijzigd = true; }
-    });
-  }
+  const perJaar = new Map();
+  const zeggenschap = (y) => {
+    if (perJaar.has(y)) return perJaar.get(y);
+    const keten = new Set();
+    const pct = (relatie) => y ? relatie.pctJaar(y) : relatie.pct;
+    for (const h of st.hoofden) {
+      const o = byId.get(h.id);
+      if (o.rechtsvorm === 'EZ' || pct(h) > 0.5 || o.zeggenschap === true) keten.add(h.id);
+    }
+    // Elke uitbreiding voegt een bedrijf toe. Het aantal lagen en de invoervolgorde zijn vrij.
+    let vorigeOmvang;
+    do {
+      vorigeOmvang = keten.size;
+      for (const o of onds) {
+        if (hoofdIds.has(o.id) || keten.has(o.id)) continue;
+        const aandeel = st.links.filter((l) => l.kind === o.id && keten.has(l.ouder)).reduce((s, l) => s + pct(l), 0);
+        if (aandeel > 0.5 || (aandeel > 0 && o.zeggenschap === true)) keten.add(o.id);
+      }
+    } while (keten.size !== vorigeOmvang);
+    perJaar.set(y, keten);
+    return keten;
+  };
   const uit = new Map();
   const voeg = (id, fn, fnInkomen, via) => {
     const x = uit.get(id) || { id, paden: [] };
@@ -230,11 +237,110 @@ export function belangen(dossier, st = structuur(dossier), { telt = () => true, 
     });
   });
   uit.forEach((x) => {
-    x.keten = !!keten.get(x.id);
+    x.ketenJaar = (y) => zeggenschap(y).has(x.id);
+    x.keten = x.ketenJaar(jaar);
     x.belangJaar = (y) => Math.min(1, x.paden.reduce((s, pd) => s + pd.fn(y), 0));
     x.belangInkomenJaar = (y) => Math.min(1, x.paden.reduce((s, pd) => s + pd.fnInkomen(y), 0));
   });
   return uit;
+}
+
+// Een overdracht kan ook het economisch belang en de zeggenschap in onderliggende dochters wijzigen.
+function controleerResultaatdelen(dossier, analyses, ctx, nietMeeIds, ontvangenUitGroep, jaarbelangen) {
+  const optimaal = ctx.kader.box2?.model === 'OPT';
+  if (!optimaal && !(ctx.kader.id === 'ABN' && dossier.abnGroep)) return [];
+  const punten = [];
+  const perId = new Map(analyses.map((a) => [a.id, a]));
+  const onds = dossier.ondernemingen;
+  const jaren = optimaal && ctx.C ? [...ctx.T, ctx.C] : ctx.T;
+  for (const y of jaren) {
+    const datums = new Set(analyses.map((a) => a.jaren[y]?.aandelenwijziging?.datum).filter(Boolean));
+    const mutaties = new Map();
+    for (const datum of datums) {
+      const stand = (inclusief) => {
+        const structuurOnds = onds.map((o) => {
+          const v = perId.get(o.id)?.jaren[y]?.aandelenwijziging;
+          if (!v?.datum || (inclusief ? v.datum <= datum : v.datum < datum)) return o;
+          return { ...o, jaren: { ...o.jaren, [y]: { ...o.jaren[y], aandeelPct: v.voor * 100 } } };
+        });
+        return belangen({ ondernemingen: structuurOnds }, undefined, { jaar: y, telt: (id) => !nietMeeIds.has(id) });
+      };
+      const begin = stand(false);
+      const eind = stand(true);
+      for (const a of analyses) {
+        const b = begin.get(a.id);
+        const e = eind.get(a.id);
+        if (!b || !e || a.geconsolideerd || a.soort !== 'VPB' || !a.jaren[y]) continue;
+        const voor = optimaal ? b.belangInkomenJaar(y) : b.belangJaar(y);
+        const na = optimaal ? e.belangInkomenJaar(y) : e.belangJaar(y);
+        if (Math.abs(voor - na) < 1e-10 && (!optimaal || b.keten === e.keten)) continue;
+        if (!mutaties.has(a.id)) mutaties.set(a.id, []);
+        mutaties.get(a.id).push({ datum, voor, na, zeggenschapVoor: b.keten, zeggenschapNa: e.keten });
+      }
+    }
+    for (const [id, fasen] of mutaties) {
+      const a = perId.get(id);
+      const j = a.jaren[y];
+      j.belangFasen = fasen;
+      const teltMee = optimaal ? !nietMeeIds.has(id) : !(dossier.abnGroep.uitgeslotenOndernemingen?.includes(id) ?? !a.meenemen);
+      if (!teltMee || !j.heeftResultaatinvoer) continue;
+      const invoer = onds.find((o) => o.id === id).jaren[y].aandelenwijziging || {};
+      const resultaatDeelnemingen = optimaal ? num(j.vwRuw?.resultaatDeelnemingen) || ontvangenUitGroep(a, y) : 0;
+      const v = resultaatPerFase(invoer, j.winst.NWcor - resultaatDeelnemingen, fasen);
+      if (optimaal && !v.fout && y === ctx.C && j.factor > 1) {
+        v.fout = 'Het onvolledige controlejaar omvat een wijziging in belang of zeggenschap. Beoordeel de prognose vanaf de overdrachtsdatum afzonderlijk.';
+      }
+      if (fasen.length === 1) {
+        const f = fasen[0];
+        v.dividend = dividendPerFase(invoer, j.geldstroom.internDividendBron ?? j.geldstroom.dividendPriveBruto, f);
+        const ontvangst = a.parentId ? perId.get(a.parentId)?.jaren[y]?.geldstroom.ontvangenDividend?.[id] : j.ibOnd?.dividend;
+        if (isIngevuld(ontvangst)) {
+          if (!a.parentId) v.ontvangen = num(ontvangst);
+          else if (!a.extraParents.length && !mutaties.has(a.parentId)) v.ontvangen = num(ontvangst) * (jaarbelangen.get(a.parentId)?.belangInkomenJaar(y) ?? 0);
+        }
+        const kasstroom = num(j.geldstroom.internDividendBron) || num(j.geldstroom.dividendPriveBruto) || num(ontvangst);
+        if (optimaal && !v.fout && !v.dividend && kasstroom && (f.zeggenschapVoor !== f.zeggenschapNa || !j.aandelenwijziging)) {
+          v.fout = `Splits ook het dividend op ${f.datum} om de ontvangst in de juiste periode en met het juiste economische belang toe te rekenen.`;
+        }
+        if (optimaal && !v.fout && v.dividend && isIngevuld(v.ontvangen)
+          && Math.abs(v.dividend.aandeel - v.ontvangen) > 0.01 && f.zeggenschapVoor !== f.zeggenschapNa) {
+          v.fout = 'Het dividend per deelperiode sluit niet aan op de geboekte ontvangst. Onderbouw de ontvangst in de periode met een minderheidsbelang.';
+        }
+      }
+      j.resultaatverdeling = v;
+      if (v.fout) punten.push({ key: 'winstverdeling', ondId: id, jaar: y, paneel: 'diversen', label: 'Resultaatverdeling bij overdracht',
+        bind: `ond:${id}.jaren.${y}.aandelenwijziging.winstVoor`, tekst: `${a.naam} ${y}: ${v.fout}` });
+    }
+  }
+  return punten;
+}
+
+// Een fiscale loonpost hoort bij één werkgever. Als de privéaangifte voor de consolidatiekring ontbreekt,
+// gebruik het groepssalaris één keer; zonder groepspost blijven de enkelvoudige lonen beschikbaar.
+function lonenInConsolidatie(onds, ib, jaren) {
+  const perId = new Map(onds.map((o) => [o.id, o]));
+  const kringen = new Map();
+  for (const o of onds) {
+    let moeder = o;
+    const pad = [];
+    while (moeder.geconsolideerd && perId.has(moeder.parentId) && !pad.includes(moeder.id)) {
+      pad.push(moeder.id);
+      moeder = perId.get(moeder.parentId);
+    }
+    if (!kringen.has(moeder.id)) kringen.set(moeder.id, []);
+    kringen.get(moeder.id).push({ o, ouders: pad.length ? [...pad.slice(1), moeder.id] : [] });
+  }
+  const overslaan = new Map(jaren.map((y) => [y, new Set()]));
+  for (const groep of kringen.values()) {
+    if (groep.length < 2) continue;
+    for (const y of jaren) {
+      const fiscaalLoon = groep.some(({ o }) => isIngevuld(ib?.[y]?.perOnd?.[o.id]?.loon));
+      for (const { o, ouders } of groep) {
+        if (fiscaalLoon || ouders.some((id) => isIngevuld(perId.get(id).jaren?.[y]?.vw?.salarisDGA))) overslaan.get(y).add(o.id);
+      }
+    }
+  }
+  return overslaan;
 }
 
 // Overige knopen in het organogram: personen (medeaandeelhouders, certificaathouders), een STAK of
@@ -575,10 +681,10 @@ function geldstromenVoor(groepIds, hoofdId, analyses, ctx, st) {
       jaren.forEach((y) => {
         const totaal = soort === 'fee' ? kind.jaren[y]?.geldstroom.managementFeeBron : kind.jaren[y]?.geldstroom.internDividendBron;
         const pctY = l.pctJaar ? l.pctJaar(y) : l.pct;
-        const betaald = !isIngevuld(totaal) ? null : soort === 'dividend' && pctY < 1 ? rond(num(totaal) * pctY) : num(totaal);
+        const betaald = soort === 'dividend' ? dividendVolgensBelang(kind.jaren[y], pctY, !l.extra) : isIngevuld(totaal) ? num(totaal) : null;
         const ontvRaw = soort === 'fee' ? ouder.jaren[y]?.geldstroom.ontvangenFee?.[kind.id] : ouder.jaren[y]?.geldstroom.ontvangenDividend?.[kind.id];
         const ontvangen = isIngevuld(ontvRaw) ? num(ontvRaw) : null;
-        if (betaald || ontvangen) iets = true;
+        if (betaald || ontvangen || soort === 'dividend' && kind.jaren[y]?.aandelenwijziging) iets = true;
         perJaar[y] = { betaald, ontvangen, verschil: betaald === null || ontvangen === null ? null : rond(betaald - ontvangen), totaal: isIngevuld(totaal) ? num(totaal) : null };
       });
       if (iets) uit.push({ van: kind.id, vanNaam: kind.naam, naar: ouder.id, naarNaam: ouder.naam, soort, perJaar, pct: l.pct,
@@ -721,9 +827,12 @@ function totaalABN(dossier, analyses, ctx, trace, st) {
     const toetsStatus = slechtste(groep.map((a) => a.status));
     const voldoet = toetsStatus !== 'niet_akkoord';
     const nietVoldoend = groep.filter((a) => a.status === 'niet_akkoord').map((a) => a.naam);
-    const nul = ctx.soort === 'NUL' || !!ond.nulInkomen || ond.meenemen === false;
-    const beschikbaar = T.filter((y) => h.jaren[y]?.meegeteld);
-    const ink = (y) => h.jaren[y]?.inkomen.totaal ?? 0;
+    const verwerktBij = ctx.historischVoor.get(h.id);
+    const nul = !!verwerktBij || ctx.soort === 'NUL' || !!ond.nulInkomen || ond.meenemen === false;
+    // Een bewezen rechtsvormwijziging blijft één persoonlijke reeks. De oude vorm is apart zichtbaar in BZI.
+    const bronnen = [h, ...analyses.filter((a) => ctx.historischVoor.get(a.id) === h.id && a.meenemen)];
+    const beschikbaar = T.filter((y) => bronnen.some((a) => a.jaren[y]?.meegeteld));
+    const ink = (y) => bronnen.reduce((som, a) => som + (a.jaren[y]?.meegeteld || y === C ? a.jaren[y]?.inkomen.totaal ?? 0 : 0), 0);
     const dv = (y) => (h.soort === 'VPB' ? num(h.jaren[y]?.ibOnd?.dividend) : 0);
     const wI = beschikbaar.map(ink);
     const wD = beschikbaar.map(dv);
@@ -796,7 +905,7 @@ function totaalABN(dossier, analyses, ctx, trace, st) {
     else if (maanden < 12) bron = 'geen';
     else bijdrage = berekend;
 
-    s.rij(`${h.naam}: ${nul ? '0-inkomen' : categorie}`, {
+    s.rij(`${h.naam}: ${verwerktBij ? 'historische inkomsten verwerkt bij ' + byA.get(verwerktBij).naam : nul ? '0-inkomen' : categorie}`, {
       berekend: cel(nul ? 0 : berekend, nul ? '' : `${g(bziInkomen)} + ${bziDividend < gemDivBzi ? `dividend ${g(gemDivBzi)}, max. nettowinst × belang ${g(gemNwBzi)}: ${g(bziDividend)}` : `dividend ${g(bziDividend)}`} =`),
       woonbeleid: cel(nul ? 0 : woonbeleid, nul ? '' : `${formule}${box2 ? `; dividend ${g(box2)}` : ''}`),
       afgegeven: cel(bijdrage, bron === 'afwijkend' ? 'afwijkend inkomen' : bron === 'nul' ? '0-inkomen' : bron === 'geen' ? 'geen inkomen' : ''),
@@ -844,9 +953,9 @@ function totaalABN(dossier, analyses, ctx, trace, st) {
 
     return {
       id: h.id, naam: h.naam, soort: h.soort, rechtsvormKort: h.rechtsvormKort, index: i,
-      groep: groepIds, afstammelingen: hs.afstammelingen, voldoet, toetsStatus, nietVoldoend, nul,
+      groep: groepIds, afstammelingen: hs.afstammelingen, voldoet, toetsStatus, nietVoldoend, nul, verwerktBij,
       bziInkomen, bziDividend, gemDivBzi, gemNwBzi, berekend,
-      perJaar: Object.fromEntries((C ? [...T, C] : T).map((y) => [y, { inkomen: rond(ink(y)), dividend: dv(y), meegeteld: T.includes(y) && !!h.jaren[y]?.meegeteld }])),
+      perJaar: Object.fromEntries((C ? [...T, C] : T).map((y) => [y, { inkomen: rond(ink(y)), dividend: dv(y), meegeteld: beschikbaar.includes(y) }])),
       maanden, categorie, factor, prognose, toets, box2, woonbeleid, woonbeleidVoorAfslag,
       starter: handStarter ? { ...handStarter, periodeMaanden: handStarter.maanden, maanden } : null,
       uitgekeerdDividend: num(h.box2?.uitgekeerd), overwinst, overwinstMee, onderbouwing,
@@ -919,7 +1028,21 @@ export function bereken(dossier, opties = {}) {
     met.meldingen.push(...verdeling.meldingen);
     return { ...met, surplusWerkkapitaal: verdeling };
   }
+  const verloop = bedrijfsverloop(dossier, dossier.berekeningsdatum || todayISO());
+  dossier = verloop.dossier;
   const { kader, datum, jaarNu, T, T3, C, kandidaatC } = bepaalJaren(dossier);
+  const openVerloop = verloop.punten.filter((p) => p.jaar === null || T.includes(p.jaar) || p.jaar === kandidaatC);
+  if (kader.id === 'ABN') {
+    for (const [oud, nieuw] of verloop.historischVoor) {
+      const vorig = dossier.ondernemingen.find((o) => o.id === oud);
+      const huidig = dossier.ondernemingen.find((o) => o.id === nieuw);
+      const binnenToetsperiode = vorig?.einddatum >= `${T[0]}-01-01`;
+      const gezamenlijkLoon = T.some((y) => isIngevuld(bronDgaGezamenlijk(dossier, y)?.loon));
+      if (binnenToetsperiode && (dossier.abnGroep || gezamenlijkLoon || vorig.parentId || huidig?.parentId || vorig.afwijkend?.actief)) {
+        openVerloop.push({ ondId: nieuw, jaar: null, tekst: `${huidig.naam}: wijs de historische inkomsten van ${vorig.naam} en het groepsinkomen één keer toe. Onderbouw de gekozen ABN-groepsberekening voor deze rechtsvormwijziging.` });
+      }
+    }
+  }
   const inst = dossier.instellingen || {};
   const inkomensanalyse = dossier.soort === 'ANALYSE';
   const soort = dossier.soort === 'NUL' ? 'NUL' : 'IKV';
@@ -947,11 +1070,16 @@ export function bereken(dossier, opties = {}) {
   if (kader.familie !== 'ABN') onds.forEach((o) => { if (o.nulInkomen || o.meenemen === false) nietMeeIds.add(o.id); });
   const bel = belangen(dossier, st, { telt: (id) => !nietMeeIds.has(id), jaar: T3 });
   const ctx = { kader, kaderId: kader.id, familie: kader.familie, soort, datum, jaarNu, T, C, vervanging: false,
-    ib: dossier.ib || {}, instellingen: inst, rc, dossier, belangVan: (id, y) => bel.get(id)?.belangJaar(y) ?? null };
-  const meldingen = [];
+    ib: dossier.ib || {}, instellingen: inst, rc, dossier, ondernemerSinds: verloop.sinds, historischVoor: verloop.historischVoor,
+    lonenInConsolidatie: lonenInConsolidatie(onds, dossier.ib, C ? [...T, C] : T),
+    belangVan: (id, y) => bel.get(id)?.belangJaar(y) ?? null };
+  const meldingen = openVerloop.map((punt) => ({ niveau: 'attentie', tekst: punt.tekst }));
   const trace = new Trace();
 
   const analyses = onds.map((o) => analyseerOnderneming(o, ctx));
+  const openBron = controleerBronperioden(analyses, nietMeeIds, dossier.ib, onds);
+  openBron.push(...controleerAandelenwijzigingen(analyses, nietMeeIds, kader, dossier));
+  meldingen.push(...openBron.map((p) => ({ niveau: 'attentie', tekst: p.tekst })));
   const byA = new Map(analyses.map((a) => [a.id, a]));
 
   // Economisch belang en zeggenschap via de keten (een 100%-dochter van een minderheidsbelang geeft geen zeggenschap).
@@ -971,11 +1099,11 @@ export function bereken(dossier, opties = {}) {
     h.afstammelingen.forEach((x) => {
       const a = byA.get(x.id);
       if (kader.beleid || !a || a.checks.some((c) => c.key === 'belang')) return;
-      const ind = x.indirectJaar ? x.indirectJaar(T3) : x.indirect;
+      const ind = a.belangEconomisch;
       const minB = kader.familie === 'ABN' ? kader.dgaMinBelang : (kader.minBelang ?? 0.05);
       const ok = ind >= minB;
       a.checks.push({ key: 'belang', label: 'Belang (indirect)', status: ok ? 'akkoord' : 'attentie',
-        tekst: `Indirect belang ${p(ind)} via ${byA.get(x.via)?.naam || 'de aandeelhouder'}${ok ? '' : kader.familie === 'ABN' ? ' (< 20%): alleen relevant voor de risicobeoordeling en geldstromen' : ` (< ${p(minB)})`}.` });
+        tekst: `Totaal economisch belang via de aandeelhouders: ${p(ind)}${ok ? '' : kader.familie === 'ABN' ? ' (< 20%): alleen relevant voor de risicobeoordeling en geldstromen' : ` (< ${p(minB)})`}.` });
       a.status = slechtste(a.checks.map((c) => c.status));
     });
   });
@@ -1021,11 +1149,15 @@ export function bereken(dossier, opties = {}) {
       let somY = 0;
       st.links.filter((l) => l.ouder === hoofdId).forEach((l) => {
         const pctY = l.pctJaar(y);
-        if (pctY <= 0 || pctY > 0.5) return;
         const kind = byA.get(l.kind);
         if (!kind) return;
+        const w = !l.extra && kind.jaren[y]?.aandelenwijziging;
         const raw = h?.jaren[y]?.geldstroom.ontvangenDividend?.[l.kind];
-        somY += isIngevuld(raw) ? num(raw) : num(kind.jaren[y]?.geldstroom.internDividend) * pctY;
+        if (w && (w.voor > 0.5) !== (w.na > 0.5)) {
+          if (isIngevuld(w.minderheid) && (!isIngevuld(raw) || Math.abs(num(raw) - w.verwacht) <= 0.01)) somY += w.minderheid;
+        } else if (pctY <= 0.5 && (pctY > 0 || w?.voor > 0)) {
+          somY += isIngevuld(raw) ? num(raw) : num(dividendVolgensBelang(kind.jaren[y], pctY, !l.extra));
+        }
       });
       uit[y] = rond(somY);
     });
@@ -1035,8 +1167,9 @@ export function bereken(dossier, opties = {}) {
   // Dividend binnen de groep: ontvangen van deelnemingen (geldstromen, anders het uitgekeerde interne dividend naar belang).
   const ontvangenUitGroep = (a, y) => st.links.filter((l) => l.ouder === a.id).reduce((som, l) => {
     const kind = byA.get(l.kind);
+    if (kind?.geconsolideerd) return som;
     const raw = a.jaren[y]?.geldstroom.ontvangenDividend?.[l.kind];
-    return som + (isIngevuld(raw) ? num(raw) : num(kind?.jaren[y]?.geldstroom.internDividend) * l.pctJaar(y));
+    return som + (isIngevuld(raw) ? num(raw) : num(dividendVolgensBelang(kind?.jaren[y], l.pctJaar(y), !l.extra)));
   }, 0);
   // Uitgekeerd aan aandeelhouders in de groep: het interne dividend, anders herleid uit wat de aandeelhouder ontving.
   const uitgekeerdAanGroep = (a, y) => {
@@ -1044,24 +1177,34 @@ export function bereken(dossier, opties = {}) {
     if (isIngevuld(bron)) return num(bron);
     return st.links.filter((l) => l.kind === a.id).reduce((hoogste, l) => {
       const raw = byA.get(l.ouder)?.jaren[y]?.geldstroom.ontvangenDividend?.[a.id];
+      if (!l.extra && a.jaren[y]?.aandelenwijziging) return hoogste;
       const pct = l.pctJaar(y);
       return pct > 0 && isIngevuld(raw) ? Math.max(hoogste, rond(num(raw) / pct)) : hoogste;
     }, 0);
   };
 
+  const openWinst = controleerResultaatdelen(dossier, analyses, ctx, nietMeeIds, ontvangenUitGroep, bel);
+  openBron.push(...openWinst);
+  meldingen.push(...openWinst.map((p) => ({ niveau: 'attentie', tekst: p.tekst })));
+
   if (soort === 'IKV') {
     analyses.forEach((a, i) => {
-      if (a.soort !== 'VPB' || nietMeeIds.has(a.id)) return;
+      if (a.soort !== 'VPB' || a.geconsolideerd || nietMeeIds.has(a.id)) return;
       const model = kader.box2?.model;
       if (model === 'NHG' && a.meenemen) {
-        a.box2 = box2NHG(a, onds[i], ctx, { heeftDeelnemingen: st.links.some((l) => l.ouder === a.id),
+        a.box2 = box2NHG(a, onds[i], ctx, { heeftDeelnemingen: st.links.some((l) => l.ouder === a.id && !byA.get(l.kind)?.geconsolideerd),
           ontvangen: (y) => ontvangenUitGroep(a, y), uitgekeerd: (y) => uitgekeerdAanGroep(a, y) });
       }
       else if (model === 'ABN' && !a.parentId) a.box2 = box2ABN(a, onds[i], ctx, { ontvangenMinderheid: ontvangenMinderheid(a.id) });
       else if (model === 'ASN' && a.meenemen && !a.isDeelneming) a.box2 = box2ASN(a, onds[i], ctx);
       else if (model === 'OPT' && a.meenemen) {
         const b = bel.get(a.id);
-        if (b?.keten) a.box2 = box2OPT(a, onds[i], ctx, { belangJaar: b.belangInkomenJaar, keten: true, ontvangenDividend: (y) => ontvangenUitGroep(a, y) });
+        if (b?.keten) a.box2 = box2OPT(a, onds[i], ctx, { belangJaar: b.belangInkomenJaar, keten: true, ketenJaar: b.ketenJaar, ontvangenDividend: (y) => ontvangenUitGroep(a, y),
+          toegerekendDividend: (y) => a.isDeelneming ? st.links.filter((l) => l.kind === a.id).reduce((som, l) => {
+            const raw = byA.get(l.ouder)?.jaren[y]?.geldstroom.ontvangenDividend?.[a.id];
+            const deel = isIngevuld(raw) ? num(raw) : num(dividendVolgensBelang(a.jaren[y], l.pctJaar(y), !l.extra));
+            return som + deel * (bel.get(l.ouder)?.belangInkomenJaar(y) ?? 0);
+          }, 0) : a.jaren[y]?.ibOnd?.dividend ?? dividendVolgensBelang(a.jaren[y]) });
       }
     });
   }
@@ -1070,7 +1213,7 @@ export function bereken(dossier, opties = {}) {
   if (soort === 'IKV' && kader.box2?.model === 'OPT') {
     ctx.minderheid = [];
     analyses.forEach((a) => {
-      if (a.soort !== 'VPB' || nietMeeIds.has(a.id)) return;
+      if (a.soort !== 'VPB' || a.geconsolideerd || nietMeeIds.has(a.id)) return;
       const b = bel.get(a.id);
       if (!b || b.keten) return;
       const perJaar = {};
@@ -1082,14 +1225,17 @@ export function bereken(dossier, opties = {}) {
           st.links.filter((l) => l.kind === a.id).forEach((l) => {
             const bo = bel.get(l.ouder);
             const ouder = byA.get(l.ouder);
-            if (!ouder || !bo?.keten || nietMeeIds.has(l.ouder)) return;
+            if (!ouder || !bo?.ketenJaar(y) || nietMeeIds.has(l.ouder) || (l.pctJaar(y) <= 0 && (l.extra || !a.jaren[y]?.aandelenwijziging))) return;
             relevant = true;
             const raw = ouder.jaren[y]?.geldstroom.ontvangenDividend?.[a.id];
-            const ontv = isIngevuld(raw) ? num(raw) : num(a.jaren[y]?.geldstroom.internDividend) * l.pctJaar(y);
+            const ontv = isIngevuld(raw) ? num(raw) : num(dividendVolgensBelang(a.jaren[y], l.pctJaar(y), !l.extra));
             somY += ontv * bo.belangInkomenJaar(y);
           });
         }
-        const cap = Math.max(0, a.jaren[y]?.winst.NWcor ?? 0) * b.belangInkomenJaar(y);
+        const verdeling = a.jaren[y]?.resultaatverdeling;
+        if (isIngevuld(verdeling?.ontvangen)) somY = verdeling.ontvangen;
+        else if (verdeling?.dividend) somY = verdeling.dividend.aandeel;
+        const cap = verdeling ? Math.max(0, verdeling.aandeel ?? 0) : Math.max(0, a.jaren[y]?.winst.NWcor ?? 0) * b.belangInkomenJaar(y);
         perJaar[y] = rond(Math.max(0, Math.min(somY, cap)));
       });
       if (!relevant) return;
@@ -1137,8 +1283,14 @@ export function bereken(dossier, opties = {}) {
   }
   // ASN §3.3: maximaal drie entiteiten (geconsolideerd telt als één) en maximaal twee minderheidsdeelnemingen.
   if (soort === 'IKV' && kader.maxEntiteiten) {
-    const entiteiten = analyses.filter((a) => !nietMeeIds.has(a.id) && !a.geconsolideerd).length;
-    const minderheden = st.links.filter((l) => !nietMeeIds.has(l.kind) && l.pctJaar(T3) > 0 && l.pctJaar(T3) < 1).length;
+    const entiteiten = analyses.filter((a) => !nietMeeIds.has(a.id) && !a.geconsolideerd && !verloop.historischVoor.has(a.id)).length;
+    const groepsbelang = new Map();
+    for (const l of st.links) {
+      if (!nietMeeIds.has(l.kind) && !nietMeeIds.has(l.ouder)) {
+        groepsbelang.set(l.kind, (groepsbelang.get(l.kind) || 0) + l.pctJaar(T3));
+      }
+    }
+    const minderheden = [...groepsbelang.values()].filter((pct) => pct > 0 && pct < 1 - 1e-10).length;
     if (minderheden > (kader.maxMinderheidsdeelnemingen ?? 99)) {
       meldingen.push({ niveau: dossier.bestaandeRelatie ? 'attentie' : 'niet_akkoord', tekst: `${kader.kort}: ${minderheden} minderheidsdeelnemingen (geen 100% belang); bij meer dan ${kader.maxMinderheidsdeelnemingen} wordt geen inkomen uit onderneming vastgesteld${dossier.bestaandeRelatie ? ' (bestaande relatie: uitzondering mogelijk)' : ''}.` });
     }
@@ -1229,6 +1381,10 @@ export function bereken(dossier, opties = {}) {
       inkomen = totaalFn(dossier, analyses, ctx, trace, st);
     }
     meldingen.push(...inkomen.meldingen);
+    for (const punt of inkomen.abnBronVergelijking?.puntenOverdracht || []) {
+      openBron.push(punt);
+      meldingen.push({ niveau: 'attentie', tekst: punt.tekst });
+    }
     // Niet-meegenomen ondernemingen (0-inkomen): risicobeoordeling en verrekening van een ongedekt verlies
     const nietMee = analyses.filter((a) => nietMeeIds.has(a.id));
     if (nietMee.length && !kader.beleid) {
@@ -1269,7 +1425,7 @@ export function bereken(dossier, opties = {}) {
     status = slechtste([nul.status, ...meldingen.filter((m) => m.niveau !== 'info').map((m) => m.niveau)]);
   } else {
     const zonderZeggenschap = (a) => kader.box2?.model === 'OPT' && bel.get(a.id) && !bel.get(a.id).keten;
-    const checks = analyses.filter((a) => !nietMeeIds.has(a.id))
+    const checks = analyses.filter((a) => !nietMeeIds.has(a.id) && !(verloop.historischVoor.has(a.id) && !a.jaren[T3]?.actief))
       .flatMap((a) => a.checks.map((c) => (zonderZeggenschap(a) && c.status === 'niet_akkoord' ? 'attentie' : c.status)));
     status = slechtste([...checks, ...meldingen.filter((m) => m.niveau !== 'info').map((m) => m.niveau)]);
   }
@@ -1284,6 +1440,7 @@ export function bereken(dossier, opties = {}) {
     // Voor deze profielen blijven uitkomsten voorlopig of afkomstig van een bronstuk.
     bron = status === 'niet_akkoord' ? 'geen' : beleid.bedrag === null ? 'open' : beleid.bewijs ? 'verklaring' : 'indicatie';
     if (bron === 'verklaring' || bron === 'indicatie') vastgesteld = beleid.bedrag;
+    else if (bron === 'open') vastgesteld = null;
   } else if (afw.actief && isIngevuld(afw.bedrag)) {
     vastgesteld = Math.max(0, rond(num(afw.bedrag)));
     bron = 'afwijkend';
@@ -1315,6 +1472,12 @@ export function bereken(dossier, opties = {}) {
     bron = 'geen';
   } else {
     vastgesteld = Math.max(0, rond(inkomen.toetsinkomen));
+  }
+
+  if ((openVerloop.length || openBron.length) && soort === 'IKV' && bron !== 'afwijkend' && bron !== 'verklaring') {
+    vastgesteld = null;
+    bron = 'open';
+    if (beleid && !beleid.bewijs) beleid = { ...beleid, indicatie: null, bedrag: null };
   }
 
   // Startersmethode voor de rekenkeuzes: de keuze, de perioden en de uitkomst.
@@ -1389,6 +1552,8 @@ export function bereken(dossier, opties = {}) {
     toets30: kader.dertigProcentRegel ? dertigProcentToets(dossier.loondienst, kader) : null,
     status,
     meldingen,
+    bedrijfsverloop: openVerloop,
+    bronpunten: openBron,
     vastgesteld: inkomensanalyse ? null : vastgesteld,
     bron: inkomensanalyse ? 'analyse' : bron,
     berekend: inkomen ? inkomen.berekend : 0,
@@ -1427,7 +1592,11 @@ export function uitkomstenPerRekenwijze(dossier, basis = bereken(dossier)) {
   const kaderId = basis.kader;
   const { aangeboden, standaard, toelichting } = rekenwijzenVoor(kaderId);
   const toegepast = effectieveRekenwijze(kaderId, dossier.instellingen, dossier.beleidsinvoer, basis.kaderCfg);
-  const bedragVan = (r) => (r.soort === 'NUL' ? 0 : r.beleid ? r.beleid.indicatie ?? r.beleid.bedrag : r.toetsinkomen);
+  const bedragVan = (r) => {
+    if (r.soort === 'NUL') return 0;
+    if (r.bron === 'open' && (r.bronpunten?.length || r.bedrijfsverloop?.length)) return null;
+    return r.beleid ? r.beleid.indicatie ?? r.beleid.bedrag : r.toetsinkomen;
+  };
   const rijen = REKENWIJZE_IDS.map((id) => {
     const label = REKENWIJZEN[id].label;
     if (!aangeboden.includes(id) || basis.inkomensanalyse) return { id, label, aangeboden: false, toegepast: false, bedrag: null };
@@ -1472,6 +1641,7 @@ export function vergelijkKaders(dossier, ids = KADER_VOLGORDE) {
         ...(abn ? { abnBronVergelijking: { dga: abn.dga, uitgekeerd: abn.uitgekeerd, nietUitgekeerd: abn.nietUitgekeerd,
           horizontaal: abn.horizontaal, verticaal: abn.verticaal } } : {}),
         invoerBlokkeert,
+        broncontroleOpen: r.bron === 'open' && !!(r.bronpunten.length || r.bedrijfsverloop.length),
         toelichtingen: [...new Set(r.meldingen.filter((m) => ['attentie', 'niet_akkoord'].includes(m.niveau)).map((m) => m.tekst))],
         attenties: r.meldingen.filter((m) => m.niveau === 'attentie').length, T: r.T, C: r.C, starter: r.inkomen?.starter || null,
         perRekenwijze: uitkomstenPerRekenwijze(invoerDossier, r),

@@ -130,6 +130,61 @@
 .dossier-bewaren [data-dossier-bewaarstatus]:not(:empty) { border-radius: 5px; }
 .dossier-bewaarstatus-open { color: var(--att); }
 .bzi .dossier-werkbalk { margin-top: 0; }
+.dossier-terug { display: inline-flex; gap: 4px; align-items: center; color: var(--accenttekst); font-size: .85rem; text-decoration: none; font-weight: 650; margin-bottom: 5px; }
+.dossier-terug:hover { text-decoration: underline; }
+.dossier-details { margin-top: 8px; }
+.dossier-details summary { width: fit-content; color: var(--accenttekst); cursor: pointer; font-size: .85rem; }
+.dossier-terug .ico { width: .9rem; height: .9rem; }
+.dossier-mobielnav { display: none; }
+.dossier-tabgroep > span, .context-label { color: var(--grijs); font-size: .75rem; font-weight: 700; }
+.dossier-tabgroep > span { padding-block: 4px; }
+.dossier-tabgroep a.actief { box-shadow: inset 3px 0 var(--teal); }
+.onderneming-context { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 16px; margin-bottom: 12px; background: var(--mint-zacht); border: 1px solid var(--lijn); border-inline-start: 4px solid var(--teal); border-radius: var(--radius); }
+.onderneming-ico { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; color: var(--accenttekst); background: var(--mint); border-radius: 8px; }
+.onderneming-veld { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.onderneming-veld select, .dossier-mobielnav select { width: 100%; max-width: 32rem; min-width: 0; padding: 6px 8px; border: 1px solid var(--lijn); border-radius: 6px; background: var(--vlak); color: var(--inkt); font: inherit; font-weight: 600; }
+.onderneming-veld small, .context-aantal { color: var(--grijs); font-size: .8rem; }
+.context-aantal { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.bronblad { padding: clamp(12px, 1.5vw, 20px); min-width: 0; }
+.bronblad-kop { margin-bottom: 14px; }
+.bronblad-kop h2 { margin: 0 0 4px; font-size: 1.25rem; }
+.bronblad-kop p { margin: 0; color: var(--grijs); max-width: 85ch; font-size: .93rem; }
+.bronblad-balk { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-block: 10px; border-top: 1px solid var(--lijn-zacht); }
+.bron-type { display: inline-flex; align-items: center; gap: 5px; color: var(--accenttekst); font-size: .85rem; font-weight: 650; }
+.bronblad .rooster input.bedrag { min-height: 30px; border-color: var(--lijn); }
+.bronblad .rooster :is(input, select):focus-visible, .kern-tabel :is(input, select):focus-visible, .dossier-schil :is(select, summary, .scroll):focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+.bronblad .rooster tbody tr:focus-within > :first-child { box-shadow: inset 3px 0 var(--teal); }
+.jaarperiode-veld { display: grid; gap: 1px; color: var(--grijs); font-size: .72rem; font-weight: 500; text-align: left; }
+.jaarperiode { text-align: left; }
+.jaarperiode summary { color: var(--accenttekst); cursor: pointer; font-size: .76rem; font-weight: 600; }
+.jaarperiode[open] .jaarperiode-veld { margin-top: 3px; }
+.historie-onderneming { margin-block: 12px; border-block: 1px solid var(--lijn-zacht); padding-block: 9px; }
+.historie-onderneming summary { color: var(--accenttekst); font-weight: 650; cursor: pointer; }
+.historie-onderneming[open] summary { margin-bottom: 12px; }
+.aandeelverloop > summary { cursor: pointer; font-weight: 700; }
+.aandeelverloop > p { color: var(--grijs); margin: 8px 0 12px; max-width: 90ch; }
+@media (max-width: 920px) {
+  .dossier-schil { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .dossier-schil .dossier-tabs { display: block; position: static; padding: 9px 12px; }
+  .dossier-tabs .dossier-tabgroep { display: none; }
+  .dossier-mobielnav { display: flex; align-items: center; gap: 12px; font-size: .85rem; font-weight: 650; }
+  .dossier-mobielnav select { flex: 1; }
+}
+@media (max-width: 640px) {
+  .dossierkop { padding: 11px 13px; gap: 9px; }
+  .dossierkop .naam { display: inline; font-size: 1.15rem; }
+  .dossierkop .dossier-terug { display: flex; margin-bottom: 2px; }
+  .dossierkop .meta { gap: 4px; margin-top: 3px; font-size: .8rem; }
+  .dossierkop .toetsinkomen { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; border-top: 1px solid var(--lijn-zacht); padding-top: 6px; }
+  .dossierkop .toetsinkomen .bedrag { font-size: 1.2rem; border-bottom-width: 2px; }
+  .dossierkop .toetsinkomen .toelichting { margin-top: 0; width: 100%; }
+  .bronblad .rooster :is(th, td):first-child { min-width: 8.2rem; max-width: 36vw; }
+  .bronblad .rooster input.bedrag { width: 6.3rem; }
+  .bronblad .rooster .jaarkop :is(input, select) { width: 7.5rem; }
+  .onderneming-context { padding: 9px; gap: 7px; }
+  .onderneming-ico { display: none; }
+  .context-aantal { font-size: .75rem; }
+}
 @media (max-width: 520px) {
   .dossier-werkbalk { gap: 8px; }
   .dossier-bewaren { margin-left: auto; }

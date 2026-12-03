@@ -99,6 +99,9 @@ Onder **Aanvragen → Oefendossiers** staan alle voorbeelden. Met de snelfilters
 | ZIB-2026-0140 t/m 0146 (**Complexe groepen**) | Familiebedrijf in een STAK, piramide met 42% economisch belang, echtpaar met twee holdings, management buy-in, surplus werkkapitaal, groep met buitenlandse werkmaatschappijen en een mengvorm van v.o.f. en BV's |
 | ZIB-2026-0150 t/m 0155 (**Complexe groepen**) | Zes fictieve dossiers over inbreng, prioriteitsaandelen, verkoop van een deelneming, fiscale eenheid, gebroken boekjaar en maatschap. Het [oefenpakket](voorbeelden/ZIB-oefendossiers-0150-0155.zip) bevat de jaarstukken en de leeswijzer. |
 | ZIB-2026-0156 (**Complexe groepen**) | Inkomensanalyse van een groep van tien Britse vennootschappen met echte jaarcijfers uit Companies House en een fictieve aanvrager: alleen-balansjaarrekeningen met een afgeleid resultaat, geconsolideerde dochters, een overname, slapende vennootschappen en een nieuwe kopholding. De oefening neemt de bedragen uit de Britse jaarrekeningen één op één over als eurobedragen. |
+| ZIB-2026-0157 (**Complexe groepen**) | Getijwerk, een fictieve groep met veertien ondernemingen. De casus combineert een rechtsvormwijziging met fiscale voorperiode, een aandelenverkoop en een verlengd eerste boekjaar. |
+
+Open in dossier 0157 **Documenten** voor het bronpakket. Vul bij Weidekroon Licenties B.V. de periodeverdeling in via **V&W → Verdeel boekjaar over twee perioden**. De leeswijzer en administratieve specificatie geven de bron voor de posten in Balans, V&W, Diversen en IB-aangifte. [Jaarstukken en leeswijzer Getijwerk](voorbeelden/ZIB-oefendossier-0157-Getijwerk.zip)
 
 Fictieve oefenverklaringen tellen nergens mee als bewijs.
 

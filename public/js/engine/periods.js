@@ -3,9 +3,10 @@
 // 01-01 t/m 31-05 precies 150 dagen en een extrapolatiefactor van 360/150 = 2,4.
 
 export function parseISO(s) {
-  if (!s) return null;
-  const [y, m, d] = String(s).slice(0, 10).split('-').map(Number);
-  if (!y || !m || !d) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/.exec(String(s ?? ''));
+  if (!match) return null;
+  const [y, m, d] = match.slice(1).map(Number);
+  if (!y || m < 1 || m > 12 || d < 1 || d > dagenInMaand(y, m)) return null;
   return { y, m, d };
 }
 
@@ -18,11 +19,24 @@ function dagenInMaand(y, m) {
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
+/** Laatste dag van een periode van hele kalenderjaren, inclusief de eerste dag. */
+export function eindeBoekjaren(van, aantal = 1) {
+  const a = parseISO(van);
+  if (!a) return null;
+  const dt = new Date(Date.UTC(a.y + aantal, a.m - 1, a.d - 1));
+  return toISO({ y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate() });
+}
+
 /** Aantal dagen tussen twee datums volgens 30/360. Inclusief = einddag telt mee. */
 export function days360(van, tot, inclusief = true) {
   const a = parseISO(van);
   const b = parseISO(tot);
   if (!a || !b) return 0;
+  const jaren = b.y - a.y;
+  if (inclusief && jaren > 0 && toISO(b) === eindeBoekjaren(van, jaren)) return 360 * jaren;
+  if (inclusief && a.d === 1 && b.d === dagenInMaand(b.y, b.m)) {
+    return (b.y - a.y) * 360 + (b.m - a.m + 1) * 30;
+  }
   const d1 = Math.min(a.d, 30);
   const d2 = Math.min(b.d, 30);
   return (b.y - a.y) * 360 + (b.m - a.m) * 30 + (d2 - d1) + (inclusief ? 1 : 0);
@@ -39,7 +53,7 @@ export function extrapolatiefactor(van, tot) {
 export function volledigeMaanden(van, tot) {
   const a = parseISO(van);
   const b = parseISO(tot);
-  if (!a || !b) return false;
+  if (!a || !b || toISO(b) < toISO(a)) return false;
   return a.d === 1 && b.d === dagenInMaand(b.y, b.m);
 }
 

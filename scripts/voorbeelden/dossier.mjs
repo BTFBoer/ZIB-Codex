@@ -64,7 +64,11 @@ function ondernemingRecord(v, model, def, consolidaties) {
     // per aandeelhouder met het belang); bij de ontvanger per dochter de ontvangen fee en het ontvangen dividend.
     if (moedersIn(model, c, k).length) {
       const feeAanMoeder = som(Object.entries(r.geld.feeBetaald).filter(([id]) => moedersIn(model, c, k).some((h) => h.id === id)).map(([, b]) => b));
-      j.bzi = { managementFee: feeAanMoeder, internDividend: r.fr.dividendGedeclareerd };
+      if (v.alleenBroninvoer) {
+        if (feeAanMoeder) div.managementFeeBetaald = feeAanMoeder;
+      } else {
+        j.bzi = { managementFee: feeAanMoeder, internDividend: r.fr.dividendGedeclareerd };
+      }
     }
     const gs = {};
     const dochterIds = new Set([...model.ond.values()].filter((x) => moedersIn(model, x, k).some((h) => h.id === c.id)).map((x) => x.id));
@@ -73,7 +77,7 @@ function ondernemingRecord(v, model, def, consolidaties) {
     if (!leeg(r.geld.dividendOntvangen)) gs.ontvangenDividend = { ...r.geld.dividendOntvangen };
     const dga = som(r.geld.dividendExtern.filter((x) => x.dga).map((x) => x.bedrag));
     if (dga) gs.dividendDGA = dga;
-    if (!leeg(gs)) j.geldstromen = gs;
+    if (!v.alleenBroninvoer && !leeg(gs)) j.geldstromen = gs;
     jaren[k] = j;
   }
   const rec = {
@@ -127,7 +131,7 @@ function ibRecord(v, model) {
       Object.assign(e, c.ibKalender?.[y] || {});
       if (!leeg(e)) perOnd[c.id] = e;
     }
-    ib[y] = { perOnd, ...(v.box3?.[y] ? { box3: v.box3[y] } : {}) };
+    ib[y] = { perOnd, ...(v.box3?.[y] ? { box3: v.box3[y] } : {}), ...(v.persoonlijkRow?.[y] !== undefined ? { row: v.persoonlijkRow[y] } : {}) };
   }
   return ib;
 }

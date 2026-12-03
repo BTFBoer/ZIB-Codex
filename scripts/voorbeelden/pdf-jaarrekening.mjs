@@ -292,21 +292,21 @@ export function structuurTekst(v, y, { focusId, labels = {}, focusTekst = '[deze
   // een eenmanszaak die halverwege het jaar is ingebracht, hoort niet meer in de structuur per 31 december.
   const focus = v.ondernemingen.find((o) => o.id === focusId);
   const peildatum = peil || (focus && periodeVan(focus, y)?.tot);
-  const comps = v.ondernemingen.filter((o) => {
-    const p = periodeVan(o, y);
-    return p && (!peildatum || (p.van <= peildatum && p.tot >= peildatum));
-  });
+  const periodeOpPeildatum = (o) => peildatum
+    ? o.perioden.find((p) => p.van <= peildatum && p.tot >= peildatum)
+    : periodeVan(o, y);
+  const comps = v.ondernemingen.filter(periodeOpPeildatum);
   const regels = [persoonNaam(v.aanvrager)];
   const bezocht = new Set();
   const isDGA = (h) => h.id === null && h.dga;
   const kinderen = (ouderId) => comps.filter((c) => {
     if (c.rechtsvorm === 'EZ') return ouderId === null;
-    return (periodeVan(c, y).aandeelhouders || []).some((h) => (ouderId === null ? isDGA(h) : h.id === ouderId));
+    return (periodeOpPeildatum(c).aandeelhouders || []).some((h) => (ouderId === null ? isDGA(h) : h.id === ouderId));
   });
   function voeg(c, diepte, ouderId) {
     if (bezocht.has(c.id)) return;
     bezocht.add(c.id);
-    const p = periodeVan(c, y);
+    const p = periodeOpPeildatum(c);
     // Het merkteken "[deze jaarrekening]" staat direct achter de naam, vóór de toelichting.
     const merk = c.id === focusId ? ` ${focusTekst}` : '';
     let label;
@@ -571,10 +571,9 @@ function toelichtingAlgemeen(ctx) {
   if (moeder || v.ondernemingen.length > 1) {
     delen.push('<h2>Groepsverhoudingen</h2>');
     const g = [];
-    const top = v.ondernemingen.find((x) => (periodeVan(x, per.sleutel)?.aandeelhouders || []).some((h) => h.id === null && h.dga));
     if (o.rechtsvorm === 'EZ') g.push(`${persoonNaam(v.aanvrager)} is ook (indirect) aandeelhouder van de vennootschappen die in de structuur bij Algemeen staan.`);
-    else if (top && top.id !== o.id) g.push(`De vennootschap maakt deel uit van een groep met ${top.naam} aan het hoofd.`);
-    else if (top && top.id === o.id) g.push(`De vennootschap staat aan het hoofd van de groep. ${persoonNaam(v.aanvrager)} houdt alle aandelen.`);
+    else if (moeder) g.push(`${moeder.naam} houdt ${pct(moeder.pct)} van de aandelen in deze vennootschap.`);
+    else for (const h of per.aandeelhouders || []) g.push(`${h.naam} houdt ${pct(h.pct)} van de aandelen in deze vennootschap.`);
     for (const c of v.consolidaties || []) {
       if (c.leden.includes(o.id)) g.push(`De cijfers van de vennootschap zijn opgenomen in de geconsolideerde jaarrekening van ${ondVan(v, c.moeder).naam}.`);
       if (c.moeder === o.id) g.push(`De vennootschap maakt ook een geconsolideerde jaarrekening. Die staat in een apart document.`);
@@ -585,7 +584,7 @@ function toelichtingAlgemeen(ctx) {
   delen.push('<h2>Verslaggevingsperiode</h2>');
   const p = [`${soort === 'tussentijds' ? 'De cijfers hebben' : 'De jaarrekening heeft'} betrekking op de periode van ${periodeTekst(per)} (${maandenTekst(per.maanden)}).`];
   if (gebroken(per) && per.maanden === 12) p.push('Het boekjaar loopt van 1 juli tot en met 30 juni.');
-  if (!isVolJaar(per) && soort !== 'tussentijds') p.push(o.inbreng && per.van === o.startdatum ? 'Dit is het eerste boekjaar van de vennootschap. Het is korter dan twaalf maanden.' : 'Dit boekjaar is korter dan twaalf maanden.');
+  if (!isVolJaar(per) && soort !== 'tussentijds') p.push(`Dit boekjaar is ${per.maanden > 12 ? 'langer' : 'korter'} dan twaalf maanden.`);
   if (!vorig) p.push(o.inbreng ? `Er zijn geen vergelijkende cijfers over een vorig boekjaar. Naast de balans per ${datum(per.tot)} staat ter vergelijking de balans direct na de inbreng per ${datum(per.van)}.` : 'Er zijn geen vergelijkende cijfers.');
   else if (!isVolJaar(vorig)) p.push(`Het vorige boekjaar telde ${maandenTekst(vorig.maanden)}. De vergelijkende cijfers in de winst-en-verliesrekening zijn daardoor niet goed vergelijkbaar.`);
   delen.push(alineas(p));
@@ -704,7 +703,7 @@ function toelichtingBalans(ctx) {
   const va = per.vasteActiva || {};
   const mva = [['mvaGebouwen', 'Gebouwen en terreinen'], ['mvaMachines', 'Machines en installaties'], ['mvaOverig', 'Andere vaste bedrijfsmiddelen']].filter(([key]) => va[key] && (n(va[key].begin) || n(va[key].eind) || n(va[key].investeringen)));
   const iva = [['ivaGoodwillEV', 'Goodwill'], ['ivaGoodwillNietEV', 'Goodwill (overig)'], ['ivaOverig', 'Overige']].filter(([key]) => va[key] && (n(va[key].begin) || n(va[key].eind)));
-  const inbrengJaar = !!(o.inbreng && per.van === o.startdatum);
+  const inbrengJaar = !!(o.inbreng && per.van === o.inbreng.datum);
   if (iva.length) { k('Immateriële vaste activa'); delen.push(bewegingsTabel(va, iva, { inbreng: inbrengJaar })); }
   if (mva.length) {
     k('Materiële vaste activa');
@@ -1089,7 +1088,7 @@ export function enkelvoudigHtml(ctx, toc) {
     body += balansDelen;
     body += sec(5, vwTitel, vw);
     const ksKoppen = [kolomkop.periode(per), ctx.vorig ? kolomkop.periode(ctx.vorig) : null];
-    const ks = kasstroomStaat({ ksNu: per.kasstroom, ksV: ctx.vorig?.kasstroom || null, koppen: ksKoppen, ez: ctx.ez, beginLabel: o.inbreng && per.van === o.startdatum ? 'Liquide middelen bij de inbreng' : undefined });
+    const ks = kasstroomStaat({ ksNu: per.kasstroom, ksV: ctx.vorig?.kasstroom || null, koppen: ksKoppen, ez: ctx.ez, beginLabel: o.inbreng && per.van === o.inbreng.datum ? 'Liquide middelen bij de inbreng' : undefined });
     const krediet = n(per.balans.klKrediet) || n(ctx.bVorig?.klKrediet);
     body += sec(6, ksTitel, ks + (krediet ? '<p class="voetnoot">De liquide middelen zijn hier verminderd met de schulden aan kredietinstellingen in rekening-courant.</p>' : ''));
     body += sec(7, 'Toelichting algemeen', toelichtingAlgemeen(ctx));

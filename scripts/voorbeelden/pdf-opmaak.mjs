@@ -108,6 +108,8 @@ table.tab tr.det td.lab { padding-left: 4mm; color: #333; }
 table.tab tr.det td { font-size: 8.5pt; color: #333; }
 table.tab.smal { width: 72%; }
 table.tab.boven td { vertical-align: top; }
+table.tab.bestandslijst { break-inside: auto; }
+table.tab.bestandslijst tr { break-inside: avoid; }
 table.tab.half { width: 60%; }
 
 /* structuur */

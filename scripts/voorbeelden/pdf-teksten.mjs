@@ -26,6 +26,24 @@ function uitModel(ctx, patroon) {
 }
 
 export const TEKSTEN = {
+  getijwerk: {
+    ond: {
+      ond_weide_ontwerp_ez: {
+        naBalansdatum: { 2024: ['Per 1 juli 2024 zijn alle bezittingen en schulden tegen boekwaarde ingebracht in Weidekroon Ontwerp B.V. in oprichting. De eindbalans van deze eenmanszaak sluit aan op de openingsbalans van de B.V.'] },
+      },
+      ond_weide_ontwerp_bv: {
+        activiteiten: ({ per }) => per.sleutel === 2024 ? ['De activiteiten zijn vanaf 1 juli 2024 voor rekening van de B.V. i.o. uitgeoefend. De notariële oprichting vond plaats op 1 oktober 2024. De ondernemer ontving € 9.000 voor de werkzaamheden in de voorperiode en vervolgens € 5.400 loon over oktober tot en met december.'] : [],
+        transacties: ({ per }) => per.sleutel === 2024 ? [['Voorbeloning bestuurder juli tot en met september (overige bedrijfskosten)', -per.vw.overigeKosten]] : [],
+      },
+      ond_weide_beheer: {
+        naBalansdatum: { 2024: ['Op 1 januari 2025 is 60% van Getijwerk Planning B.V. verkocht. Er resteert een belang van 40%.'] },
+        bijzonder: ({ per }) => per.sleutel === 2025 ? ['Het resultaat op de verkoop van 60% van Getijwerk Planning B.V. volgt uit de bruto-opbrengst van € 600.000, de kosten van € 12.000 en de boekwaarde van de verkochte aandelen.'] : [],
+      },
+      ond_weide_licenties: {
+        activiteiten: ({ per }) => per.sleutel === 2025 ? ['Het eerste boekjaar loopt van de oprichting op 1 juli 2024 tot en met 31 december 2025. De omzet komt uit softwarelicenties voor externe machinebouwers. De aanvullende administratieve specificatie toont de gerealiseerde baten en lasten in de twee kalenderjaren.'] : [],
+      },
+    },
+  },
   // -------------------------------------------------------------------------------------------------------------
   // 1. Inbreng eenmanszaak in een nieuwe B.V. onder een nieuwe holding (1 juli 2024)
   // -------------------------------------------------------------------------------------------------------------

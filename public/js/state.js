@@ -53,7 +53,7 @@ function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { /* niet besch
 function lsDel(k) { try { localStorage.removeItem(k); } catch { /* niet beschikbaar */ } }
 
 const DEMO_VERSIE_SLEUTEL = 'zib.demo.versie';
-const DEMO_VERSIE = '2026-12a';
+const DEMO_VERSIE = '2026-12b';
 
 export async function start() {
   const voorkeur = lsGet('zib.opslagvoorkeur') || 'auto';

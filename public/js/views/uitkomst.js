@@ -13,9 +13,13 @@ export function hoofduitkomst(r, { invoerOpen = false } = {}) {
   if (!r || r.inkomensanalyse) return { bedrag: null, tekst: '', label: '', soort: 'analyse' };
   if (r.soort === 'NUL') return { bedrag: 0, tekst: '€ 0', label: '0-verklaring', soort: 'nul' };
   const leeg = { bedrag: null, tekst: 'Geen cijfers', label: 'Vul de jaarcijfers in om te berekenen', soort: 'leeg' };
+  if (r.bron === 'open' && (r.bronpunten?.length || r.bedrijfsverloop?.length)) {
+    return { bedrag: null, tekst: 'Nog te bepalen', label: 'Onderbouw de brongegevens per toetsperiode', soort: 'open' };
+  }
   if (r.beleid) {
     if (r.beleid.bewijs && Number.isFinite(r.beleid.bedrag)) {
-      return { bedrag: r.beleid.bedrag, tekst: geldExact(r.beleid.bedrag), label: 'Op basis van bewijsstuk', soort: 'bewijs' };
+      return { bedrag: r.beleid.bedrag, tekst: geldExact(r.beleid.bedrag),
+        label: r.status === 'niet_akkoord' ? 'Bewijsstuk · voorwaarden niet akkoord' : 'Op basis van bewijsstuk', soort: 'bewijs' };
     }
     const indicatie = Number.isFinite(r.beleid.bedrag) ? r.beleid.bedrag : r.beleid.indicatie;
     if (!Number.isFinite(indicatie)) return leeg;

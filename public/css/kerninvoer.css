@@ -31,4 +31,8 @@
 .kern-import { margin-top: 12px; }
 .kern-import textarea { width: 100%; min-height: 125px; font: inherit; }
 .kern-import-meldingen { margin: 8px 0; }
+.kerninvoer > .onderneming-context { margin-bottom: 0; }
+.kern-intro { background: var(--vlak); }
+.kern-intro > div:first-child { flex: 1 1 26rem; }
+.bron-links { justify-content: flex-start; column-gap: 16px; }
 @media (max-width: 640px) { .kern-tabel { min-width: 650px; } .kern-tabel .kern-tussenkop small { display: none; } }

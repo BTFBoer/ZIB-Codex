@@ -2,6 +2,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { bereken, vergelijkKaders } from '../../public/js/engine/index.js';
 import { bijzondereRecords } from '../../public/js/data/demo-bijzonder.js';
+import { concernRecords } from '../../public/js/data/demo-concern.js';
 import { analyseBedragVoorDossier } from '../../public/js/views/rekenwerkruimte.js';
 import { STATUS_TEKST } from '../../public/js/views/ui.js';
 import { hoofduitkomst } from '../../public/js/views/uitkomst.js';
@@ -11,6 +12,7 @@ import { exportModel } from './bouw.mjs';
 import { rekenAlles } from './voorbeelden.mjs';
 
 const oefenvraag = {
+  getijwerk: 'Sluit de slotbalans van het ontwerpbureau aan op de openingsbalans van de B.V. Verklaar het verschil tussen het inkomen in 2024 en het loon op de loonstroken. Bepaal het belang in Planning na de verkoop. Verdeel het eerste boekjaar van Licenties over 2024 en 2025 aan de hand van de administratieve specificatie in dit pakket.',
   inbreng: 'Sluit het ondernemingsvermogen op 30 juni 2024 aan op het gestorte kapitaal en agio in de openingsbalans van de werkmaatschappij?',
   prioriteit: 'Vergelijk het economische belang met de zeggenschap. Welke winst komt de persoonlijke holding toe en welk dividend is werkelijk ontvangen?',
   verkoop: 'Vergelijk de aandelenpercentages over 2024 en 2025. Waar zijn de verkoopopbrengst en de managementvergoeding terug te vinden?',
@@ -22,8 +24,9 @@ const oefenvraag = {
 const lijst = (items) => `<ul>${items.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`;
 
 export function maakOverzicht(model, documenten) {
-  const alles = rekenAlles();
-  const dossiers = bijzondereRecords();
+  const concern = model.voorbeelden?.length === 1 && model.voorbeelden[0].sleutel === 'getijwerk';
+  const alles = rekenAlles({ concern });
+  const dossiers = concern ? concernRecords() : bijzondereRecords();
   if (!isDeepStrictEqual(model, exportModel(alles)) || !isDeepStrictEqual(dossiers, JSON.parse(JSON.stringify(alles.map((x) => x.dossier))))) {
     throw new Error('Het PDF-model of de ZIB-oefendossiers wijken af van het actuele rekenmodel. Bouw model.json opnieuw met scripts/voorbeelden/bouw.mjs.');
   }
@@ -41,7 +44,7 @@ export function maakOverzicht(model, documenten) {
     const peildatum = datum(model.berekeningsdatum);
     const inhoud = hoofdstukken.map(({ stukken, v }, i) => ({ nr: i + 1, titel: `${stukken[0].map} · ${v.kader}` }));
     let body = omslag({ naam: 'ZIB · Zakelijk Inkomen', adresRegels: ['Oefenmateriaal hypotheekacceptatie'],
-      titel, periode: `${hoofdstukken.length} groepsdossiers met bijbehorende jaarstukken`, eenheid: `Berekeningsdatum ${peildatum}`,
+      titel, periode: `${hoofdstukken.length} groepsdossier${hoofdstukken.length === 1 ? '' : 's'} met bijbehorende jaarstukken`, eenheid: `Berekeningsdatum ${peildatum}`,
       gegevens: [['Dossiers', hoofdstukken.map(({ v }) => v.nummer.slice(-4)).join(' · ')], ['Bijlagen', `${documenten.length} financiële documenten`]],
       onder: 'De personen, ondernemingen en cijfers zijn fictief. De rekenuitkomsten horen bij de gekozen instellingen en de berekeningsdatum van elk oefendossier.' });
     body += inhoudsopgave(inhoud, toc);
@@ -66,7 +69,7 @@ export function maakOverzicht(model, documenten) {
         ${tabel([{ kop: 'Toetskader', breedte: '39mm' }, { kop: 'Uitkomst volgens inkomensanalyse', links: true }, { kop: 'Status', breedte: '21mm', links: true }], rijen, { klasse: 'boven' })}</section>`;
       body += `<section class="nieuw">${deel}<h1>Bijbehorende jaarstukken</h1>
         ${alinea(`De map ${kenmerk} bevat ${stukken.length} documenten. Bij gebroken of korte boekjaren staat de exacte verslagperiode op de omslag.`)}
-        ${tabel([{ kop: 'Bestandsnaam' }], stukken.map((s) => ({ c: [s.bestand] })))}</section>`;
+        ${tabel([{ kop: 'Bestandsnaam' }], stukken.map((s) => ({ c: [s.bestand] })), { klasse: 'bestandslijst' })}</section>`;
     }
     return document({ titel, kopLinks: 'ZIB · Oefendossiers', kopRechts: titel, body });
   };

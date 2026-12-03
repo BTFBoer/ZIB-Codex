@@ -5,6 +5,7 @@
 import { esc, fmt, naamAanvrager, num, isIngevuld, getPath } from '../util.js';
 import { lijst } from '../state.js';
 import { bepaalJaren } from '../engine/index.js';
+import { dividendVolgensBelang } from '../engine/aandelenwijziging.js';
 import { RECHTSVORMEN, soortOndernemer, BEROEPSGROEPEN, SOORTEN, kaderLabel } from '../engine/kaders.js';
 import { DOSSIER_STATUSSEN, JAAR_STATUSSEN } from '../schema/fields.js';
 import { WINST_CORRECTIES, VERMOGENS_CORRECTIES, typesVoor } from '../schema/correcties.js';
@@ -13,7 +14,7 @@ import { pil, bedrag, veld, keuze, vink, melding, leeg, chip, kengetal, icoon, t
 import { ui, ordeJaren } from './uistate.js';
 import { FORMATS, NOTITIE_VELDEN, conclusieFormat } from './formats.js';
 import {
-  paneelRC, paneelLeningDirectie, paneelZK, paneelLoondienst, paneelNul, rechtsvormOpties,
+  paneelRC, paneelLeningDirectie, paneelZK, paneelLoondienst, paneelNul, rechtsvormOpties, historieOnderneming, aandelenverloop,
 } from './panelen.js';
 import { paneelOrganogram } from './organogram.js';
 import { paneelGeldstromen } from './geldstromen.js';
@@ -94,7 +95,10 @@ export function bziKop(d, r) {
   let bedragTekst = isNul ? '€ 0' : fmt.eur(r.vastgesteld);
   let sub = '';
   if (isNul) { label = '0-verklaring'; sub = r.nul?.maandlastCorrectie ? `Maandlastcorrectie € ${fmt.getal(r.nul.maandlastCorrectie)} per maand` : ''; }
-  else if (r.bron === 'open') { label = 'Toetsinkomen'; bedragTekst = 'Nog niet vastgesteld'; sub = 'Controleer het gezamenlijke DGA-loon in Fiattering.'; }
+  else if (r.bron === 'open') {
+    label = 'Toetsinkomen'; bedragTekst = 'Nog niet vastgesteld';
+    sub = r.bronpunten?.[0]?.tekst || r.bedrijfsverloop?.[0]?.tekst || 'Controleer de onderbouwing in Fiattering.';
+  }
   else if (r.bron === 'afwijkend') { label = 'Afwijkend inkomen'; sub = `Berekend ${fmt.eur(r.berekend)}`; }
   else if (r.bron === 'geen') { label = 'Af te geven inkomen'; sub = r.berekend > 0 ? `Geen inkomen af te geven (berekend ${fmt.eur(r.berekend)})` : 'Geen inkomen af te geven'; bedragTekst = fmt.eur(0); }
   else if (r.bron === 'nul') { label = '0-inkomen afgegeven'; }
@@ -114,14 +118,17 @@ export function bziKop(d, r) {
 
 export function weergaveSchakelaar(d, huidig = 'bzi') {
   return `<div class="weergave geen-print" role="group" aria-label="Weergave">
-    <button type="button" class="${huidig === 'bzi' ? 'actief' : ''}" data-actie="weergave" data-weergave="bzi" title="Stappen en invoer per jaar zoals in de rekentool van de bank">BZI</button>
-    <button type="button" class="${huidig === 'viiz' ? 'actief' : ''}" data-actie="weergave" data-weergave="viiz" title="Tabbladen met de volledige balans, W&V en uitgebreide rapportage">ViiZ</button>
+    <button type="button" class="${huidig === 'bzi' ? 'actief' : ''}" aria-pressed="${huidig === 'bzi'}" data-actie="weergave" data-weergave="bzi" title="Stappen en invoer per jaar zoals in de rekentool van de bank">BZI</button>
+    <button type="button" class="${huidig === 'viiz' ? 'actief' : ''}" aria-pressed="${huidig === 'viiz'}" data-actie="weergave" data-weergave="viiz" title="Tabbladen met de volledige balans, W&V en uitgebreide rapportage">ViiZ</button>
   </div>`;
 }
 
 function zijbalk(d, stap, ondId, r, docsOntbrekend) {
   const status = DOSSIER_STATUSSEN[d.status] || d.status;
-  const link = (s, id, label, ico, extra = '') => `<a href="${stapHref(d, s, id)}" class="${s === stap && (s === 'invoer' || (id || '') === (ondId || '')) ? 'actief' : ''} ${extra}">${ico ? icoon(ico) : ''}<span>${esc(label)}</span></a>`;
+  const link = (s, id, label, ico, extra = '') => {
+    const actief = s === stap && (s !== 'bedrijf' || id === ondId);
+    return `<a href="${stapHref(d, s, id)}" class="${actief ? 'actief' : ''} ${extra}"${actief ? ' aria-current="page"' : ''}>${ico ? icoon(ico) : ''}<span>${esc(label)}</span></a>`;
+  };
   const analyse = (id) => r.ondernemingen.find((a) => a.id === id);
   const boom = hoofdbedrijven(d).map((h) => {
     const kinderen = deelnemingenVan(d, h.id);
@@ -139,7 +146,7 @@ function zijbalk(d, stap, ondId, r, docsOntbrekend) {
     <nav class="bzi-stappen" aria-label="Stappen">
       ${link('overzicht', '', 'Dossieroverzicht', 'map')}
       ${link('algemeen', '', 'Algemeen', 'notitie')}
-      ${link('invoer', '', 'Cijfers invoeren', 'reken')}
+      ${link('invoer', ondId, 'Cijfers invoeren', 'reken')}
       ${link('bedrijven', '', 'Bedrijven', 'organogram')}
       ${boom}
       ${link('boekhouders', '', 'Boekhouders', 'boek')}
@@ -150,8 +157,8 @@ function zijbalk(d, stap, ondId, r, docsOntbrekend) {
     <nav class="bzi-stappen" aria-label="Dossier">
       <a href="${stapHref(d, 'documenten', '')}" class="${stap === 'documenten' ? 'actief' : ''}">${icoon('document')}<span>Documenten</span>${docsOntbrekend ? `<span class="teller">${docsOntbrekend}</span>` : ''}</a>
       ${link('berekening', '', 'Rekenstappen', 'reken')}
-      ${link('bziinvoer', '', 'BZI-invoer (overzicht)', 'lijst')}
-      ${link('ib', '', 'IB-aangifte', 'lijst')}
+      ${link('bziinvoer', '', 'BZI-overzicht', 'lijst')}
+      ${link('ib', ondId, 'IB-aangifte', 'lijst')}
       ${link('notities', '', 'Notities', 'notitie')}
       ${link('rapport', '', 'Rapport', 'document')}
       ${link('fiat', '', 'Fiattering en historie', 'check')}
@@ -160,7 +167,7 @@ function zijbalk(d, stap, ondId, r, docsOntbrekend) {
 }
 
 export function renderBZI(d, stap, ondId, r, gedeeld = {}) {
-  const dossierTabs = { documenten: 'Documenten', invoer: 'Cijfers invoeren', berekening: 'Rekenstappen', bziinvoer: 'BZI-invoer (overzicht)', ib: 'IB-aangifte', notities: 'Notities', rapport: 'Rapport', fiat: 'Fiattering en historie' };
+  const dossierTabs = { documenten: 'Documenten', invoer: 'Cijfers invoeren', berekening: 'Rekenstappen', bziinvoer: 'BZI-overzicht', ib: 'IB-aangifte', notities: 'Notities', rapport: 'Rapport', fiat: 'Fiattering en historie' };
   const geldig = ['algemeen', 'bedrijven', 'bedrijf', 'boekhouders', 'verplichtingen', 'samenvatting', ...Object.keys(dossierTabs)];
   let s = geldig.includes(stap) ? stap : 'algemeen';
   let id = ondId;
@@ -318,6 +325,7 @@ function bedrijfRij(d, o, { hoofd = false, consolidatie = false } = {}) {
     </div>
     ${dubbel ? `<div class="melding attentie klein">${esc(dubbel)}</div>` : ''}
     ${!hoofd ? extraOuders(d, o) : ''}
+    ${historieOnderneming(d, o)}
     <details class="meer"><summary>Meer gegevens (SBI, vestiging, beroepsgroep${soort === 'VPB' ? ', zeggenschap' : ''})</summary>
       <div class="raster-3">
         ${keuze('Rechtsvorm (volledig)', `${b}.rechtsvorm`, rechtsvormOpties(), o.rechtsvorm, { render: true })}
@@ -460,7 +468,7 @@ function stapBedrijf(d, r, ondId) {
 
   const ibPad = (y, k) => `ib.${y}.perOnd.${o.id}.${k}`;
   const aggPad = (y, k) => `${b}.jaren.${y}.bzi.${k}`;
-  const detVW = (y) => heeftVW(jd(y).vw);
+  const detVW = (y) => heeftVW(jd(y).vw, jd(y).bzi);
   const detBal = (y) => heeftBalans(jd(y).balans);
 
   // Correcties (chips per type)
@@ -504,15 +512,18 @@ function stapBedrijf(d, r, ondId) {
   body += invoer('Nettowinst', (y) => aggPad(y, 'nettowinst'), { uitDetail: (y) => (detVW(y) ? 'winst.NW' : null), hint: soort === 'VPB' ? 'Na vennootschapsbelasting' : '' });
   body += berekend('Nettowinst (na correctie)', 'winst.NWcor');
   if (!isHoofd) {
-    body += invoer(`Management fee${ouder ? ` aan ${ouder.naam}` : ''}`, (y) => aggPad(y, 'managementFee'), { placeholder: 'Management fee' });
-    const pctOuder = Math.min(1, Math.max(0, num(isIngevuld(o.aandeelPct) ? o.aandeelPct : 100) / 100));
-    const gedeeldDiv = (o.extraParents || []).length || pctOuder < 1;
+    body += invoer(`Management fee${ouder ? ` aan ${ouder.naam}` : ''}`, (y) => aggPad(y, 'managementFee'), { placeholder: 'Management fee',
+      uitDetail: (y) => isIngevuld(jd(y).div?.managementFeeBetaald) && 'geldstroom.managementFeeBron' });
+    const gedeeldDiv = (o.extraParents || []).length || kolommen.some((y) => a?.jaren[y]?.aandeel < 1 || a?.jaren[y]?.aandelenwijziging);
     body += invoer(gedeeldDiv ? 'Intern dividend (totaal uitgekeerd)' : 'Intern dividend', (y) => aggPad(y, 'internDividend'), { placeholder: 'Intern dividend',
-      hint: gedeeldDiv ? 'Totaal aan alle aandeelhouders; de rekentool vraagt het deel voor de aandeelhouder in de structuur' : '' });
+      uitDetail: (y) => isIngevuld(jd(y).div?.dividenduitkering) && 'geldstroom.internDividendBron',
+      hint: gedeeldDiv ? 'Totaal aan alle aandeelhouders. Bij overdracht in het boekjaar volgt de verdeling de uitkeringsmomenten.' : '' });
     if (gedeeldDiv && ouder) {
-      body += `<tr class="na-correctie"><td class="label">waarvan aan ${esc(ouder.naam)} (${esc(fmt.pct(pctOuder, 0))})</td>${kolommen.map((y) => {
-        const w = num(o.jaren?.[y]?.bzi?.internDividend);
-        return `<td class="calc">${w ? esc(fmt.getal(Math.round(w * pctOuder))) : ''}</td>`;
+      body += `<tr class="na-correctie"><td class="label">waarvan aan ${esc(ouder.naam)}</td>${kolommen.map((y) => {
+        const jaar = a?.jaren[y];
+        const ontvangst = ouder.jaren?.[y]?.geldstromen?.ontvangenDividend?.[o.id];
+        const deel = jaar?.aandelenwijziging && isIngevuld(ontvangst) ? ontvangst : dividendVolgensBelang(jaar);
+        return `<td class="calc">${isIngevuld(deel) ? esc(fmt.getal(deel)) : jaar?.aandelenwijziging ? 'Verdeling open' : ''}</td>`;
       }).join('')}</tr>`;
     }
   }
@@ -535,20 +546,20 @@ function stapBedrijf(d, r, ondId) {
     geld += sectie('Geldstromen binnen de structuur');
     kinderen.forEach((k) => {
       const primair = k.parentId === o.id;
-      const pctK = Math.min(1, Math.max(0, num(isIngevuld(primair ? k.aandeelPct : (k.extraParents || []).find((x) => x.id === o.id)?.pct)
-        ? (primair ? k.aandeelPct : k.extraParents.find((x) => x.id === o.id).pct) : 100) / 100));
+      const kind = r.ondernemingen.find((an) => an.id === k.id);
+      const link = r.structuur.links.find((l) => l.kind === k.id && l.ouder === o.id);
       if (primair) {
         geld += `<tr><td class="label">Ontvangen management fee van ${esc(k.naam)}<span class="hint">Volgens de jaarrekening van ${esc(o.naam)}</span></td>${kolommen.map((y) => {
           const w = o.jaren?.[y]?.geldstromen?.ontvangenFee?.[k.id];
-          const betaald = num(k.jaren?.[y]?.bzi?.managementFee);
-          const vs = isIngevuld(w) && Math.abs(num(w) - betaald) > 1;
+          const betaald = kind?.jaren[y]?.geldstroom.managementFeeBron;
+          const vs = isIngevuld(w) && isIngevuld(betaald) && Math.abs(num(w) - num(betaald)) > 1;
           return `<td class="invoer">${bedrag(`${b}.jaren.${y}.geldstromen.ontvangenFee.${k.id}`, w, { label: `Ontvangen fee ${k.naam} ${y}`, render: true })}${vs ? `<span class="verschil" title="Betaald volgens ${esc(k.naam)}: ${esc(fmt.eur(betaald))}">≠ ${esc(fmt.getal(betaald))}</span>` : ''}</td>`;
         }).join('')}</tr>`;
       }
-      geld += `<tr><td class="label">Ontvangen dividend van ${esc(k.naam)}${pctK < 1 ? `<span class="hint">Verwacht ${esc(fmt.pct(pctK, 0))} van het uitgekeerde dividend</span>` : ''}</td>${kolommen.map((y) => {
+      geld += `<tr><td class="label">Ontvangen dividend van ${esc(k.naam)}<span class="hint">Naar rato van het belang per boekjaar</span></td>${kolommen.map((y) => {
         const w = o.jaren?.[y]?.geldstromen?.ontvangenDividend?.[k.id];
-        const betaald = Math.round(num(k.jaren?.[y]?.bzi?.internDividend) * pctK);
-        const vs = isIngevuld(w) && Math.abs(num(w) - betaald) > 1;
+        const betaald = dividendVolgensBelang(kind?.jaren[y], link?.pctJaar(y), !link?.extra);
+        const vs = isIngevuld(w) && isIngevuld(betaald) && Math.abs(num(w) - betaald) > 1;
         return `<td class="invoer">${bedrag(`${b}.jaren.${y}.geldstromen.ontvangenDividend.${k.id}`, w, { label: `Ontvangen dividend ${k.naam} ${y}`, render: true })}${vs ? `<span class="verschil" title="Verwacht volgens ${esc(k.naam)}: ${esc(fmt.eur(betaald))}">≠ ${esc(fmt.getal(betaald))}</span>` : ''}</td>`;
       }).join('')}</tr>`;
     });
@@ -570,6 +581,7 @@ function stapBedrijf(d, r, ondId) {
       ${a?.aggBalans || kolommen.some((y) => a?.jaren?.[y]?.aggBalans || a?.jaren?.[y]?.aggVW) ? '<span class="dempen klein">Invoer met totaalposten. Voor een gedetailleerde balans of W&V gebruik je de ViiZ-weergave.</span>' : ''}
     </div>
     <div class="scroll"><table class="bzi-jaren" id="rooster"><thead>${kop}</thead><tbody>${body}${geld}</tbody></table></div>
+    ${aandelenverloop(d, o, kolommen, { bzi: true })}
     ${isHoofd && soort === 'VPB' && d.soort === 'IKV' && a?.box2?.overwinst ? overwinstBlok(d, r, a, { invoer: true }) : ''}
     <p><a href="${stapHref(d, 'fiat', '')}">Dossiercontroles bekijken bij Fiattering</a></p>`;
 }

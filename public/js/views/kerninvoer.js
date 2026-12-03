@@ -1,8 +1,9 @@
 import { esc, fmt, isIngevuld } from '../util.js';
-import { soortOndernemer, RECHTSVORMEN } from '../engine/kaders.js';
+import { soortOndernemer } from '../engine/kaders.js';
 import { heeftBalans, heeftVW, totalenJaar } from '../engine/financieel.js';
 import { IB_ONDERNEMING_RIJEN, IB_PERSOON_RIJEN, JAAR_STATUSSEN, weergaveVan } from '../schema/fields.js';
 import { bedrag, keuze, veld, icoon } from './ui.js';
+import { ondernemingKeuze } from './ondernemingkeuze.js';
 
 const basisVW = [
   ['omzet', 'Omzet', 'OMZET'], ['nettowinst', 'Nettowinst', 'NW'],
@@ -34,7 +35,7 @@ export function werkKerninvoerTellingBij(el) {
   if (teller) teller.textContent = `${aantal} van ${cellen.length} kernvelden ingevuld`;
 }
 
-export function renderKerninvoer(d, ond, { jaren, kandidaatC }, r) {
+export function renderKerninvoer(d, ond, { jaren, kandidaatC }, r, bziWeergave = weergaveVan(d) === 'bzi') {
   const href = (tab, id, bind) => kerninvoerPad(d, tab, id, bind);
   if (!ond) return `<div class="paneel"><p>Voeg eerst een onderneming toe bij Klantgegevens.</p><a class="knop" href="${href('klant')}">Onderneming toevoegen</a></div>`;
   const vpb = soortOndernemer(ond.rechtsvorm) === 'VPB';
@@ -56,11 +57,11 @@ export function renderKerninvoer(d, ond, { jaren, kandidaatC }, r) {
     const voorStart = ond.startdatum && Number(ond.startdatum.slice(0, 4)) > y;
     if (voorStart && bronSoort !== 'persoon') return '<td class="kern-nvt"><small>Vóór de start</small></td>';
     const bind = bronSoort === 'persoon' ? `ib.${y}.${k}` : bronSoort === 'ib' ? `ib.${y}.perOnd.${ond.id}.${k}` : jaarpad(y, `bzi.${k}`);
-    const detail = bronSoort === 'balans' ? heeftBalans(j.balans) : bronSoort === 'vw' ? heeftVW(j.vw) : false;
+    const detail = bronSoort === 'balans' ? heeftBalans(j.balans) : bronSoort === 'vw' ? heeftVW(j.vw, j.bzi) : false;
     if (detail) {
       const t = financieel.get(y);
       const waarde = totaal ? (bronSoort === 'balans' ? t.bal : t.vw)[totaal] : j.vw?.vpb;
-      const route = weergaveVan(d) === 'bzi' ? 'bedrijf' : bronSoort;
+      const route = bziWeergave ? 'bedrijf' : bronSoort;
       return `<td data-kern-bedrag data-kern-detail class="kern-broncel"><a href="${href(route, ond.id)}" title="Bewerken bij de detailposten">${isIngevuld(waarde) ? esc(fmt.eur(waarde, waarde % 1 ? 2 : 0)) : '—'}<small>Uit detailposten</small></a></td>`;
     }
     const waarde = bronSoort === 'persoon' ? d.ib?.[y]?.[k] : bronSoort === 'ib' ? d.ib?.[y]?.perOnd?.[ond.id]?.[k] : j.bzi?.[k];
@@ -72,13 +73,12 @@ export function renderKerninvoer(d, ond, { jaren, kandidaatC }, r) {
   const ib = IB_ONDERNEMING_RIJEN.filter((x) => !x.soorten || x.soorten.includes(vpb ? 'VPB' : 'IB'));
   const ontbrekendeDatum = !heeftControleperiode(bron(kandidaatC), kandidaatC, peildatum);
   const periodeBind = jaarpad(kandidaatC, 'tot');
-  const huidige = d.ondernemingen || [];
   return `<div class="kerninvoer" data-kerninvoer>
+    ${ondernemingKeuze(d, 'invoer', ond.id)}
     <section class="kern-intro">
-      <div><span class="kern-kicker">Cijfers per onderneming</span><h2>${esc(ond.naam || 'Onderneming')}</h2><p>${esc(RECHTSVORMEN[ond.rechtsvorm]?.label || '')}${ond.rechtsvorm ? ' · ' : ''}IB, winst en balans in één werkblad.</p></div>
-      <div class="kern-acties"><button type="button" class="knop sec" data-actie="kern-plakken">Plak uit Excel</button><a class="knop" href="${href('berekening')}">Naar berekening ${icoon('pijl')}</a></div>
+      <div><h2>Broncijfers invoeren</h2><p>Neem de kernbedragen over uit de jaarrekening en IB-aangifte. Een bedrag met het label ‘Uit detailposten’ kun je openen om de onderliggende posten te bewerken.</p></div>
+      <div class="kern-acties"><button type="button" class="knop sec" data-actie="kern-plakken">Plak uit Excel</button></div>
     </section>
-    ${huidige.length > 1 ? `<nav class="ondkeuze" aria-label="Onderneming">${huidige.map((o) => `<a href="${href('invoer', o.id)}"${o.id === ond.id ? ' class="actief" aria-current="page"' : ''}>${esc(o.naam || 'Naamloze onderneming')}</a>`).join('')}</nav>` : ''}
     <section class="paneel kern-blok">
       <div class="kern-blokkop"><div><h3>1. Boekjaren en controleperiode</h3><p>Voor een volledig boekjaar mag de periode leeg blijven. Geef voor tussentijdse cijfers de einddatum op.</p></div>${veld('Startdatum KvK', startBind, ond.startdatum, { type: 'datum', render: true })}</div>
       <div class="scroll"><table class="kern-tabel" aria-label="Boekjaren en controleperiode">${kop}<tbody>
@@ -95,7 +95,9 @@ export function renderKerninvoer(d, ond, { jaren, kandidaatC }, r) {
         ${sectie('Winst en verlies', 'Neem de cijfers over uit de jaarrekening.')}${rijen(defs(basisVW), 'vw')}
         ${sectie('Balans', 'Gebruik de boekwaarden aan het einde van de periode.')}${rijen(defs(basisBalans), 'balans')}
       </tbody></table></div>
-      <div class="kern-voet"><span>Klik bovenaan op Opslaan om de wijzigingen vast te leggen.</span><a href="${href('bziinvoer')}">Detailinvoer en correcties ${icoon('rechts')}</a></div>
+      <nav class="kern-voet bron-links" aria-label="Volledige bronbladen"><strong>Volledige bronbladen</strong>
+        ${bziWeergave ? `<a href="${href('bedrijf', ond.id)}">Bedrijfsgegevens en correcties</a>` : `<a href="${href('balans', ond.id)}">Balans</a><a href="${href('vw', ond.id)}">Winst en verlies</a><a href="${href('diversen', ond.id)}">Diversen</a>`}
+        <a href="${href('ib', ond.id)}">IB-aangifte</a></nav>
     </section>
     <details class="paneel kern-blok kern-extra"><summary><strong>3. Aanvullende posten</strong><span>Voorraad${vpb ? ', resultaat vóór belasting, VPB' : ''} en overige inkomsten</span></summary>
       <div class="scroll"><table class="kern-tabel" aria-label="Aanvullende posten">${kop}<tbody>

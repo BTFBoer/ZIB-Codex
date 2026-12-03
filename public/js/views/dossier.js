@@ -13,6 +13,7 @@ import { documentOverzicht } from '../schema/documenten.js';
 import { renderDossierDocumenten } from './dossierdocumenten.js';
 import { WINST_CORRECTIES, VERMOGENS_CORRECTIES } from '../schema/correcties.js';
 import { balansTotalen, vwTotalen } from '../engine/financieel.js';
+import { boekjaarPaneel } from './boekjaarsplitsing.js';
 import { pil, statusPil, bedrag, veld, tekstvak, keuze, vink, melding, leeg, STATUS_TEKST, icoon } from './ui.js';
 import { rekenInvoerStatus } from '../engine/reken-invoer.js';
 import { renderRapportPagina } from './rapport.js';
@@ -24,7 +25,7 @@ import { sparkSVG } from './spark.js';
 import { renderBZI, bziKop, weergaveSchakelaar, hoofdbedrijven } from './bzi.js';
 import {
   paneelRC, paneelLeningDirectie, paneelZK, paneelLoondienst, paneelNul,
-  structuurVelden, rechtsvormOpties,
+  structuurVelden, rechtsvormOpties, historieOnderneming, aandelenverloop,
 } from './panelen.js';
 import { paneelOrganogram } from './organogram.js';
 import { paneelGeldstromen, geldstromenTabel } from './geldstromen.js';
@@ -34,6 +35,7 @@ import { beleidInvoer, beleidUitkomst } from './beleid.js';
 import { renderDossierbeleid } from './dossierbeleid.js';
 import { ABN_LABELS, geldverstrekkerNaam } from '../dossierbeleid.js';
 import { renderKerninvoer } from './kerninvoer.js';
+import { ondernemingKeuze } from './ondernemingkeuze.js';
 import { renderAnalyseTabel, renderRekenwerkruimte, renderOndernemingBerekening, renderRekenInvoercontroles, renderUitkomstentabel } from './rekenwerkruimte.js';
 import { dossierWerkbalk } from './dossierwerkbalk.js';
 import { renderFiatBeoordeling } from './fiatbeoordeling.js';
@@ -50,7 +52,7 @@ export const TABS = [
   ['vw', 'V&W'],
   ['diversen', 'Diversen'],
   ['ib', 'IB-aangifte'],
-  ['bziinvoer', 'BZI-invoer'],
+  ['bziinvoer', 'BZI-overzicht'],
   ['berekening', 'Berekening'],
   ['notities', 'Notities'],
   ['rapport', 'Rapport'],
@@ -61,8 +63,8 @@ const PER_ONDERNEMING = ['balans', 'vw', 'diversen'];
 const TAB_LABEL = Object.fromEntries(TABS);
 const TAB_GROEPEN = [
   ['Start', ['overzicht', 'klant', 'documenten']],
-  ['Cijfers', ['invoer', 'balans', 'vw', 'diversen', 'ib', 'bziinvoer']],
-  ['Beoordeling', ['berekening', 'notities', 'rapport', 'fiat']],
+  ['Broninvoer', ['balans', 'vw', 'diversen', 'ib']],
+  ['Beoordeling', ['invoer', 'bziinvoer', 'berekening', 'notities', 'rapport', 'fiat']],
 ];
 const dossierPad = (d, tab, ondId = '') => `#/dossier/${encodeURIComponent(d.id)}/${tab}${ondId ? `/${encodeURIComponent(ondId)}` : ''}`;
 
@@ -84,6 +86,9 @@ export function dossierKop(d, r) {
   } else if (isNul) {
     label = '0-verklaring';
     toelichting = r.nul?.maandlastCorrectie ? `Maandlastcorrectie € ${fmt.getal(r.nul.maandlastCorrectie)} per maand` : r.nul ? STATUS_TEKST[r.nul.status] : '';
+  } else if (hoofduitkomst(r).soort === 'open') {
+    label = 'Toetsinkomen';
+    toelichting = hoofduitkomst(r).label + '.';
   } else if (r.bron === 'afwijkend') {
     label = 'Afwijkend inkomen (gemotiveerd)';
     toelichting = `Berekend inkomen ${fmt.eur(r.berekend)}`;
@@ -101,15 +106,17 @@ export function dossierKop(d, r) {
   }
   return `<div class="dossierkop" id="dossierkop">
     <div>
+      <a class="dossier-terug geen-print" href="${AFGEROND.includes(d.status) ? '#/klanten/afgerond' : '#/klanten'}">${icoon('links')} Aanvragen</a>
       <div class="naam">${esc(naamAanvrager(d.aanvrager))}</div>
       <div class="meta">
         <span>${esc(d.nummer || '')}</span>
         ${pil('neutraal', SOORTEN[d.soort] || d.soort)} ${r.inkomensanalyse ? '' : pil('neutraal', kaderLabel(r.kader))} ${statusPil(d.status)}${d.spoed ? ' <span class="badge-spoed">Spoed</span>' : ''}
-        ${adv ? `<span>${esc(adv.naam)}</span>` : ''}
-        <span>Berekeningsdatum ${esc(fmt.datum(r.datum))}</span>
-        ${r.inkomensanalyse ? '' : `<span>Toetsjaren ${esc(r.T.join(', '))}${r.C ? ` + ${r.C}` : ''}</span>`}
       </div>
-      <div class="kop-onder">${!r.inkomensanalyse && ['ABN', 'NHG'].includes(r.kader) ? weergaveSchakelaar(d, 'viiz') : ''}${voortgangKop(d, r)}</div>
+      <details class="dossier-details"><summary>Dossiergegevens en weergave</summary>
+        <div class="meta">${adv ? `<span>${esc(adv.naam)}</span>` : ''}<span>Berekeningsdatum ${esc(fmt.datum(r.datum))}</span>
+          ${r.inkomensanalyse ? '' : `<span>Toetsjaren ${esc(r.T.join(', '))}${r.C ? ` + ${r.C}` : ''}</span>`}</div>
+        <div class="kop-onder">${!r.inkomensanalyse && ['ABN', 'NHG'].includes(r.kader) ? weergaveSchakelaar(d, 'viiz') : ''}${voortgangKop(d, r)}</div>
+      </details>
     </div>
     <div class="toetsinkomen">
       <div class="label">${esc(label)} ${r.inkomensanalyse ? '' : pil(r.status, r.beleid && r.status === 'akkoord' ? 'Ter beoordeling' : undefined)}</div>
@@ -148,13 +155,17 @@ function voortgangKop(d, r) {
 /** Vaste routes, gegroepeerd per taak in het dossier. */
 export function tabsHTML(d, tab, ondId, r, docs = dossierDocs(d)) {
   const v = voortgang(d, r, docs);
+  const pad = (k) => dossierPad(d, k, [...PER_ONDERNEMING, 'klant', 'invoer', 'ib'].includes(k) ? ondId : '');
   const link = (k) => {
     const s = v[k];
     const stip = s ? `<i class="stip ${s.status}" aria-hidden="true"></i>` : '';
     const teller = k === 'documenten' && s?.teller ? `<span class="teller">${s.teller}</span>` : '';
-    return `<a href="${dossierPad(d, k, PER_ONDERNEMING.includes(k) || k === 'invoer' ? ondId : '')}" class="${k === tab ? 'actief' : ''}"${k === tab ? ' aria-current="page"' : ''}${s ? ` title="${esc(s.tekst)}"` : ''}>${stip}${esc(TAB_LABEL[k])}${teller}${s ? `<span class="sr"> (${esc(STIP_TEKST[s.status])})</span>` : ''}</a>`;
+    return `<a href="${pad(k)}" class="${k === tab ? 'actief' : ''}"${k === tab ? ' aria-current="page"' : ''}${s ? ` title="${esc(s.tekst)}"` : ''}>${stip}${esc(TAB_LABEL[k])}${teller}${s ? `<span class="sr"> (${esc(STIP_TEKST[s.status])})</span>` : ''}</a>`;
   };
   return `<nav class="dossier-tabs geen-print" id="dossiertabs" aria-label="Dossier" data-tab="${esc(tab)}" data-ond="${esc(ondId || '')}">
+    <label class="dossier-mobielnav"><span>Dossieronderdeel</span><select id="dossier-onderdeel" data-actie="dossier-route">
+      ${TAB_GROEPEN.map(([naam, sleutels]) => `<optgroup label="${naam}">${sleutels.map((k) => `<option value="${pad(k)}"${k === tab ? ' selected' : ''}>${esc(TAB_LABEL[k])}</option>`).join('')}</optgroup>`).join('')}
+    </select></label>
     ${TAB_GROEPEN.map(([naam, sleutels]) => `<div class="dossier-tabgroep" role="group" aria-label="${naam}"><span aria-hidden="true">${naam}</span>
       <div>${sleutels.map(link).join('')}</div></div>`).join('')}
   </nav>`;
@@ -207,8 +218,8 @@ export function renderDossier(d, tab, ondId, r, { documenten, berekend = false }
     return renderBZI(d, NAAR_BZI[tab] || tab, ondId, r, {
       ontbrekend,
       documenten: () => tabDocumenten(d, r, docs),
-      invoer: () => renderKerninvoer(d, ond, roosterJaren(d), r),
-      ib: () => tabIB(d, r),
+      invoer: () => renderKerninvoer(d, ond, roosterJaren(d), r, true),
+      ib: () => tabIB(d, r, ondId),
       berekening: () => tabBerekening(d, r, ondId, berekend),
       bziinvoer: () => renderBziInvoer(d, r),
       notities: () => tabNotities(d, r),
@@ -223,20 +234,21 @@ export function renderDossier(d, tab, ondId, r, { documenten, berekend = false }
     case 'balans': inhoud = ond ? tabRooster(d, ond, 'balans', r) : geenOnderneming(d); break;
     case 'vw': inhoud = ond ? tabRooster(d, ond, 'vw', r) : geenOnderneming(d); break;
     case 'diversen': inhoud = ond ? tabRooster(d, ond, 'diversen', r) : geenOnderneming(d); break;
-    case 'ib': inhoud = tabIB(d, r); break;
+    case 'ib': inhoud = tabIB(d, r, ondId); break;
     case 'berekening': inhoud = tabBerekening(d, r, ondId, berekend); break;
     case 'bziinvoer': inhoud = renderBziInvoer(d, r); break;
     case 'rapport': inhoud = renderRapportPagina(d, r); break;
     case 'documenten': inhoud = tabDocumenten(d, r, docs); break;
     case 'notities': inhoud = tabNotities(d, r); break;
     case 'fiat': inhoud = tabFiat(d, r, docs); break;
-    default: inhoud = tabKlant(d, r);
+    default: inhoud = tabKlant(d, r, ondId);
   }
   const tabGeldig = TABS.some(([k]) => k === t) ? t : 'klant';
-  const keuzeOnd = PER_ONDERNEMING.includes(t) && onds.length > 1
-    ? `<div class="ondkeuze geen-print">${onds.map((o) => `<a href="#/dossier/${esc(d.id)}/${t}/${esc(o.id)}" class="${o.id === ond?.id ? 'actief' : ''}">${esc(o.naam || '(naamloos)')}</a>`).join('')}</div>` : '';
-  return `${dossierKop(d, r)}<div class="dossier-schil">${tabsHTML(d, tabGeldig, ond?.id, r, docs)}<div class="dossier-werkblad">${keuzeOnd}
+  const contextId = PER_ONDERNEMING.includes(t) || t === 'invoer' ? ond?.id : ondId;
+  const keuzeOnd = PER_ONDERNEMING.includes(t) ? ondernemingKeuze(d, t, ond?.id) : '';
+  return `${dossierKop(d, r)}<div class="dossier-schil">${tabsHTML(d, tabGeldig, contextId, r, docs)}<div class="dossier-werkblad">
     ${dossierWerkbalk(TAB_LABEL[tabGeldig], { toonTitel: t !== 'rapport' })}
+    ${keuzeOnd}
     <div id="tabinhoud">${inhoud}</div>${stapNav(d, tabGeldig, ond?.id)}</div></div>`;
 }
 
@@ -313,7 +325,7 @@ function intakeKlap(d, onderdeel, titel, inhoud) {
   return klapPaneel(sleutel, id, esc(titel), inhoud, { standaardDicht: true });
 }
 
-function tabKlant(d, r) {
+function tabKlant(d, r, ondId) {
   const a = d.aanvrager || {};
   const inst = d.instellingen || {};
   const kader = kaderVoor(d);
@@ -379,9 +391,12 @@ function tabKlant(d, r) {
     ${veld('E-mail', 'aanvrager.email', a.email, { type: 'email' })}
   </div><p class="dempen klein" style="margin-top:10px">Leg geen BSN of rekeningnummers vast; die zijn voor de inkomensbepaling niet nodig.</p>`);
 
+  const bedrijven = d.ondernemingen || [];
+  const actief = bedrijven.find((o) => o.id === ondId) || bedrijven[0];
   const ondernemingen = `<div class="paneel"><div class="paginakop" style="margin:0 0 6px"><h2>Ondernemingen en structuur</h2>
     <button class="knop sec" data-actie="ond-toevoegen">${icoon('plus')}Onderneming toevoegen</button></div>
-    ${(d.ondernemingen || []).map((o, i) => ondernemingKaart(d, o, i, r)).join('') || leeg('Nog geen ondernemingen vastgelegd.')}</div>`;
+    ${bedrijven.length > 1 ? ondernemingKeuze(d, 'klant', actief.id) : ''}
+    ${actief ? ondernemingKaart(d, actief, bedrijven.indexOf(actief), r) : leeg('Nog geen ondernemingen vastgelegd.')}</div>`;
 
   const structuur = intakeKlap(d, 'organogram', 'Organogram en overige aandeelhouders',
     paneelOrganogram(d, { bewerken: true, titel: 'Organogram en overige aandeelhouders' }));
@@ -522,6 +537,7 @@ function ondernemingKaart(d, o, i, r) {
     </div>
     <h4 style="margin-top:14px">Structuur</h4>
     ${structuurVelden(d, o)}
+    ${historieOnderneming(d, o)}
     <div class="raster-2" style="margin-top:12px">
       ${tekstvak('SBI-code(s) en omschrijving (één per regel)', `${b}.sbi`, o.sbi, { rijen: 2 })}
       <div style="display:grid;gap:8px">
@@ -575,11 +591,12 @@ function jaarKop(ond, y, kandidaatC, metStatus) {
   const status = jd.status || (isC ? 'tussentijds' : 'definitief');
   let html = `<div class="jaarkop"><b>${y}${isC ? ' (lopend jaar)' : ''}</b>`;
   if (metStatus) {
-    html += keuze(null, `ond:${ond.id}.jaren.${y}.status`, JAAR_STATUSSEN, status, { render: true });
-    if (isC || status === 'tussentijds') {
-      html += `<input type="date" aria-label="Periode vanaf ${y}" value="${esc(jd.van || `${y}-01-01`)}" data-bind="ond:${ond.id}.jaren.${y}.van" data-type="datum" data-render="1">`;
-      html += `<input type="date" aria-label="Periode tot en met ${y}" value="${esc(jd.tot || `${y}-12-31`)}" data-bind="ond:${ond.id}.jaren.${y}.tot" data-type="datum" data-render="1">`;
-    }
+    html += keuze(null, `ond:${ond.id}.jaren.${y}.status`, JAAR_STATUSSEN, status, { render: true }).replace('<select ', `<select aria-label="Status cijfers ${y}" `);
+    const datums = [['van', 'Van', 'Periode vanaf'], ['tot', 'Tot en met', 'Periode tot en met']].map(([k, kort, label]) => `<label class="jaarperiode-veld"><span>${kort}</span>
+      <input type="date" aria-label="${label} ${y}" value="${esc(jd[k] || '')}" data-bind="ond:${esc(ond.id)}.jaren.${y}.${k}" data-type="datum" data-render="1"></label>`).join('');
+    const afwijkend = (jd.van && jd.van !== `${y}-01-01`) || (jd.tot && jd.tot !== `${y}-12-31`);
+    html += isC || status === 'tussentijds' ? datums : `<details class="jaarperiode"${afwijkend ? ' open' : ''}>
+      <summary aria-label="Boekjaarperiode ${y}">Boekjaarperiode</summary>${datums}</details>`;
   }
   return `${html}</div>`;
 }
@@ -591,8 +608,8 @@ function tabRooster(d, ond, tab, r) {
   const rijen = (tab === 'balans' ? BALANS_RIJEN : tab === 'vw' ? VW_RIJEN : DIVERSEN_RIJEN)
     .filter((x) => veldZichtbaar(x, kaderVoor(d), soort));
   const heeftExtra = rijen.some((x) => x.t === 'extra');
-  const kop = `<tr><th>${tab === 'balans' ? `Balans (${ui.uitgebreid ? 'uitgebreide modus' : 'quick-scan'})` : tab === 'vw' ? `Winst- en verliesrekening (${ui.uitgebreid ? 'uitgebreide modus' : 'quick-scan'})` : 'Correcties en aanvullende gegevens'}</th>
-    ${jaren.map((y) => `<th>${jaarKop(ond, y, kandidaatC, tab !== 'diversen')}</th>`).join('')}</tr>`;
+  const titel = { balans: 'Balansposten', vw: 'Winst- en verliesrekening', diversen: 'Correcties en aanvullende gegevens' }[tab];
+  const kop = `<tr><th scope="col">Post</th>${jaren.map((y) => `<th scope="col">${jaarKop(ond, y, kandidaatC, tab !== 'diversen')}</th>`).join('')}</tr>`;
   const body = rijen.map((rij) => roosterRij(d, ond, rij, sectie, jaren)).join('');
   let vlaggen = '';
   let correcties = '';
@@ -613,18 +630,20 @@ function tabRooster(d, ond, tab, r) {
     diversen: `Correcties volgen ${r.inkomensanalyse ? 'het kader per rekenuitkomst' : `het gekozen kader (${kaderLabel(r.kader)})`}. Laat incidentele baten/lasten leeg om de bijzondere posten uit de V&W te gebruiken.`,
   }[tab];
   const modusKnop = tab !== 'diversen' ? `<div class="segment" role="group" aria-label="Invoermodus">
-      <button type="button" class="${ui.uitgebreid ? '' : 'actief'}" data-actie="modus" data-modus="quick">Quick-scan</button>
-      <button type="button" class="${ui.uitgebreid ? 'actief' : ''}" data-actie="modus" data-modus="uitgebreid">Uitgebreide modus</button></div>` : '';
-  return `<div class="paneel" style="padding:12px">
-    <div class="acties geen-print" style="justify-content:space-between;margin-bottom:8px">
-      <span class="dempen klein" style="max-width:70ch">${esc(uitleg)}</span>
+      <button type="button" class="${ui.uitgebreid ? '' : 'actief'}" aria-pressed="${!ui.uitgebreid}" data-actie="modus" data-modus="quick">Quick-scan</button>
+      <button type="button" class="${ui.uitgebreid ? 'actief' : ''}" aria-pressed="${ui.uitgebreid}" data-actie="modus" data-modus="uitgebreid">Uitgebreide modus</button></div>` : '';
+  return `<section class="paneel bronblad" aria-labelledby="blad-titel">
+    <header class="bronblad-kop"><h2 id="blad-titel">${titel}</h2><p>${esc(uitleg)}</p></header>
+    ${boekjaarPaneel(ond, jaren)}
+    <div class="bronblad-balk geen-print">
+      <span class="bron-type">${icoon('document')} ${tab === 'diversen' ? 'Handmatige correcties' : 'Bron: jaarrekening'}</span>
       <span class="acties">${modusKnop}
         ${tab !== 'diversen' ? `<button class="knop sec klein" data-actie="grootboek-open" data-ond="${esc(ond.id)}">${icoon('boek')}Grootboek importeren</button>` : ''}
         ${heeftExtra ? '<button class="knop sec klein" data-actie="toggle-extra">Aanvullende posten tonen/verbergen</button>' : ''}</span>
     </div>
     ${ui.uitgebreid && tab !== 'diversen' ? '<p class="dempen klein legenda">▸ dichtgeklapt, ▾ opengeklapt; een post met ingevulde onderdelen is de som van die onderdelen. ⇒ = waarvan-post (telt niet mee in het totaal).</p>' : ''}
-    <div class="scroll"><table class="rooster${ui.uitgebreid ? ' uitgebreid' : ''}" id="rooster"><thead>${kop}</thead><tbody>${body}${vlaggen}</tbody></table></div>
-  </div>${correcties}`;
+    <div class="scroll" role="region" aria-label="${titel} per boekjaar" tabindex="0"><table aria-label="${titel}" class="rooster${ui.uitgebreid ? ' uitgebreid' : ''}" id="rooster"><thead>${kop}</thead><tbody>${body}${vlaggen}</tbody></table></div>
+  </section>${tab === 'diversen' ? aandelenverloop(d, ond, jaren) : ''}${correcties}`;
 }
 
 function roosterRij(d, ond, rij, sectie, jaren) {
@@ -693,9 +712,11 @@ function handmatigeCorrecties(d, ond, jaren, r) {
     <div class="raster-2">${`<div>${blok('winst', 'Winstcorrecties', WINST_CORRECTIES, 'winstCorrecties')}</div><div>${blok('vermogen', 'Vermogenscorrecties', VERMOGENS_CORRECTIES, 'vermogensCorrecties')}</div>`}</div></div>`;
 }
 
-function tabIB(d, r) {
+function tabIB(d, r, ondId) {
   const { jaren, kandidaatC } = roosterJaren(d);
-  const kop = `<tr><th>IB-aangifte</th>${jaren.map((y) => `<th><div class="jaarkop"><b>${y}${y === kandidaatC ? ' (lopend jaar)' : ''}</b></div></th>`).join('')}</tr>`;
+  const ondernemingen = d.ondernemingen || [];
+  const actief = ondernemingen.find((o) => o.id === ondId) || (ondernemingen.length === 1 ? ondernemingen[0] : null);
+  const kop = `<tr><th scope="col">Post</th>${jaren.map((y) => `<th scope="col"><div class="jaarkop"><b>${y}${y === kandidaatC ? ' (lopend jaar)' : ''}</b></div></th>`).join('')}</tr>`;
   let body = '';
   const dga = r.kader === 'ABN' && (d.ondernemingen || []).some((o) => soortOndernemer(o.rechtsvorm) === 'VPB');
   if (dga) {
@@ -708,7 +729,7 @@ function tabIB(d, r) {
         ? `<td>${veld(`${label} ${y}`, `ib.${y}.dgaGezamenlijk.${k}`, bronDgaGezamenlijk(d, y)?.[k], { type: 'datum' })}</td>` : '<td></td>').join('')}</tr>`;
     }
   }
-  (d.ondernemingen || []).forEach((o) => {
+  (actief ? [actief] : ondernemingen).forEach((o) => {
     const soort = soortOndernemer(o.rechtsvorm);
     body += `<tr class="kop"><td colspan="${jaren.length + 1}">${esc(o.naam || '(naamloos)')} (${esc(RECHTSVORMEN[o.rechtsvorm]?.label || '')})</td></tr>`;
     IB_ONDERNEMING_RIJEN.filter((x) => !x.soorten || x.soorten.includes(soort)).forEach((rij) => {
@@ -719,15 +740,15 @@ function tabIB(d, r) {
       }).join('')}</tr>`;
     });
   });
-  body += `<tr class="kop"><td colspan="${jaren.length + 1}">Overige box 1 inkomsten en vermogen</td></tr>`;
+  body += `<tr class="kop"><td colspan="${jaren.length + 1}">Overige box 1 inkomsten en vermogen · hele dossier</td></tr>`;
   IB_PERSOON_RIJEN.forEach((rij) => {
     body += `<tr><td class="ind1">${esc(rij.label)}${rij.hint ? `<span class="hint">${esc(rij.hint)}</span>` : ''}</td>${jaren.map((y) => `<td class="invoer">${bedrag(`ib.${y}.${rij.k}`, d.ib?.[y]?.[rij.k], { label: `${rij.label} ${y}` })}</td>`).join('')}</tr>`;
   });
   const s = Object.values(d.salarisStrook || {}).filter((x) => x?.f);
-  return `<div class="paneel" style="padding:12px"><p class="dempen klein">Neem de bedragen over uit de ingediende aangiften inkomstenbelasting. Bij een eenmanszaak of vof is de saldo fiscale winst het eigen aandeel. Bij een DGA het loon uit dienstbetrekking. Het lopende jaar: loon over dezelfde periode als de tussentijdse cijfers (rekenknop bij het loon).</p>
+  return `${ondernemingKeuze(d, 'ib', actief?.id, { alle: true })}<section class="paneel bronblad" aria-labelledby="blad-titel"><header class="bronblad-kop"><h2 id="blad-titel">Inkomstenbelasting</h2><p>Neem de bedragen over uit de ingediende IB-aangifte. Gebruik het eigen winstaandeel bij een eenmanszaak of vof en het loon uit dienstbetrekking bij een DGA. Gebruik voor het lopende jaar dezelfde periode als de tussentijdse cijfers.</p></header>
     ${dga ? '<p class="dempen klein">Vul bij ABN AMRO de gezamenlijke bedragen in als de bron alleen een totaal vermeldt. Vul de bijtelling met 0 in als er geen bijtelling was. Als je ook bedragen per onderneming invult, moeten beide reeksen aansluiten.</p>' : ''}
     ${s.length ? `<div style="margin-bottom:8px">${s.map((x) => melding('info', `DGA-inkomen ${esc(String(x.jaar))} uit de salarisstrook${x.strookTm ? ` (t/m ${esc(x.strookTm)})` : ''}: ${esc(x.f)}`)).join('')}</div>` : ''}
-    <div class="scroll"><table class="rooster"><thead>${kop}</thead><tbody>${body}</tbody></table></div></div>`;
+    <div class="scroll" role="region" aria-label="IB-bedragen per jaar" tabindex="0"><table class="rooster" aria-label="IB-aangifte"><thead>${kop}</thead><tbody>${body}</tbody></table></div></section>`;
 }
 
 // ---------------------------------------------------------------------------

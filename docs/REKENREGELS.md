@@ -397,6 +397,20 @@ Het NHG-toetskader voorziet niet in een nul-verklaring. ZIB voert de beoordeling
 
 ## Eindoordeel
 
+### Bronperioden en wijzigingen in de onderneming
+
+Vul de balans op de peildatum, de V&W over de werkelijke verslagperiode, de benodigde specificaties bij Diversen en de persoonlijke IB-aangifte per kalenderjaar in. De BZI-tabel en de CSV nemen de bedragen uit deze invoer over. Bij oudere dossiers kan een post als BZI-totaal zijn vastgelegd.
+
+- Een volledig gebroken boekjaar van maart tot en met februari telt als twaalf maanden, ook in een schrikkeljaar. Bij een verlengd boekjaar kan de gebruiker op het bronblad een verdeling over twee perioden openen. ZIB bewaart de oorspronkelijke jaarrekening. Vul de werkelijke posten en de tussentijdse balans uit de administratie in. ZIB vergelijkt beide V&W’s per post met het origineel en controleert de slotbalans. Een ontbrekende periodeverdeling of een overlap blijft zichtbaar bij de inkomensvaststelling.
+- Bij een rechtsvormwijziging kan de economische of fiscale ingangsdatum afwijken van de KvK-datum. De voortgezette ondernemershistorie vraagt een onderbouwde datum en aansluitende bronperioden. Bij een overname tellen uitsluitend de aan de aanvrager toerekenbare inkomsten over de eigen periode mee.
+- Specificeer een betaalde managementvergoeding en het totaal uitgekeerde dividend bij Diversen. De vergoeding is al in de V&W verwerkt. Het persoonlijke dividend komt uit de IB-aangifte. Leg bij de deelneming het belang per boekjaar vast voor de verdeling tussen aandeelhouders.
+- Voer bij een aandelenoverdracht binnen het boekjaar de datum, het eerdere en het nieuwe belang en de uitkeringen vóór en vanaf de overdracht in. Voor Optimaal en ABN-horizontaal kunnen de werkelijke deelresultaten inclusief bronverwijzing worden vastgelegd. De rekentool volgt een wijziging in een tussenholding door naar haar dochtermaatschappijen. Bij één gewijzigd belang met meerdere overdrachtsdatums binnen hetzelfde boekjaar blijft individuele beoordeling nodig. Dat geldt ook voor een onvolledig Optimaal-controlejaar dat over de overdrachtsdatum heen geëxtrapoleerd zou worden.
+- Een voorbeloning in de voorperiode van de BV is een specificatie van het persoonlijke resultaat uit overige werkzaamheden. Leg het netto kalenderjaarbedrag én de specificatie vast. De inkomensbeoordeling van ROW volgt vervolgens het gekozen kader. [Belastingdienst, gebruikelijk loon gedurende de voorperiode van een BV](https://kennisgroepen.belastingdienst.nl/publicaties/kg20420268-gebruikelijk-loon-gedurende-voorperiode-bv/)
+
+Oefendossier ZIB-2026-0157 bevat een bronboekjaar van achttien maanden. De administratieve specificatie onderbouwt € 10.060 nettowinst over juli tot en met december 2024 en € 28.431 over 2025. De bijbehorende balanstotalen bedragen € 28.120 en € 58.691. [Oefendossier en jaarstukken](../voorbeelden/ZIB-oefendossier-0157-Getijwerk.zip)
+
+### Oordeel per toetskader
+
 - Alle voorwaarden akkoord → vastgesteld inkomen = toetsinkomen (NHG) of het af te geven inkomen per hoofdbedrijf opgeteld (ABN AMRO).
 - Een of meer aandachtspunten → inkomen wordt getoond met status Attentie (bijv. ontbrekende tussentijdse cijfers, kort boekjaar, geldstroom die niet aansluit).
 - NHG: een voorwaarde niet akkoord → € 0 ("Er kan géén zakelijk inkomen worden afgegeven"), tenzij een gemotiveerd afwijkend inkomen is vastgelegd.

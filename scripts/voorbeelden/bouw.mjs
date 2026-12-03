@@ -67,6 +67,8 @@ function exportVoorbeeld({ v, model, consolidaties, dossier }) {
   return {
     sleutel: v.sleutel, nummer: dossier.nummer, dossierId: dossier.id, kader: v.kader, label: v.label || '', titel: v.titel,
     aanvrager: v.aanvrager, accountant: v.accountant, structuur: v.structuur, gebeurtenissen: v.gebeurtenissen || [], leerpunten: v.leerpunten || [],
+    ...(v.jaarstukkenVanaf ? { jaarstukkenVanaf: v.jaarstukkenVanaf } : {}),
+    ...(v.specificaties ? { specificaties: v.specificaties } : {}),
     organogram: v.organogram || null,
     ondernemingen: v.ondernemingen.map((def) => exportOnderneming(model, def)),
     leningenGroep: model.icLeningen,
@@ -99,8 +101,8 @@ export function exportModel(alles) {
   return JSON.parse(JSON.stringify(model));
 }
 
-export function bouw({ modelPad } = {}) {
-  const alles = rekenAlles();
+export function bouw({ modelPad, concern = false } = {}) {
+  const alles = rekenAlles({ concern });
   const dossiers = alles.map((x) => x.dossier);
   const uit = exportModel(alles);
   const js = `// Fictieve bijzondere groepsvoorbeelden (ZIB-2026-0150 en verder) met volledige jaarcijfers per onderneming.
@@ -109,20 +111,20 @@ export function bouw({ modelPad } = {}) {
 
 const DOSSIERS = ${opmaak(dossiers)};
 
-export function bijzondereRecords() {
+export function ${concern ? 'concernRecords' : 'bijzondereRecords'}() {
   return JSON.parse(JSON.stringify(DOSSIERS));
 }
 `;
-  const jsPad = resolve(repo, 'public', 'js', 'data', 'demo-bijzonder.js');
+  const jsPad = resolve(repo, 'public', 'js', 'data', concern ? 'demo-concern.js' : 'demo-bijzonder.js');
   writeFileSync(jsPad, js);
-  const pad = modelPad || resolve(repo, '..', 'voorbeeldjaarrekeningen', 'model.json');
+  const pad = modelPad || resolve(repo, '..', concern ? 'jaarstukken-concern' : 'voorbeeldjaarrekeningen', 'model.json');
   mkdirSync(dirname(pad), { recursive: true });
   writeFileSync(pad, `${JSON.stringify(uit, null, 1)}\n`);
   return { jsPad, modelPad: pad, aantal: dossiers.length, meldingen: uit.meldingen };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const r = bouw({ modelPad: argument('--model') });
+  const r = bouw({ modelPad: argument('--model'), concern: process.argv.includes('--concern') });
   console.log(`${r.aantal} dossiers geschreven naar ${r.jsPad}`);
   console.log(`Model geschreven naar ${r.modelPad}`);
   if (r.meldingen.length) console.log(`Meldingen uit het model:\n- ${r.meldingen.join('\n- ')}`);

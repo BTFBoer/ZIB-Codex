@@ -4,6 +4,7 @@ import { heeftResultaatinvoer, totalenJaar, metTerugval } from './financieel.js'
 import { WINST_CORRECTIES, VERMOGENS_CORRECTIES, getekend } from '../schema/correcties.js';
 import { num, rond, rond2, gemiddelde, isIngevuld } from '../util.js';
 import { Trace, cel, g, r, p, somF, lijstF, laagsteF } from './trace.js';
+import { wijzigingInBoekjaar } from './aandelenwijziging.js';
 
 const AKK = 'akkoord';
 const ATT = 'attentie';
@@ -242,8 +243,10 @@ export function analyseerOnderneming(ond, ctx) {
   const isEZ = ond.rechtsvorm === 'EZ';
   const aandeelBasis = isEZ ? 1 : pctUit(ond.aandeelPct);
   const aandeelVan = (jd) => (isEZ ? 1 : (isIngevuld(jd?.aandeelPct) ? pctUit(jd.aandeelPct) : aandeelBasis));
-  const start = ond.startActiviteiten || ond.startdatum || '';
-  const startY = start ? P.parseISO(start)?.y : null;
+  const startCijfers = ond.startActiviteiten || ond.startdatum || '';
+  const start = ctx.ondernemerSinds?.get(ond.id) || startCijfers;
+  const startY = startCijfers ? P.parseISO(startCijfers)?.y : null;
+  const einde = ond.einddatum || null;
   const jaren = C ? [...T, C] : [...T];
   const T3 = T[2];
   const trace = new Trace();
@@ -260,6 +263,7 @@ export function analyseerOnderneming(ond, ctx) {
     soort,
     aandeel: aandeelVan(ond.jaren?.[T3] || ond.jaren?.[String(T3)] || {}),
     start,
+    startCijfers,
     meenemen: ond.meenemen !== false,
     parentId: ond.parentId || null,
     extraParents: ond.extraParents || [],
@@ -285,7 +289,7 @@ export function analyseerOnderneming(ond, ctx) {
     const jd = ond.jaren?.[y] || ond.jaren?.[String(y)] || {};
     const isC = y === C;
     const status = jd.status || (isC ? 'tussentijds' : 'definitief');
-    const van = jd.van || (startY === y ? start : `${y}-01-01`);
+    const van = jd.van || (startY === y ? startCijfers : `${y}-01-01`);
     const tot = jd.tot || `${y}-12-31`;
     const factor = isC && status === 'tussentijds' ? P.extrapolatiefactor(van, tot) : 1;
     const balans = jd.balans || {};
@@ -294,7 +298,7 @@ export function analyseerOnderneming(ond, ctx) {
     const tj = totalenJaar(jd);
     const bt = tj.bal;
     const vt = tj.vw;
-    const actief = !startY || y >= startY;
+    const actief = (!startCijfers || tot >= startCijfers) && (!einde || van <= einde);
     // Meegeteld in de gemiddelden (BZI: vinkje per jaar). Het lopende jaar telt nooit mee.
     const meegeteld = actief && !isC && jd.meetellen !== false;
     const aY = aandeelVan(jd);
@@ -379,7 +383,7 @@ export function analyseerOnderneming(ond, ctx) {
         ink.basis = num(ibOnd.loon);
       } else {
         ink.bron = 'SALARIS';
-        ink.basis = num(vwRuw.salarisDGA);
+        ink.basis = ctx.lonenInConsolidatie?.get(y)?.has(ond.id) ? 0 : num(vwRuw.salarisDGA);
       }
       const bijtellingMee = kader.bijtellingDGA === 'alle' || y === T3 || isC;
       const bijt = bijtellingDeel(bijtelling, ink.basis, kader);
@@ -417,9 +421,14 @@ export function analyseerOnderneming(ond, ctx) {
     const kostprijsJaar = vt.KOSTPRIJS * factor;
     const omlCred = kostprijsJaar > 0 ? Math.round((num(balans.klCrediteuren) / kostprijsJaar) * 365) : null;
 
-    // Geldstromen binnen de structuur (BZI: management fee en intern dividend naar de aandeelhouder)
+    const feeBron = isIngevuld(div.managementFeeBetaald) ? div.managementFeeBetaald : agg.managementFee;
+    const dividendJaar = isIngevuld(div.dividenduitkering) ? div.dividenduitkering : agg.internDividend;
+    const aandelenwijziging = wijzigingInBoekjaar(jd, van, tot, dividendJaar);
+    const dividendBron = isIngevuld(dividendJaar) ? dividendJaar : aandelenwijziging?.bruto;
+    // Diversen specificeert reeds geboekte betalingen. Oudere dossiers kunnen alleen BZI-totalen bevatten.
     res.jaren[y] = {
       y, isC, status, van, tot, factor, actief, meegeteld, aandeel: aY,
+      ...(aandelenwijziging ? { aandelenwijziging } : {}),
       heeftBalans: tj.heeftBalans, heeftVW: tj.heeftVW, heeftResultaatinvoer: heeftResultaatinvoer(jd), aggBalans: tj.aggBalans, aggVW: tj.aggVW,
       balans, vwRuw, div, bal: bt, vw: vt,
       winst: { NW: vt.NW, RVB: vt.RVB, pos: winstPos, neg: winstNeg, NWcor, RVBcor, NWcorExtr: NWcor * factor },
@@ -428,10 +437,10 @@ export function analyseerOnderneming(ond, ctx) {
       ibOnd,
       omlDeb, omlCred,
       geldstroom: {
-        managementFee: num(agg.managementFee),
-        managementFeeBron: agg.managementFee,
-        internDividend: num(agg.internDividend),
-        internDividendBron: agg.internDividend,
+        managementFee: num(feeBron),
+        managementFeeBron: feeBron,
+        internDividend: num(dividendBron),
+        internDividendBron: dividendBron,
         ontvangenFee: jd.geldstromen?.ontvangenFee || {},
         ontvangenDividend: jd.geldstromen?.ontvangenDividend || {},
         totaalOntvangenFee: jd.geldstromen?.totaalOntvangenFee,
@@ -848,8 +857,10 @@ export function berekenOverwinst(res, ond, ctx, keuzes = {}, groep = {}) {
   const uitkering = (y) => {
     const d = J[y]?.div?.dividenduitkering;
     if (isIngevuld(d)) return num(d);
+    if (J[y]?.aandelenwijziging) return num(J[y].geldstroom.internDividendBron);
     const box2 = num(J[y]?.ibOnd?.dividend);
-    return (box2 && res.aandeel > 0 ? rond(box2 / res.aandeel) : 0) + num(groep.uitgekeerd?.(y));
+    const aandeel = J[y]?.aandeel ?? res.aandeel;
+    return (box2 && aandeel > 0 ? rond(box2 / aandeel) : 0) + num(groep.uitgekeerd?.(y));
   };
   const jarenAlle = C && J[C]?.heeftVW ? [...T, C] : [...T];
   const ow = {};
@@ -898,7 +909,9 @@ export function berekenOverwinst(res, ond, ctx, keuzes = {}, groep = {}) {
     ? `Economisch belang ${pct0(belang)} via de keten, ${zeggenschap ? 'met' : 'zonder'} zeggenschap via de aandeelhouders in de structuur (> 50% per laag of aangetoond).`
     : `Belang ${pct0(res.aandeel)}${ond.zeggenschap ? ', zeggenschap aangetoond' : ''} (${volledig ? '100% of aangetoond, bijvoorbeeld met een vast dividendbeleid' : '> 50% of aangetoond'}).`);
   const opBoekjaren = ow0.maanden === 'totT3';
-  const maanden = opBoekjaren ? res.maandenTotT3 : res.maandenOndernemer;
+  const maanden = res.startCijfers && res.startCijfers !== res.start
+    ? P.maandenInclusief(res.startCijfers, opBoekjaren ? `${T3}-12-31` : ctx.datum)
+    : opBoekjaren ? res.maandenTotT3 : res.maandenOndernemer;
   const minM = kader.box2?.minMaanden ?? 36;
   vw(opBoekjaren ? `Minimaal ${minM / 12} boekjaren ondernemer` : `Minimaal ${minM} maanden ondernemer`, maanden >= minM,
     `${String(Math.floor(maanden)).replace('.', ',')} maanden.`);
@@ -1219,15 +1232,33 @@ export function box2OPT(res, ond, ctx, info) {
     const d = J[y]?.div?.dividenduitkering;
     if (isIngevuld(d)) return num(d);
     if (res.isDeelneming) return num(J[y]?.geldstroom?.internDividend);
-    return res.aandeel > 0 ? num(J[y]?.ibOnd?.dividend) / res.aandeel : 0;
+    const aandeel = J[y]?.aandeel ?? res.aandeel;
+    return aandeel > 0 ? num(J[y]?.ibOnd?.dividend) / aandeel : 0;
   };
   const P = {};
   const D = {};
+  const dividendAandeel = (y) => {
+    const j = J[y];
+    if (!j?.resultaatverdeling && !j?.aandelenwijziging) return uitkering(y) * bj(y);
+    if (!res.isDeelneming && isIngevuld(j.ibOnd?.dividend)) return num(j.ibOnd.dividend);
+    return j.resultaatverdeling?.ontvangen ?? j.resultaatverdeling?.dividend?.aandeel ?? num(info.toegerekendDividend?.(y));
+  };
+  const trackrecord = T.slice(-(kader.minderheidsdividend?.trackrecordJaren || 3)).every((y) => dividendAandeel(y) > 0);
   jaren.forEach((y) => {
     const f = y === C ? J[y].factor : 1;
-    P[y] = rond(eigen(y) * f * bj(y));
+    const v = J[y]?.resultaatverdeling;
+    if (v) {
+      const alleenMinderheid = v.fasen.length === 1 && !v.fasen[0].zeggenschapVoor && !v.fasen[0].zeggenschapNa;
+      const uitgekeerdMinderheid = alleenMinderheid ? dividendAandeel(y) : v.dividend?.minderheid ?? 0;
+      const minderheid = trackrecord && y !== C ? Math.max(0, Math.min(v.minderheid ?? 0, uitgekeerdMinderheid)) : 0;
+      P[y] = rond((v.gecontroleerd ?? 0) + minderheid);
+    } else P[y] = rond(eigen(y) * f * bj(y));
     // Dividend wordt niet geëxtrapoleerd (uitkeringen zijn onregelmatig) en telt per jaar maximaal tot de winst.
-    D[y] = y === C ? 0 : Math.max(0, Math.min(rond(uitkering(y) * bj(y)), Math.max(0, P[y])));
+    D[y] = y === C ? 0 : Math.max(0, Math.min(rond(dividendAandeel(y)), Math.max(0, P[y])));
+    if (!v && !info.ketenJaar(y)) {
+      if (!trackrecord) D[y] = 0;
+      P[y] = D[y];
+    }
   });
   const o = dbtOpties(kader);
   const dbt = dubbeleBalanstoets(res, ctx, o);
@@ -1252,6 +1283,12 @@ export function box2OPT(res, ond, ctx, info) {
   tr.rij('Nettowinst na correcties', Object.fromEntries(jaren.map((y) => [y, cel(rond(J[y]?.winst.NWcor ?? 0))])));
   if (jaren.some((y) => deelnemingDeel(y))) tr.rij('-/- resultaat of ontvangen dividend deelnemingen (telt bij de bron)', Object.fromEntries(jaren.map((y) => [y, cel(deelnemingDeel(y))])));
   tr.rij('Economisch belang', Object.fromEntries(jaren.map((y) => [y, cel(bj(y), '', 'pct')])));
+  for (const y of jaren) {
+    const v = J[y]?.resultaatverdeling;
+    if (!v) continue;
+    const f = v.fasen[0];
+    tr.tekst(`Resultaatverdeling ${y}`, v.fout || `${g(v.winstVoor)} × ${p(f.voor)} vóór ${f.datum} en ${g(v.winstNa)} × ${p(f.na)} erna. Economisch aandeel ${g(v.aandeel)}, waarvan ${g(v.gecontroleerd)} in perioden met zeggenschap. Bron: ${v.winstBron}`);
+  }
   tr.rij('Aandeel in de eigen winst na Vpb', Object.fromEntries(jaren.map((y) => [y, cel(P[y])])), { stijl: 'som' });
   tr.rij('Waarvan uitgekeerd (per jaar maximaal de winst)', Object.fromEntries(T.map((y) => [y, cel(D[y])])));
   tr.rij('Uitkeerbare ruimte na dubbele balanstoets en vrije reserves × belang', { [T3]: cel(ruimte, `${laagsteF([Math.max(0, dbt.max), ...(vrij !== null ? [vrij] : [])])} × ${p(bj(T3))}`) });

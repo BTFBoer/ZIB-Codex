@@ -6,6 +6,7 @@ import { heeftBedrag, heeftResultaatVoorBelasting } from '../engine/financieel.j
 import { esc, fmt } from '../util.js';
 import { icoon, pil } from './ui.js';
 import { kerninvoerPad } from './kerninvoer.js';
+import { ondernemingKeuze } from './ondernemingkeuze.js';
 import { analyseUitklapKnop, analyseUitklapRij } from './rekenanalyse.js';
 import { renderInkomenTabel, renderOndernemingInkomen, renderRekenUitkomst } from './rekenuitkomst.js';
 import { renderInkomensberekeningOnderneming } from './rekeninkomen.js';
@@ -33,7 +34,7 @@ function resultaatOordeel(status, beleid, blokkeert) {
 
 function invoerActie(d, punt, ondId) {
   const tab = punt.paneel === 'invoer' && !ondId && !d.ondernemingen?.length ? 'ib' : punt.paneel;
-  const labels = { klant: 'Klantgegevens', invoer: 'Invoer', ib: 'IB-aangifte', documenten: 'Documenten' };
+  const labels = { klant: 'Klantgegevens', invoer: 'Invoer', vw: 'Winst en verlies', balans: 'Balans', diversen: 'Diversen', ib: 'IB-aangifte', documenten: 'Documenten' };
   return labels[tab] ? linkNaar(d, tab, labels[tab], { ondId, bind: punt.bind }) : '';
 }
 
@@ -147,6 +148,7 @@ function geenBedrag(d, x) {
 /** Bedrag en herkomst per toetskader. Zodra er cijfers zijn staat er een bedrag; open punten staan erbij. */
 function analyseUitkomst(d, x) {
   if (x.fout) return ['Niet te berekenen', ''];
+  if (x.broncontroleOpen) return ['Nog te bepalen', 'Onderbouw de brongegevens per toetsperiode'];
   if (x.beleid) {
     if (x.beleid.bewijs && Number.isFinite(x.beleid.bedrag)) return [bedrag(x.beleid.bedrag), x.status === 'niet_akkoord' ? 'Bronbedrag · voorwaarden niet akkoord' : 'Op basis van bewijsstuk'];
     if (Number.isFinite(x.beleid.indicatie)) {
@@ -259,6 +261,7 @@ export function renderOndernemingBerekening(d, r, a, { details = '', weergave = 
   const bron = (d.ondernemingen || []).find((o) => o.id === a.id);
   const jaren = [...new Set([...r.T, ...(r.C ? [r.C] : [])])].sort((x, y) => x - y);
   return `<div class="berekening rekenwerkruimte${ui.formules ? '' : ' zonder-formules'}">
+    ${(d.ondernemingen || []).length > 1 ? ondernemingKeuze(d, 'berekening', a.id) : ''}
     <section class="reken-paneel"${r.inkomensanalyse ? '' : ` data-beoordelingskader="${esc(r.kader)}"`}>
       <div class="reken-paneel-kop"><div>${linkNaar(d, 'berekening', 'Alle uitkomsten')}<h2>${esc(a.naam)}</h2>${r.inkomensanalyse ? '' : `<p class="reken-neutraal">${esc(r.kaderCfg.kort)} · ${esc(r.kaderVersie)}</p>`}</div>
       ${linkNaar(d, 'invoer', 'Cijfers bewerken', { ondId: a.id })}</div>

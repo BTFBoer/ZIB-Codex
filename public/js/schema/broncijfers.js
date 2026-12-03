@@ -105,7 +105,7 @@ export function voorstelBroncijfers(pakket, opgeslagen, { nummerVoorNieuw } = {}
           const v = getPath(jaar, pad);
           if (!bedrag(v)) continue;
           if (pad === 'aandeelPct' && (v < 0 || v > 100)) continue;
-          if ((BALANS.some((k) => `bzi.${k}` === pad) && heeftBalans(jd.balans)) || (RESULTAAT.some((k) => `bzi.${k}` === pad) && heeftVW(jd.vw))) {
+          if ((BALANS.some((k) => `bzi.${k}` === pad) && heeftBalans(jd.balans)) || (RESULTAAT.some((k) => `bzi.${k}` === pad) && heeftVW(jd.vw, jd.bzi))) {
             issues.push(`${ond.naam} · ${y} · ${pad}: detailboekingen zijn leidend.`); continue;
           }
           voeg(jd, pad, v, jBron[pad], ond, y);

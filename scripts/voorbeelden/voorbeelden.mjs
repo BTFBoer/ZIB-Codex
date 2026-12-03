@@ -13,6 +13,7 @@ import { voorbeeldVerkoop } from './voorbeeld-3-verkoop.mjs';
 import { voorbeeldFiscaleEenheid } from './voorbeeld-4-fiscale-eenheid.mjs';
 import { voorbeeldGebrokenBoekjaar } from './voorbeeld-5-gebroken-boekjaar.mjs';
 import { voorbeeldMaatschap } from './voorbeeld-6-maatschap.mjs';
+import { voorbeeldGetijwerk } from './voorbeeld-7-getijwerk.mjs';
 
 export const VOORBEELDEN = [voorbeeldInbreng, voorbeeldPrioriteit, voorbeeldVerkoop, voorbeeldFiscaleEenheid, voorbeeldGebrokenBoekjaar, voorbeeldMaatschap];
 
@@ -38,6 +39,6 @@ export function rekenVoorbeeld(maak) {
 }
 
 /** Rekent alle voorbeelden door. */
-export function rekenAlles() {
-  return VOORBEELDEN.map(rekenVoorbeeld);
+export function rekenAlles({ concern = false } = {}) {
+  return (concern ? [voorbeeldGetijwerk] : VOORBEELDEN).map(rekenVoorbeeld);
 }

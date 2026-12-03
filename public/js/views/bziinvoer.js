@@ -10,6 +10,7 @@ import { WINST_CORRECTIES, VERMOGENS_CORRECTIES } from '../schema/correcties.js'
 import { bedrag, pil, melding, icoon } from './ui.js';
 import { ordeJaren } from './uistate.js';
 import { hoofdbedrijven, deelnemingenVan } from './bzi.js';
+import { dividendVolgensBelang } from '../engine/aandelenwijziging.js';
 
 // Automatische correcties (uit de detailbalans) omgezet naar de correctietypen van de rekentool.
 const VERMOGEN_TYPE = {
@@ -65,10 +66,12 @@ function rijenVoor(d, r, o, a, jaren, { isHoofd, ouder }) {
   rij('Omzet', (j) => (j.heeftVW ? bedragT(j.vw.OMZET) : ''));
   rij(r.familie === 'NHG' ? 'Winst vóór belasting' : 'Nettowinst', (j) => (j.heeftVW ? bedragT(r.familie === 'NHG' ? j.vw.RVB : j.winst.NW) : ''));
   if (!isHoofd) {
-    rij(`Management fee${ouder ? ` (aan ${ouder.naam})` : ''}`, (j, y) => bedragT(o.jaren?.[y]?.bzi?.managementFee));
+    rij(`Management fee${ouder ? ` (aan ${ouder.naam})` : ''}`, (j) => bedragT(j.geldstroom.managementFeeBron));
     rij(`Intern dividend${ouder ? ` (aan ${ouder.naam}, naar rato van het belang per jaar)` : ''}`, (j, y) => {
-      const dividend = o.jaren?.[y]?.bzi?.internDividend;
-      return isIngevuld(dividend) ? bedragT(num(dividend) * (ouder ? j.aandeel : 1)) : '';
+      if (!ouder) return bedragT(j.geldstroom.internDividendBron);
+      const link = r.structuur.links.find((l) => l.ouder === ouder.id && l.kind === o.id);
+      const ontvangen = ouder.jaren?.[y]?.geldstromen?.ontvangenDividend?.[o.id];
+      return bedragT(j.aandelenwijziging && isIngevuld(ontvangen) ? ontvangen : dividendVolgensBelang(j, link?.pctJaar(y), !link?.extra));
     });
   }
   // Winstcorrecties per type
@@ -236,6 +239,6 @@ export function renderBziInvoer(d, r) {
       <dt>Hoofdbedrijven</dt><dd>${hoofdbedrijven(d).map((h) => `${esc(h.naam || '(naamloos)')} (${deelnemingenVan(d, h.id).length} deelneming${deelnemingenVan(d, h.id).length === 1 ? '' : 'en'})`).join('; ') || '–'}</dd>
       <dt>Periode</dt><dd>${esc(`${r.T[0]} - ${r.T[2] + 1}`)} (laatste toetsjaar ${r.T3}${r.C ? `, lopend jaar ${r.C}` : ''})</dd>
     </dl>
-    <p class="dempen klein">De CSV volgt de getoonde jaarvolgorde. Bedragen staan in hele euro's, met een minteken bij verlagende correcties.</p></div>`;
+    <p class="dempen klein">ZIB vult deze tabellen vanuit de broninvoer. ‘Werkelijke uitkomst in BZI’ dient voor vergelijking. De CSV volgt de getoonde jaarvolgorde, met bedragen in hele euro's.</p></div>`;
   return `${alg}${advies}${tabellen.join('')}`;
 }

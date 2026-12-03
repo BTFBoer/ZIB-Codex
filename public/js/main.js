@@ -4,6 +4,7 @@ import {
   heeftOnopgeslagen, mijnNaam, bewaarDossier,
 } from './state.js';
 import { bereken, salarisPeriode, organogramGraaf, organogramTekst, volgToetsjaarDatum } from './engine/index.js';
+import { splitsBoekjaar } from './engine/boekjaarsplitsing.js';
 import {
   parseBedrag, setPath, getPath, esc, fmt, todayISO, uid, nowISO, naamAanvrager, debounce, num, clone, isIngevuld,
 } from './util.js';
@@ -86,7 +87,7 @@ function parseRoute(hash = location.hash) {
 }
 
 const MENU_KEY = {
-  aanvragen: 'klanten', documenten: 'documenten', advieskantoren: 'advieskantoren', taken: 'taken', 'mijn-taken': 'mijn-taken',
+  aanvragen: 'klanten', dossier: 'klanten', documenten: 'documenten', advieskantoren: 'advieskantoren', taken: 'taken', 'mijn-taken': 'mijn-taken',
   hulp: 'hulp', meekijken: 'meekijken', faq: 'faq', toetskaders: 'toetskaders', downloads: 'downloads', tickets: 'tickets', ticket: 'tickets',
   'mijn-gegevens': 'mijn-gegevens', 'e-mail': 'e-mail',
 };
@@ -336,6 +337,8 @@ async function dossierOpslaan({ aanpassen, tekenOpnieuw = true, stil = false } =
 
 export function render({ behoudScroll = false } = {}) {
   const y = window.scrollY;
+  const actiefVeld = behoudScroll && app.contains(document.activeElement) ? document.activeElement?.dataset.bind : '';
+  const kopOpen = behoudScroll && !!app.querySelector('.dossier-details[open]');
   route = parseRoute(actieveHash || location.hash);
   if (!state.profiel && state.modus === 'lokaal' && route.pagina !== 'login') {
     location.hash = '#/login';
@@ -379,13 +382,21 @@ export function render({ behoudScroll = false } = {}) {
     case 'e-mail': inhoud = renderEmail(); titel = 'E-mail versturen'; break;
     default: inhoud = leeg('Pagina niet gevonden.', '<a class="knop" href="#/klanten">Naar aanvragen</a>');
   }
-  app.innerHTML = `${balk(MENU_KEY[route.pagina] || '')}${banners()}<main class="pagina${breed ? ' breed' : ''}" id="main">${inhoud}</main>`;
+  app.innerHTML = `${balk(MENU_KEY[route.pagina] || '')}${banners()}<main class="pagina${breed ? ' breed' : ''}" id="main" tabindex="-1">${inhoud}</main>`;
   document.title = `ZIB | ${titel}`;
   if (behoudScroll) window.scrollTo(0, y);
   naRender();
   werkKerninvoerTellingBij(app.querySelector('[data-kerninvoer]'));
   herstelLosseVelden();
   werkBewaarstatusBij();
+  if (kopOpen) app.querySelector('.dossier-details')?.setAttribute('open', '');
+  if (actiefVeld) {
+    const veld = app.querySelector(`[data-bind="${CSS.escape(actiefVeld)}"]`);
+    if (veld) {
+      for (let p = veld.closest('details'); p; p = p.parentElement?.closest('details')) p.open = true;
+      veld.focus({ preventScroll: true });
+    }
+  }
   if (!behoudScroll && route.veld && route.pagina === 'dossier') {
     const el = [...app.querySelectorAll('#tabinhoud [data-bind]')].find((x) => x.dataset.bind === route.veld && !x.disabled);
     if (el) requestAnimationFrame(() => {
@@ -460,7 +471,11 @@ const herberekenDossier = debounce(() => {
   if (!d) return;
   resultaat = bereken(d);
   const kop = document.getElementById('dossierkop');
-  if (kop) kop.outerHTML = kopVoor(d, resultaat);
+  if (kop) {
+    const open = !!kop.querySelector('.dossier-details[open]');
+    kop.outerHTML = kopVoor(d, resultaat);
+    if (open) document.querySelector('#dossierkop .dossier-details')?.setAttribute('open', '');
+  }
   const tabs = document.getElementById('dossiertabs');
   if (tabs) {
     const links = tabs.scrollLeft;
@@ -539,7 +554,9 @@ function zetWaarde(obj, pad, waarde) {
     const punt = pad.indexOf('.');
     const ond = ondVan(obj, pad.slice(4, punt));
     if (!ond) return;
-    setPath(ond, pad.slice(punt + 1), waarde);
+    const veld = pad.slice(punt + 1);
+    if (veld === 'voortzetting.soort' && !waarde) delete ond.voortzetting;
+    else setPath(ond, veld, waarde);
     return;
   }
   setPath(obj, pad, waarde);
@@ -836,8 +853,8 @@ for (const soort of ['dragover', 'drop']) {
 }
 
 // Stappen van de BZI-weergave (voor snelzoeken binnen het open dossier).
-const BZI_STAPPEN = [['overzicht', 'Dossieroverzicht'], ['algemeen', 'Algemeen'], ['bedrijven', 'Bedrijven'], ['boekhouders', 'Boekhouders'], ['verplichtingen', 'Geldstromen en verplichtingen'],
-  ['samenvatting', 'Samenvatting'], ['documenten', 'Documenten'], ['berekening', 'Rekenstappen'], ['bziinvoer', 'BZI-invoer (overzicht)'], ['notities', 'Notities'], ['rapport', 'Rapport'], ['fiat', 'Fiattering en historie']];
+const BZI_STAPPEN = [['overzicht', 'Dossieroverzicht'], ['algemeen', 'Algemeen'], ['bedrijven', 'Bedrijven'], ['invoer', 'Cijfers invoeren'], ['ib', 'IB-aangifte'], ['boekhouders', 'Boekhouders'], ['verplichtingen', 'Geldstromen en verplichtingen'],
+  ['samenvatting', 'Samenvatting'], ['documenten', 'Documenten'], ['berekening', 'Rekenstappen'], ['bziinvoer', 'BZI-overzicht'], ['notities', 'Notities'], ['rapport', 'Rapport'], ['fiat', 'Fiattering en historie']];
 
 function zoekenOpenen() {
   const d = huidigDossier();
@@ -1028,6 +1045,7 @@ function navigeerZonderVraag(hash) {
   location.hash = hash;
 }
 
+let routeKeuzeFocus = '';
 function tekenNavigatie() {
   actieveHash = location.hash;
   geschiedenisNummer = history.state?.zibRouteIndex ?? geschiedenisNummer + 1;
@@ -1035,6 +1053,10 @@ function tekenNavigatie() {
   sluitModaal();
   sluitZoeken();
   render();
+  if (routeKeuzeFocus) {
+    document.getElementById(routeKeuzeFocus)?.focus({ preventScroll: true });
+    routeKeuzeFocus = '';
+  }
   window.scrollTo(0, 0);
 }
 
@@ -1235,6 +1257,27 @@ function zetKlapDOM(bak, dicht) {
 }
 
 const ACTIES = {
+  'naar-inhoud'() {
+    const doel = document.getElementById('tabinhoud') || document.getElementById('main');
+    if (doel) {
+      doel.tabIndex = -1;
+      doel.focus();
+    }
+  },
+  'dossier-route'(el) {
+    const doel = el.value;
+    if (!doel || doel === location.hash) return;
+    const navigeer = () => {
+      routeKeuzeFocus = el.id;
+      navigeerZonderVraag(doel);
+    };
+    if ((conceptGewijzigd() || dossierOpslag) && !zelfdeDossierpagina(doel)) {
+      el.value = el.querySelector('option[selected]')?.value || actieveHash;
+      vraagVertrek(navigeer);
+      return;
+    }
+    navigeer();
+  },
   'dossier-berekenen'() {
     const d = huidigDossier();
     if (!d || dossierOpslag || !['berekening', 'samenvatting'].includes(route.tab)) return;
@@ -1593,15 +1636,16 @@ const ACTIES = {
     const tab = route.tab || 'overzicht';
     const nieuweTab = naar === 'bzi' ? (NAAR_BZI[tab] || tab) : (NAAR_VIIZ[tab] || tab);
     const ond = route.ondId ? `/${route.ondId}` : '';
-    const doel = `#/dossier/${d.id}/${nieuweTab}${['bedrijf', 'balans', 'vw', 'diversen', 'samenvatting', 'bedrijven'].includes(nieuweTab) ? ond : ''}`;
+    const doel = `#/dossier/${d.id}/${nieuweTab}${['bedrijf', 'balans', 'vw', 'diversen', 'ib', 'invoer', 'klant', 'samenvatting', 'bedrijven'].includes(nieuweTab) ? ond : ''}`;
     navigeerZonderVraag(doel);
   },
   'ond-toevoegen'() {
     const d = huidigDossier();
     d.ondernemingen = d.ondernemingen || [];
-    d.ondernemingen.push(nieuweOnderneming(`Onderneming ${d.ondernemingen.length + 1}`));
+    const o = nieuweOnderneming(`Onderneming ${d.ondernemingen.length + 1}`);
+    d.ondernemingen.push(o);
     werkDossierconceptBij(d);
-    render({ behoudScroll: true });
+    navigeerZonderVraag(`#/dossier/${encodeURIComponent(d.id)}/klant/${encodeURIComponent(o.id)}?veld=${encodeURIComponent(`ond:${o.id}.naam`)}`);
   },
   'hoofdbedrijf-toevoegen'() {
     const d = huidigDossier();
@@ -1627,6 +1671,10 @@ const ACTIES = {
     d.ondernemingen.forEach((x) => {
       if (x.parentId === o.id) x.parentId = o.parentId || '';
       x.extraParents = (x.extraParents || []).filter((p) => p.id !== o.id);
+      if (x.voortzetting?.voorgangerId === o.id) {
+        x.voortzetting.voorgangerId = '';
+        x.voortzetting.onderbouwd = false;
+      }
       Object.values(x.jaren || {}).forEach((j) => {
         if (j?.geldstromen?.ontvangenFee) delete j.geldstromen.ontvangenFee[o.id];
         if (j?.geldstromen?.ontvangenDividend) delete j.geldstromen.ontvangenDividend[o.id];
@@ -1965,6 +2013,16 @@ const ACTIES = {
     werkDossierconceptBij(d);
     toast(uitkomst.gewijzigd ? 'Inkomensbesluit toegevoegd aan je wijzigingen.' : 'Het inkomensbesluit is gelijk gebleven.');
     render({ behoudScroll: true });
+  },
+  'boekjaar-splitsen'(el) {
+    const d = huidigDossier();
+    const o = ondVan(d, el.dataset.ond);
+    const jaar = Number(el.dataset.jaar);
+    if (!o || !splitsBoekjaar(o, jaar)) return;
+    logHistorie(d, `Verlengd boekjaar van ${o.naam} bewaard voor aansluiting op ${jaar - 1} en ${jaar}.`);
+    werkDossierconceptBij(d);
+    render({ behoudScroll: true });
+    toast('Vul de werkelijke deelperioden in en sla de wijzigingen op.');
   },
   'grootboek-open'(el) {
     const d = huidigDossier();
