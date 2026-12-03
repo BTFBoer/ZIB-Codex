@@ -158,10 +158,10 @@ function kenmerken(k) {
   ];
 }
 
-export function renderToetskaders() {
+export function renderToetskaders(geselecteerd = '') {
   const basis = alfabetisch(BASIS_KADERS);
   const publiekeBronnen = {
-    NHG: ['https://www.nhg.nl/het-krijgen-van-nhg/een-hypotheek-voor-ondernemers', 'Toetskader en documentenlijst bij NHG'],
+    NHG: ['https://www.nhg.nl/het-krijgen-van-nhg/inkomensverklaring-ondernemer/', 'Toetskader en documentenlijst bij NHG'],
     ABN: ['https://www.abnamro.nl/nl/prive/hypotheken/hypotheek-berekenen/inkomen.html', 'Publieke toelichting van ABN AMRO'],
     KNAB: ['https://www.knab.nl/particulier/hypotheken/knab-hypotheek/ondernemers', 'Ondernemersbeleid en acceptatiegids bij Knab'],
   };
@@ -169,15 +169,20 @@ export function renderToetskaders() {
   const veiligeLink = (url, tekst) => (String(url || '').toLowerCase().startsWith('https://') ? `<p><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(tekst)}</a></p>` : '');
   // Eén catalogus: elke geldverstrekker en elk toetskader staat er op dezelfde manier in, alfabetisch en zonder
   // onderscheid tussen 'hoofd'- en 'overige' geldverstrekkers.
+  const routes = new Set();
   const kaarten = KADER_VOLGORDE.map((id) => {
     const k = KADERS[id];
     const p = k.beleid;
     const wijzen = rekenwijzenVoor(id);
+    const route = id === 'OPT' ? 'ZIB-referentiekader' : id === 'NHG' ? 'NHG-toetskader'
+      : ['ATTENS', 'SYNTRUS', 'RABO', 'NIBC', 'BUNQ'].includes(id) ? 'Afhankelijk van de aanvraag'
+        : p?.methode === 'extern' ? 'Verklaring of bankbeoordeling' : p?.methode === 'nhg' ? 'NHG als rekenbasis' : 'Eigen rekenregels';
+    routes.add(route);
     const links = p
       ? veiligeLink(p.bronUrl, 'Beleidsbron openen') + (p.bronnen || []).map((b) => veiligeLink(b.url, b.label)).join('')
       : publiekeBronnen[id] ? veiligeLink(publiekeBronnen[id][0], publiekeBronnen[id][1]) : '';
-    return `<details class="stappen paneel kader-kaart" id="kader-${esc(id)}" data-beleid-kaart>
-      <summary>${esc(k.kort)} <span class="dempen klein">${esc(p ? p.versie : k.versie)}</span></summary>
+    return `<details class="stappen paneel kader-kaart" id="kader-${esc(id)}" data-beleid-kaart="${esc(id)}" data-beleid-route="${esc(route)}"${id === geselecteerd ? ' open' : ''}>
+      <summary><strong>${esc(k.kort)}</strong><span class="kader-versie">${esc(p ? p.versie : k.versie)}</span><span class="kader-route">${esc(route)}</span></summary>
       <div class="inhoud">
         <p class="klein"><b>${esc(p ? p.bron : k.naam)}</b>${p ? '' : `. ${esc(k.bestemdVoor)}.`}</p>
         ${(p ? p.bronStatus : k.bronStatus) ? `<p class="dempen klein">${p ? '' : `Bron: ${esc(k.bron)}. `}${esc((p ? p.bronStatus : k.bronStatus) || '')}</p>` : ''}
@@ -188,13 +193,16 @@ export function renderToetskaders() {
         ${k.instelbaar?.length ? `<p class="dempen klein">Instelbaar per dossier: ${esc(k.instelbaar.map((pad) => `${(PARAM_LABELS[pad] || [pad])[0]} (standaard ${PARAM_LABELS[pad]?.[1] === 'pct' ? pctK(leesPad(k, pad)) : String(leesPad(k, pad)).replace('.', ',')})`).join('; '))}.</p>` : ''}
       </div></details>`;
   }).join('');
-  return `${paginakop('Toetskaders', 'Alle geldverstrekkers en toetskaders naast elkaar, op alfabetische volgorde.')}
-    ${melding('info', 'Een rekenindicatie, NHG-rekenbasis en geregistreerde inkomensverklaring worden apart getoond. Kies de geldverstrekker bij Klantgegevens voor de juiste invoer en documentencheck.')}
-    <section class="blok" aria-label="Geldverstrekkers en toetskaders">
-      <h2>Geldverstrekkers en toetskaders</h2><label class="veld" style="max-width:380px;margin:10px 0"><span>Zoek een geldverstrekker of toetskader</span><input type="search" data-beleid-zoek placeholder="Bijv. Knab, NHG, Rabobank of Venn"></label>
-      <p class="dempen" id="beleid-leeg" hidden>Geen geldverstrekker gevonden.</p>
+  return `${paginakop('Toetskaders', 'Raadpleeg de rekenregels, beleidsversie en bronnen per geldverstrekker.')}
+    <section class="blok beleid-register" aria-label="Geldverstrekkers en toetskaders">
+      <div class="beleid-gereedschap">
+        <label class="veld"><span>Geldverstrekker of toetskader</span><input type="search" data-beleid-zoek placeholder="Zoek op naam of afkorting"></label>
+        <label class="veld"><span>Beoordelingsroute</span><select data-beleid-filter><option value="">Alle routes</option>${[...routes].sort((a, b) => a.localeCompare(b, 'nl')).map((route) => `<option>${esc(route)}</option>`).join('')}</select></label>
+        <output data-beleid-aantal aria-live="polite">${KADER_VOLGORDE.length} toetskaders</output>
+      </div>
+      <div class="beleid-kolommen" aria-hidden="true"><span>Toetskader</span><span>Beleidsversie</span><span>Beoordelingsroute</span></div>
+      <p class="filter-leeg" id="beleid-leeg" hidden>Geen toetskader gevonden. <button type="button" class="knop link klein" data-actie="wis-kaderfilter">Wis filters</button></p>
       <div class="beleid-catalogus">${kaarten}</div>
-      <p class="dempen klein" style="margin-top:12px">Per geldverstrekker gebruikt ZIB de productgids, acceptatiegids of werkinstructie die op de kaart staat. Controleer bij een aanvraag altijd de actuele versie.</p>
     </section>
     <details class="stappen paneel kader-kaart"><summary>Rekenregels naast elkaar (toetskaders met een eigen rekenkern in ZIB)</summary><div class="inhoud">
       <div class="scroll"><table class="tabel compact"><thead><tr><th></th>${basis.map((id) => `<th><a href="#/toetskaders" data-actie="naar-kader" data-kader="${id}">${esc(KADERS[id].kort)}</a></th>`).join('')}</tr></thead><tbody>${rijen}</tbody></table></div>

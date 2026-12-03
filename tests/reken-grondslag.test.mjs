@@ -30,7 +30,7 @@ test('Beleidsgrondslag onderscheidt indicatie, geregistreerde verklaring en werk
   assert.equal(r.uitkomst.open, true);
   assert.ok(r.invoer.some((regel) => regel.label === 'Omzet' && regel.jaar === oud && regel.waarde === 0));
 
-  d.beleidsinvoer.RABO = { ...d.beleidsinvoer.RABO, ikvBedrag: 74000, ikvDatum: '2026-09-01', ikvOpsteller: 'Rekenexpert' };
+  d.beleidsinvoer.RABO = { ...d.beleidsinvoer.RABO, ikvBedrag: 74000, ikvDatum: '2026-09-01', ikvOpsteller: 'Rabobank' };
   r = rekenGrondslagVoorKader(d, 'RABO');
   assert.equal(r.uitkomst.bewijs.bedrag, 74000);
   assert.equal(r.uitkomst.toetsinkomen, 74000);

@@ -28,7 +28,7 @@ test('Beleid: Rabobank-indicatie blijft apart van een ontbrekende of geregistree
   assert.equal(r.bron, 'verklaring');
   assert.equal(r.beleid.bedrag, 91000);
   assert.equal(r.beleid.indicatie, 91050);
-  assert.match(renderDossier(d, 'rapport', '', r), /Eigen rekenindicatie:<\/b> € 91\.050/);
+  assert.match(renderDossier(d, 'rapport', '', r), /Eigen rekenindicatie<\/b> € 91\.050/);
   d.beleidsinvoer.RABO.ikvDatum = '2026-11-31';
   assert.equal(bereken(d).beleid.bedrag, null);
 });

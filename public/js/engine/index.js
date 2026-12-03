@@ -612,19 +612,19 @@ function totaalNHG(dossier, analyses, ctx, trace) {
 
   // Loondienst 80%+: maximaal 30%-toets
   const toets30 = dertigProcentToets(ld, kader);
-  let box1 = res;
+  let box1 = Math.max(0, rond(res));
+  let box2 = mee.reduce((sum, a) => sum + num(a.box2?.totaal), 0);
   if (toets30) {
     const persGem = rond(gemiddelde(T.map((y) => pers[y].totaal)));
     const max = persGem + toets30.max;
-    s.rij('Maximaal ondernemersinkomen bij loondienst ≥ 80% (A + B)', { [T3]: cel(toets30.max, toets30.f) });
-    if (box1 > max) {
-      box1 = max;
+    s.rij('Maximaal ondernemersinkomen bij loondienst ≥ 80%', { [T3]: cel(toets30.max, toets30.f) });
+    if (box1 + box2 > max) {
+      box1 = Math.min(box1, Math.max(0, max));
+      box2 = Math.max(0, Math.min(box2, max - box1));
       stappen.push(`Het ondernemersinkomen is begrensd op ${g(toets30.max)} (loondienstverband ≥ 80%).`);
-      s.rij('Box 1 inkomen na begrenzing', { [T3]: cel(box1, `${g(persGem)} + ${g(toets30.max)} =`) }, { stijl: 'resultaat' });
+      s.rij('Inkomen na begrenzing van box 1 en box 2 samen', { [T3]: cel(box1 + box2, `${g(persGem)} + ${g(toets30.max)} =`) }, { stijl: 'resultaat' });
     }
   }
-  box1 = Math.max(0, rond(box1));
-  const box2 = mee.reduce((sum, a) => sum + num(a.box2?.totaal), 0);
   s.rij('Box 1 inkomen', { [T3]: cel(box1) }, { stijl: 'som' });
   if (mee.some((a) => a.soort === 'VPB')) s.rij('Box 2 inkomen (dividend / overwinst)', { [T3]: cel(box2) });
   s.rij('Totaal berekend inkomen', { [T3]: cel(box1 + box2) }, { stijl: 'totaal' });
@@ -1016,6 +1016,21 @@ function totaalABN(dossier, analyses, ctx, trace, st) {
 // ---------------------------------------------------------------------------
 // Hoofdfunctie
 // ---------------------------------------------------------------------------
+export function ondernemingenZonderInkomen(dossier, st = structuur(dossier), kader = kaderVoor(dossier)) {
+  const onds = dossier.ondernemingen || [];
+  const nietMeeIds = new Set();
+  const meeIds = new Set();
+  st.hoofden.forEach((h) => {
+    const o = onds.find((x) => x.id === h.id) || {};
+    const ids = [h.id, ...h.afstammelingen.map((x) => x.id)];
+    if (o.nulInkomen || o.meenemen === false) ids.forEach((id) => nietMeeIds.add(id));
+    else ids.forEach((id) => meeIds.add(id));
+  });
+  meeIds.forEach((id) => nietMeeIds.delete(id));
+  if (kader.familie !== 'ABN') onds.forEach((o) => { if (o.nulInkomen || o.meenemen === false) nietMeeIds.add(o.id); });
+  return nietMeeIds;
+}
+
 export function bereken(dossier, opties = {}) {
   // Algemene rekenkeuze: surplus werkkapitaal uit meerderheidsbelangen inzetten. Eerst rekenen zonder inzet, dan met
   // de daaruit volgende balanscorrecties per vennootschap en jaar (zichtbaar in de rekenstappen en bij Diversen).
@@ -1058,16 +1073,7 @@ export function bereken(dossier, opties = {}) {
   // Welke ondernemingen tellen voor het inkomen mee? Een hoofdbedrijf met 0-inkomen (beoordelingsverklaring)
   // telt met zijn deelnemingen alleen mee in de risicobeoordeling, tenzij een deelneming ook onder een
   // meegenomen hoofdbedrijf valt (gedeelde deelneming). Bij de totaalkaders kan dat ook per onderneming.
-  const nietMeeIds = new Set();
-  const meeIds = new Set();
-  st.hoofden.forEach((h) => {
-    const o = onds.find((x) => x.id === h.id) || {};
-    const ids = [h.id, ...h.afstammelingen.map((x) => x.id)];
-    if (o.nulInkomen || o.meenemen === false) ids.forEach((id) => nietMeeIds.add(id));
-    else ids.forEach((id) => meeIds.add(id));
-  });
-  meeIds.forEach((id) => nietMeeIds.delete(id));
-  if (kader.familie !== 'ABN') onds.forEach((o) => { if (o.nulInkomen || o.meenemen === false) nietMeeIds.add(o.id); });
+  const nietMeeIds = ondernemingenZonderInkomen(dossier, st, kader);
   const bel = belangen(dossier, st, { telt: (id) => !nietMeeIds.has(id), jaar: T3 });
   const ctx = { kader, kaderId: kader.id, familie: kader.familie, soort, datum, jaarNu, T, C, vervanging: false,
     ib: dossier.ib || {}, instellingen: inst, rc, dossier, ondernemerSinds: verloop.sinds, historischVoor: verloop.historischVoor,
@@ -1391,7 +1397,33 @@ export function bereken(dossier, opties = {}) {
       const deel = beoordeelNul({ ...dossier, ondernemingen: onds.filter((o) => nietMeeIds.has(o.id)) }, nietMee, ctx);
       inkomen.nietMeegenomen = deel;
       const verrekening = deel.maandlastCorrectie * 12;
-      if (verrekening > 0 && nietMee.length < analyses.length) {
+      if (deel.kader === 'ABN') {
+        for (const o of deel.perOnderneming) {
+          const resultaat = o.checks.find(c => c.key === 'resultaat');
+          if (resultaat?.status === 'attentie') meldingen.push({ niveau: 'attentie', tekst: `${o.naam}: ${resultaat.tekst}` });
+        }
+      } else if (deel.kader === 'ASN') {
+        let correctie = 0;
+        for (const b of deel.box1Beoordelingen) {
+          const tekst = `${b.naam}: ${b.tekst}`;
+          if (b.open) openBron.push({ key: 'asnVerliesBox1', ondId: b.ondId, jaar: T[2], paneel: 'kredieten', label: 'Beoordelingsverklaring box 1', tekst });
+          if (b.open || b.bedrag > 0) meldingen.push({ niveau: b.open ? 'attentie' : 'info', tekst });
+          correctie += b.inIkv || 0;
+        }
+        if (correctie > inkomen.box1) {
+          const tekst = 'De toegewezen jaarcorrectie voor de beoordelingsverklaring overschrijdt box 1 in deze IKV. Laat de verdeling tussen deze IKV en overig inkomen bevestigen.';
+          openBron.push({ key: 'asnVerliesVerdeling', jaar: T[2], paneel: 'kredieten', label: 'Verdeling jaarcorrectie box 1', tekst });
+          meldingen.push({ niveau: 'attentie', tekst });
+        } else if (correctie > 0) {
+          inkomen.box1 -= correctie;
+          inkomen.berekend -= correctie;
+          inkomen.toetsinkomen -= correctie;
+          inkomen.stappen.push(`Correctie volgens ASN-beoordelingsverklaring: € ${g(correctie)} op het jaarlijkse box 1-inkomen.`);
+          const tabel = trace.sectie('ASN-beoordelingsverklaring', { groep: 'inkomen', kolommen: [T[2]] });
+          tabel.rij('Jaarcorrectie box 1', { [T[2]]: cel(-correctie) });
+          tabel.rij('Toetsinkomen na beoordelingsverklaring', { [T[2]]: cel(inkomen.toetsinkomen) }, { stijl: 'totaal' });
+        }
+      } else if (verrekening > 0 && nietMee.length < analyses.length) {
         inkomen.verrekening = verrekening;
         inkomen.toetsinkomen = Math.max(0, inkomen.toetsinkomen - verrekening);
         if (inkomen.vastgesteld !== undefined) inkomen.vastgesteld = Math.max(0, inkomen.vastgesteld - verrekening);
@@ -1531,7 +1563,7 @@ export function bereken(dossier, opties = {}) {
     inkomensanalyse,
     datum,
     jaarNu,
-    geldigTot: P.geldigTot(datum, kader.geldigheidMaanden),
+    geldigTot: beleid ? beleid.bewijs?.geldigTot ?? null : P.geldigTot(datum, kader.geldigheidMaanden),
     T, T3, C, vervanging,
     rekenkeuzes: {
       controlejaar: { gevraagd: inst.controlejaar !== false, actief: C !== null, jaar: C, kandidaat: kandidaatC },
@@ -1590,15 +1622,21 @@ export function vergelijkDossierVoorKader(dossier, id) {
  */
 export function uitkomstenPerRekenwijze(dossier, basis = bereken(dossier)) {
   const kaderId = basis.kader;
-  const { aangeboden, standaard, toelichting } = rekenwijzenVoor(kaderId);
-  const toegepast = effectieveRekenwijze(kaderId, dossier.instellingen, dossier.beleidsinvoer, basis.kaderCfg);
+  const maanden = basis.inkomen?.knabMaanden;
+  const { aangeboden, historisch = [], standaard, toelichting } = rekenwijzenVoor(kaderId, maanden);
+  const toegepast = effectieveRekenwijze(kaderId, dossier.instellingen, dossier.beleidsinvoer, basis.kaderCfg, maanden);
   const bedragVan = (r) => {
     if (r.soort === 'NUL') return 0;
     if (r.bron === 'open' && (r.bronpunten?.length || r.bedrijfsverloop?.length)) return null;
-    return r.beleid ? r.beleid.indicatie ?? r.beleid.bedrag : r.toetsinkomen;
+    if (r.beleid) return r.bron === 'geen' || r.beleid.indicatieBron !== 'kader' ? null : r.beleid.indicatie;
+    return r.toetsinkomen;
   };
   const rijen = REKENWIJZE_IDS.map((id) => {
-    const label = REKENWIJZEN[id].label;
+    const label = REKENWIJZEN[id].label + (historisch.includes(id) ? ' (historisch concept 2024)' : '');
+    if (historisch.includes(id)) {
+      return { id, label, historisch: true, aangeboden: false, toegepast: id === toegepast,
+        bedrag: id === toegepast && !basis.inkomensanalyse ? bedragVan(basis) : null };
+    }
     if (!aangeboden.includes(id) || basis.inkomensanalyse) return { id, label, aangeboden: false, toegepast: false, bedrag: null };
     if (id === toegepast) return { id, label, aangeboden: true, toegepast: true, bedrag: bedragVan(basis) };
     try {
@@ -1635,6 +1673,7 @@ export function vergelijkKaders(dossier, ids = KADER_VOLGORDE) {
         status: r.status, bron: r.bron, berekend: r.berekend, toetsinkomen: r.toetsinkomen, vastgesteld: r.vastgesteld,
         beleid: r.beleid ? {
           bedrag: r.beleid.bedrag, indicatie: r.beleid.indicatie, methode: r.beleid.methode, bewijs: !!r.beleid.bewijs,
+          indicatieBron: r.beleid.indicatieBron,
         } : null,
         box1: r.inkomen?.box1 ?? null, box2: r.inkomen?.box2 ?? null, stappen: r.inkomen?.stappen || [], nok: [...new Set(nok)].slice(0, 6),
         ...(r.inkomen?.abnVaststelling ? { abnVaststelling: r.inkomen.abnVaststelling } : {}),

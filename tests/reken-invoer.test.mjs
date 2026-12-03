@@ -85,7 +85,8 @@ test('Venn leest voorraad en resultaat vóór belasting uit de nieuwe jaarinvoer
       bzi: { ev: 100000, bt: 200000, va: 120000, kvv: 60000, voorraad: 20000, nettowinst: 12000, vpb: 8000 },
     };
   }
-  assert.equal(bereken(d).beleid.bedrag, 80000);
+  assert.equal(bereken(d).beleid.indicatie, 80000);
+  assert.equal(bereken(d).beleid.bedrag, null);
   assert.ok(bereken(d).beleid.stappen.some((s) => s.formule.includes('Quick ratio: 1,67')));
   assert.ok(!punten(d).some((p) => ['voorraad', 'resultaatVoorBelasting'].includes(p.key)));
 
@@ -94,12 +95,14 @@ test('Venn leest voorraad en resultaat vóór belasting uit de nieuwe jaarinvoer
   delete bzi.vpb;
   bzi.vaDetail = { voorraden: 20000 };
   d.beleidsinvoer.VENN.vpbLaatste = 8000;
-  assert.equal(bereken(d).beleid.bedrag, 80000);
+  assert.equal(bereken(d).beleid.indicatie, 80000);
+  assert.equal(bereken(d).beleid.bedrag, null);
   assert.ok(!punten(d).some((p) => ['voorraad', 'resultaatVoorBelasting'].includes(p.key)));
 
   delete bzi.nettowinst;
   bzi.resultaatVoorBelasting = 20000;
-  assert.equal(bereken(d).beleid.bedrag, 80000);
+  assert.equal(bereken(d).beleid.indicatie, 80000);
+  assert.equal(bereken(d).beleid.bedrag, null);
   delete bzi.kvv;
   assert.ok(bereken(d).beleid.checks.some((c) => c.tekst.includes('volledige balans over 2025')));
   assert.ok(!bereken(d).beleid.stappen.some((s) => s.label.includes('ratio’s 2025')));

@@ -13,9 +13,11 @@ function opties(waarden, huidig) {
 function rekenwijzeKeuze(d, r, gesloten, kies) {
   if (r.inkomensanalyse) return 'Per toetskader; zie de kolommen 1-1-1, 1-2-3 en 1-3-4 bij de uitkomsten';
   if (r.soort === 'NUL') return 'Niet van toepassing bij een 0-verklaring';
-  const { aangeboden, toelichting } = rekenwijzenVoor(r.kader);
-  const toegepast = effectieveRekenwijze(r.kader, d.instellingen, d.beleidsinvoer, r.kaderCfg);
+  const maanden = r.inkomen?.knabMaanden;
+  const { aangeboden, historisch = [], toelichting } = rekenwijzenVoor(r.kader, maanden);
+  const toegepast = effectieveRekenwijze(r.kader, d.instellingen, d.beleidsinvoer, r.kaderCfg, maanden);
   const opties = aangeboden.map((id) => [id, `${REKENWIJZEN[id].label} · ${REKENWIJZEN[id].omschrijving.toLowerCase()}`]);
+  for (const id of historisch) opties.push([id, `${REKENWIJZEN[id].label} · historisch concept 2024`]);
   if (toegepast === 'eigen') opties.push(['eigen', `${(r.kaderCfg.methode123?.gewichten || []).join('-')} · eigen weging (parameters)`]);
   const veld = opties.length > 1
     ? kies('reken-rekenwijze', 'instellingen.rekenwijze', toegepast, opties, { kenmerk: 'data-reken-rekenwijze', uit: gesloten })
@@ -25,7 +27,12 @@ function rekenwijzeKeuze(d, r, gesloten, kies) {
 
 function uitkomstPerRekenwijze(d, r) {
   const per = uitkomstenPerRekenwijze(d, r);
-  const cellen = per.rijen.map((x) => `<td class="num${x.aangeboden ? '' : ' reken-nvt'}${x.toegepast ? ' reken-toegepast' : ''}"${x.aangeboden ? '' : ' title="Niet aangeboden door deze geldverstrekker"'}>${x.aangeboden ? `${esc(Number.isFinite(x.bedrag) ? fmt.eur(x.bedrag) : '—')}${x.toegepast ? '<small>Toegepast</small>' : ''}` : '—'}</td>`).join('');
+  const cellen = per.rijen.map((x) => {
+    const toon = x.aangeboden || x.toegepast;
+    const toegepast = x.toegepast && Number.isFinite(x.bedrag);
+    const bijschrift = toegepast ? (x.historisch ? 'Historisch concept 2024' : 'Toegepast') : '';
+    return `<td class="num${toon ? '' : ' reken-nvt'}${toegepast ? ' reken-toegepast' : ''}">${esc(toon && Number.isFinite(x.bedrag) ? fmt.eur(x.bedrag) : '—')}${bijschrift ? `<small>${bijschrift}</small>` : ''}</td>`;
+  }).join('');
   return `<div class="scroll"><table class="tabel reken-tabel reken-rekenwijzetabel" aria-label="Uitkomst per rekenwijze"><thead><tr>${per.rijen.map((x) => `<th scope="col" class="num">${esc(x.label)}</th>`).join('')}</tr></thead>
     <tbody><tr>${cellen}</tr></tbody></table></div>`;
 }

@@ -205,7 +205,7 @@ test('NHG bijlage I: bandbreedtemodel solvabiliteit', () => {
 });
 
 test('NHG loondienst ≥ 80%: maximaal ondernemersinkomen A + B', () => {
-  const t = dertigProcentToets({ actueelPct: 80, loonJaar: 36000 }, KADERS.NHG);
+  const t = dertigProcentToets({ actueelPct: 80, loonJaar: 36000, nhgOnderbouwing: 'Duurzame combinatie op basis van de gerealiseerde werkuren.' }, KADERS.NHG);
   assert.equal(t.A, 13500);
   assert.equal(t.B, 9000);
   assert.equal(t.max, 22500);
@@ -644,7 +644,7 @@ test('Zakelijke kredieten: lijst, oud formaat en kasstroomtoets', () => {
   assert.match(zk.tekst, /afgelost in 2024/);
 });
 
-test('0-verklaring: ongedekt verlies leidt tot maandlastcorrectie', () => {
+test('ABN 0-verklaring: maandlast bij een ongedekt verlies volgt de onderbouwde verplichting', () => {
   const d = {
     id: 'd4', soort: 'NUL', kader: 'ABN', berekeningsdatum: '2026-03-01',
     instellingen: { laatsteToetsjaar: 2025 },
@@ -654,10 +654,15 @@ test('0-verklaring: ongedekt verlies leidt tot maandlastcorrectie', () => {
   };
   const r = bereken(d);
   assert.equal(r.vastgesteld, 0);
-  assert.equal(r.nul.maandlastCorrectie, 417);
+  assert.equal(r.nul.maandlastCorrectie, 0);
+  assert.deepEqual(r.nul.openVerlieslasten, ['Webshop']);
   assert.equal(r.nul.status, 'attentie');
   d.nul = { hobbymatig: true };
-  assert.equal(bereken(d).nul.maandlastCorrectie, 0);
+  assert.deepEqual(bereken(d).nul.openVerlieslasten, ['Webshop']);
+  d.ondernemingen[0].nulVerlies = { maandlast: 250, onderbouwing: 'Kredietovereenkomst, maandtermijn € 250. Geen zakelijk of privévermogen beschikbaar voor dekking.' };
+  const metVerplichting = bereken(d).nul;
+  assert.equal(metVerplichting.maandlastCorrectie, 250);
+  assert.match(metVerplichting.conclusie, /onder voorbehoud/);
 });
 
 test('Rekening-courant directie: maandlast op basis van saldo en rente', () => {

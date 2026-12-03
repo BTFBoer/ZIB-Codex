@@ -54,7 +54,7 @@ function invoerLink(d, punt) {
 function uitkomstTabel(r) {
   const u = r.uitkomst;
   const rijen = [
-    ['Berekende indicatie', u.indicatie], ['Berekend bedrag volgens dit kader', u.indicatie === null ? u.berekend : null],
+    [u.indicatieBron === 'nhg-referentie' ? 'NHG-referentie' : 'Berekende indicatie', u.indicatie], ['Berekend bedrag volgens dit kader', u.indicatie === null ? u.berekend : null],
     ['Box 1 in de berekening', u.box1], ['Box 2 in de berekening', u.box2], ['Toetsinkomen', u.toetsinkomen],
     ['Vastgesteld inkomen', u.vastgesteld],
   ].filter(([label, waarde]) => label === 'Toetsinkomen' || Number.isFinite(waarde));
@@ -89,8 +89,8 @@ export function renderRekenAnalyseDetail(d, r, beleid = '') {
   return `<div class="reken-analyse-detail">
     <div class="reken-analyse-detailkop"><div><h4>Rekenwaarden en onderbouwing</h4><p class="reken-neutraal">${esc(r.methodeLabel)} · Peildatum ${esc(fmt.datum(r.peildatum))}${r.jaren.length ? ` · Jaren ${esc(r.jaren.join(', '))}` : ''}</p></div>${beleid ? `<button type="button" class="knop sec klein reken-analyse-herbereken" data-actie="dossier-berekenen">Opnieuw berekenen</button>` : ''}</div>
     ${uitkomstTabel(r)}
-    ${r.uitkomst.bewijs ? `<p class="reken-neutraal">Bewijsstuk ${esc(r.uitkomst.bewijs.opsteller)} · ${esc(fmt.datum(r.uitkomst.bewijs.datum))}</p>` : ''}
-    ${bron ? `<p class="reken-analyse-bron">${bron}</p>` : ''}
+    ${r.uitkomst.bewijs ? `<p class="reken-neutraal">Bewijsstuk ${esc(r.uitkomst.bewijs.opsteller)} · ${esc(fmt.datum(r.uitkomst.bewijs.datum))}${r.uitkomst.bewijs.geldigTot ? ` · geldig t/m ${esc(fmt.datum(r.uitkomst.bewijs.geldigTot))}` : ''}</p>` : ''}
+    <p class="reken-analyse-bron">${bron} <a href="#/toetskaders/${encodeURIComponent(r.kader)}">Regels van dit toetskader</a></p>
     ${beleid}
     ${ontbreekt.length ? uitklap(`Ontbrekende invoer (${ontbreekt.length})`, tabel('Ontbrekende invoer', ['Veld', 'Jaar', 'Onderbouwing nodig', 'Invoer'], ontbreekt)) : ''}
     ${voorwaarden.length ? uitklap('Voorwaarden en oordeel van dit toetskader', tabel('Voorwaarden en oordeel', ['Status', 'Toelichting'], voorwaarden)) : ''}
@@ -142,6 +142,25 @@ function openAnalyse(d, knop, { onthouden = true } = {}) {
 
 export function initRekenAnalyse(haalDossier, renderExtraKeuzes = () => '') {
   extraKeuzes = renderExtraKeuzes;
+  document.addEventListener('input', ({ target }) => {
+    const werkblad = target.closest?.('[data-analyse-werkblad]');
+    if (!werkblad) return;
+    if (target.matches('[data-analyse-splitsing]')) {
+      werkblad.toggleAttribute('data-uitgebreid', target.checked);
+      return;
+    }
+    if (!target.matches('[data-analyse-zoek]')) return;
+    const zoek = target.value.trim().toLocaleLowerCase('nl');
+    let aantal = 0;
+    for (const rij of werkblad.querySelectorAll('[data-analysekader]')) {
+      rij.hidden = !(rij.dataset.analysekader + ' ' + rij.dataset.analyseNaam).toLocaleLowerCase('nl').includes(zoek);
+      if (!rij.hidden) aantal++;
+      const knop = rij.querySelector('[data-analyse-open]');
+      if (knop) document.getElementById(knop.getAttribute('aria-controls')).hidden = rij.hidden || knop.getAttribute('aria-expanded') !== 'true';
+    }
+    werkblad.querySelector('[data-analyse-aantal]').textContent = aantal + (aantal === 1 ? ' toetskader' : ' toetskaders');
+    werkblad.querySelector('[data-analyse-leeg]').hidden = aantal > 0;
+  });
   document.addEventListener('click', (event) => {
     const knop = event.target.closest?.('[data-analyse-open]');
     if (!knop) return;

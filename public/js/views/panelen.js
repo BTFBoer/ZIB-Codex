@@ -3,6 +3,7 @@
 import { esc, fmt, num, isIngevuld } from '../util.js';
 import { soortOndernemer, RECHTSVORMEN, kaderVoor } from '../engine/kaders.js';
 import { ZK_SOORTEN } from '../engine/nulverklaring.js';
+import { ondernemingenZonderInkomen } from '../engine/index.js';
 import { bedrag, veld, keuze, vink, tekstvak, melding, icoon } from './ui.js';
 
 const ondOpties = (d, filter = () => true) => (d.ondernemingen || []).filter(filter).map((o) => [o.id, o.naam || '(naamloos)']);
@@ -119,7 +120,14 @@ export function paneelLoondienst(d, r) {
     <div class="raster-3">
       ${veld('Actueel dienstverband (%)', 'loondienst.actueelPct', ld.actueelPct, { type: 'pct', render: true })}
       ${veld('Actueel loondienstinkomen op jaarbasis', 'loondienst.loonJaar', ld.loonJaar, { type: 'getal', render: true })}
+      ${['KNAB', 'NIBC'].includes(r.kader) || d.soort === 'ANALYSE' ? veld('Contracturen per week', 'loondienst.urenPerWeek', ld.urenPerWeek, {
+        type: 'getal', render: true, hint: 'Vul de werkelijke uren in voor de 32-uurstoets. Zonder uren gebruikt ZIB het ingevulde percentage.',
+      }) : ''}
     </div>
+    ${(r.kader === 'NHG' || d.soort === 'ANALYSE') && num(ld.actueelPct) >= 80 && num(ld.actueelPct) < 100
+      ? tekstvak('Onderbouwing hoger NHG-maximum bij deeltijd', 'loondienst.nhgOnderbouwing', ld.nhgOnderbouwing || '', {
+        rijen: 2, hint: 'Laat leeg voor 30% van het werkelijke jaarloon. Onderbouw hier waarom het hogere ondernemersinkomen naast dit dienstverband bestendig is om de NHG-berekening A + B te gebruiken.',
+      }) : ''}
     <div class="raster-2" style="margin-top:12px">
       ${kaderVoor(d).familie === 'NHG' && d.soort === 'IKV' ? `
         ${vink('Looninkomen naast de onderneming meenemen in de inkomensverklaring', 'loondienst.meenemen', !!ld.meenemen, { render: true, hint: 'Situatie 1 en 2 uit de toelichting; bij gestegen loon (situatie 3) in principe niet.' })}
@@ -127,16 +135,40 @@ export function paneelLoondienst(d, r) {
         ${vink('Resultaat uit overige werkzaamheden meenemen', 'loondienst.rowMeenemen', ld.rowMeenemen !== false, { render: true })}
         ${vink('Er loopt nog een inkomensvervangende uitkering', 'uitkeringLooptNog', !!d.uitkeringLooptNog, { render: true })}` : ''}
     </div>
-    ${r.toets30 ? `<div style="margin-top:12px">${melding('info', `Loondienst ≥ 80%: maximaal ondernemersinkomen ${esc(fmt.eur(r.toets30.max))} (${esc(r.toets30.f)}).`)}</div>` : ''}
+    ${r.toets30 ? `<div style="margin-top:12px">${melding('info', `Maximaal ondernemersinkomen naast loondienst bedraagt ${esc(fmt.eur(r.toets30.max))}. ${esc(r.toets30.f)}.`)}</div>` : ''}
   </div>`;
 }
 
 export function paneelNul(d) {
   const nul = d.nul || {};
+  const kader = ['ABN', 'ASN'].includes(d.kader) ? d.kader : kaderVoor(d).id;
+  const abn = kader === 'ABN';
+  const buitenIkv = d.soort !== 'NUL' && (abn || kader === 'ASN') ? ondernemingenZonderInkomen(d) : null;
+  const verlieslasten = abn || kader === 'ASN' ? (d.ondernemingen || []).map((o, i) => {
+    if (buitenIkv && !buitenIkv.has(o.id)) return '';
+    const b = `ondernemingen.${i}.nulVerlies`;
+    if (kader === 'ASN') return `<div class="raster-2" style="margin-top:12px">
+      ${veld(`Jaarcorrectie box 1 volgens beoordelingsverklaring · ${o.naam || 'onderneming'}`, `${b}.box1Correctie`, o.nulVerlies?.box1Correctie, {
+        type: 'getal', render: true, hint: 'Neem het door CTZI of de aangewezen partij vastgestelde bedrag over. Vul bij een bevestigde correctie van nihil € 0 in.',
+      })}
+      ${d.soort !== 'NUL' && num(o.nulVerlies?.box1Correctie) > 0 ? veld('Deel van de jaarcorrectie dat in deze IKV valt', `${b}.box1InIKV`, o.nulVerlies?.box1InIKV, {
+        type: 'getal', render: true, hint: 'Vul € 0 in als de hele correctie op ander box 1-inkomen in de hypotheekaanvraag ziet.',
+      }) : ''}
+      ${tekstvak('Referentie en onderbouwing van de beoordelingsverklaring', `${b}.onderbouwing`, o.nulVerlies?.onderbouwing, { rijen: 2 })}
+    </div>`;
+    return `<div class="raster-2" style="margin-top:12px">
+      ${veld(`Maandverplichting bij verlies · ${o.naam || 'onderneming'}`, `${b}.maandlast`, o.nulVerlies?.maandlast, {
+        type: 'getal', render: true, hint: 'Vul de werkelijke maandverplichting in. Vul bij aantoonbare volledige dekking € 0 in.',
+      })}
+      ${tekstvak('Onderbouwing dekking of verplichting', `${b}.onderbouwing`, o.nulVerlies?.onderbouwing, {
+        rijen: 2, hint: 'Vermeld het vermogensbestanddeel of de contractuele verplichting, het bedrag en het bewijsstuk.',
+      })}
+    </div>`;
+  }).join('') : '';
   return `<div class="paneel"><h2>Zekerheden en verplichtingen (0-verklaring)</h2>
     <div class="raster-2">
-      ${vink('Hobbymatige onderneming met beperkt verlies', 'nul.hobbymatig', !!nul.hobbymatig, { render: true })}
-      ${vink('Verlies kan aantoonbaar uit privévermogen worden gedragen', 'nul.verliesGedektPrive', !!nul.verliesGedektPrive, { render: true })}
+      ${abn ? '' : vink('Hobbymatige onderneming met beperkt verlies', 'nul.hobbymatig', !!nul.hobbymatig, { render: true })}
+      ${abn ? '' : vink('Verlies kan aantoonbaar uit privévermogen worden gedragen', 'nul.verliesGedektPrive', !!nul.verliesGedektPrive, { render: true })}
       ${vink('Borgstelling of persoonlijke zekerheid', 'nul.borgstelling.ja', !!nul.borgstelling?.ja, { render: true })}
       ${vink('Hoofdelijke aansprakelijkheid (vof/maatschap) beoordeeld', 'nul.hoofdelijkBeoordeeld', !!nul.hoofdelijkBeoordeeld, { render: true })}
       ${vink('Achterstanden bij de Belastingdienst', 'nul.belastingachterstand', !!nul.belastingachterstand, { render: true })}
@@ -145,6 +177,7 @@ export function paneelNul(d) {
     <div class="raster-3" style="margin-top:12px">
       ${veld('Bedrag borgstelling', 'nul.borgstelling.bedrag', nul.borgstelling?.bedrag, { type: 'getal', render: true })}
     </div>
+    ${verlieslasten}
     <p class="dempen klein" style="margin-top:8px">Zakelijke kredieten leg je vast in de lijst "Zakelijke kredieten en lease".</p></div>`;
 }
 

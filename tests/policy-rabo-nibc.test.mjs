@@ -11,7 +11,7 @@ const jaren = Object.fromEntries(T.map((jaar, i) => [jaar, {
   inkomen: { basis: reeks[i], totaal: reeks[i] - 15000 }, ibOnd: { bijtelling: 15000 },
 }]));
 const analyse = { id: 'zaak', naam: 'Voorbeeldzaak', rechtsvorm: 'EZ', start: '2020-01-01', soort: 'IB', meenemen: true, aandeel: 1, jaren };
-const dossier = { soort: 'IKV', ondernemingen: [{ id: 'zaak', rechtsvorm: 'EZ' }] };
+const dossier = { soort: 'IKV', aanvrager: { geboortedatum: '1980-04-10' }, ondernemingen: [{ id: 'zaak', rechtsvorm: 'EZ' }] };
 const nhg = { T, C: null, toetsinkomen: 58333, status: 'akkoord', ondernemingen: [analyse], inkomen: { perJaar: Object.fromEntries(T.map((jaar, i) => [jaar, reeks[i] - 15000])) } };
 
 test('Rabobank toont IB-indicatie met drie volledige jaren en gebruikt een IKV voor het formele bedrag', () => {

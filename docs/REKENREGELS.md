@@ -205,7 +205,7 @@ Op totaalniveau (alle meegenomen ondernemingen plus meegenomen loon, uitkeringen
    - b) gerealiseerd < B → aftoppen op gerealiseerd, tenzij (c) TJr-1 > B;
    - d) geëxtrapoleerd < B → aftoppen op geëxtrapoleerd;
    - uitkomst = laagste van a, b en d. Dit reproduceert de zes voorbeelden uit bijlage II.
-4. Loondienst ≥ 80%: ondernemersinkomen maximaal A + B, met A = (100/y) × loon × 30% en B = ((100 - y)/100) × fulltime loon. Bij 80% en € 36.000: € 22.500.
+4. Vanaf 80% loondienst is het standaardmaximum 30% van het werkelijke jaarloon. Het NHG-voorbeeld bij 80% en € 36.000 geeft € 10.800. Bij deeltijd kan de rekenexpert een hoger bedrag onderbouwen. Dan is A gelijk aan 30% van het voltijdloon en B aan het verschil tussen voltijdloon en werkelijk loon. A + B is in het voorbeeld € 22.500. Het plafond geldt voor het gezamenlijke ondernemersinkomen uit box 1 en box 2.
 
 Loondienstinkomen vóór de start (zelfde branche) en naast de onderneming kan worden meegenomen; een gestegen loon (situatie 3) wordt gesignaleerd.
 
@@ -314,7 +314,7 @@ Bron: de Volksbank, Risk Policy "Vaststellen zakelijk inkomen door een geaccredi
 - Lopend jaar: geen verplichte toets; een lager geëxtrapoleerd inkomen geeft een attentie. Vanaf 1 april kan het lopende jaar het oudste vervangen op basis van het werkelijke aantal maanden: (TJr-2 + TJr-1 + gerealiseerd) / (24 + maanden) × 12, maximaal het laatste volledige jaar.
 - Starters (§3.7), 12-36 maanden: inkomen over de werkelijke maanden (inclusief het lopende jaar) × 12, × 75% (12 maanden definitieve cijfers) of 90% (24 maanden); het startjaar vervalt bij twee volle boekjaren; maximaal het laatste volledige jaar en de prognose (die kan alleen verlagen). Voorbeeld uit de policy: (15.000 + 20.000 + 15.000) / 30 × 12 × 90% = € 18.000. Bij partnerschap waar de aanvrager werknemer was of een leidinggevende functie in de overgenomen onderneming telt loon vóór de start mee; met een trackrecord van drie jaar vervalt de afslag (§3.4).
 - Incidenteel jaar (§3.8): één toetsjaar mag worden vervangen door de geëxtrapoleerde tussentijdse cijfers; voorleggen aan een senior specialist.
-- Loondienst ≥ 80%: maximaal 30% (§3.11). Loon naast de onderneming telt niet mee in het zakelijk inkomen.
+- Vanaf 80% loondienst is het ondernemersinkomen volgens §3.11 maximaal 30% van het werkelijke jaarloon. Loon naast de onderneming wordt met een werkgeversverklaring aangetoond.
 
 ## Knab – acceptatiegids 2026 en concept toetskader 2024.013
 
@@ -326,6 +326,8 @@ Bronnen: Knab, Acceptatiegids Knab Hypotheek (7 september 2026, gelijk aan 24 ap
 - Lopend jaar (B.1.3): conform NHG; voor de vergelijking telt het gemiddelde dividend bij het geëxtrapoleerde inkomen (dividend wordt niet geëxtrapoleerd). Vervangen vanaf 1 april: het vervangende jaar krijgt het gewicht van het laatste jaar (4× in 1-3-4, 3× in 1-2-3), maximaal 10% boven 1-1-1, daarna de stappen a, b en d van NHG.
 - Dalende trend (B.1.2.1): inkomen > € 10.000 en > 40% daling van oudste naar laatste én > 20% van middelste naar laatste jaar: attentie (prognose NBA 3400, verklaring boekhouder).
 - Starters (B.2): vanaf 12 maanden. Zonder relevant voorafgaand dienstverband: gemiddelde over de actieve jaren × 80% (12-24 maanden) of 90% (24-36), maximaal het laatste jaar en de prognose; het startjaar na 1 juli telt niet mee; de 10%- en 20%-grens gelden niet. Met relevant dienstverband (zelfde branche én vergelijkbare activiteiten): loon + zakelijk inkomen via de weging, zonder afslag. Het gemiddelde over de actieve jaren is de 1-1-1-methode uit de acceptatiegids; de afslag van 80% of 90% komt uit het concept.
+- Ook bij een voorafgaand relevant dienstverband geldt voor ondernemers onder 36 maanden de gelijke weging uit de acceptatiegids §4.2.
+- Bij een dienstverband vanaf 32 uur begrenst concept B.2.1 het ondernemersinkomen op 30% van het voltijdloon. Boven een deeltijdfactor van 30% vraagt de werkinstructie bewijs van ten minste twaalf maanden gelijktijdig ondernemerschap en loondienst. Zonder ingevulde contracturen veronderstelt ZIB een 40-urige voltijdweek.
 - Beletperiode (D.1): zwangerschap, ziekte, calamiteit (max. 12 maanden, minimaal 6 maanden geleden, alleen bij ≥ 36 maanden): het jaar wordt vervangen door het laagste omliggende jaar; het inkomen is maximaal het (geëxtrapoleerde) inkomen ná het belet.
 - Correcties (B.3/C): de NHG-set; incidentele lasten ook als ze niet fiscaal van aard zijn; bijtelling auto alleen boven 15%; lasten R/C directie (≥ € 17.500) en lening directie minimaal 2% per jaar, tenzij kasrondje.
 - Ratio's (C): winst ≥ 0, current ratio ≥ 1, werkkapitaal ≥ 0 in het laatste jaar en/of het controlejaar; solvabiliteit IB 15/20/25%, DGA 20/25/30% (bandbreedte).
@@ -386,14 +388,16 @@ Zakelijk inkomen € 0. Per onderneming:
 
 1. Kortetermijnverplichtingen: current ratio ≥ 1 of werkkapitaal ≥ 0.
 2. Langetermijnverplichtingen: eigen vermogen na correcties ≥ 0 (negatief en niet gedekt door privévermogen: niet akkoord); solvabiliteit onder de norm: attentie.
-3. Resultaat: verlies gedekt door het vermogen van de onderneming of privé (box 3) → akkoord. Hobbymatig met beperkt verlies → akkoord. Anders verlies / 12 als correctie op de toegestane financieringslast.
+3. ABN AMRO §3.109 verlangt onderbouwing van dekking uit zakelijk of privévermogen of van de werkelijke financiële verplichting bij verlies. Leg per onderneming bedrag en bewijsstuk vast. Bij volledige dekking is de aanvullende maandverplichting € 0. De hobbytekst of het nominale eigen vermogen bewijst op zichzelf geen dekking. ASN §4 vraagt bij verlies een afzonderlijke beoordeling van de invloed op het bestendige box 1-inkomen. ZIB vraagt die beoordeling vanaf een verlies van € 720. Voor andere profielen gebruikt de generieke risicobeoordeling een schatting van een ongedekt jaarverlies gedeeld door twaalf. Een rekenexpert moet de grondslag voor het betrokken product bevestigen.
 4. Operationele kasstroom: nettowinst + afschrijvingen - aflossingen (- lasten zakelijk krediet als die door de onderneming worden gedragen).
 
 Dossierbreed: borgstellingen, hoofdelijke aansprakelijkheid (vof/maatschap), zakelijk krediet in BKR, belastingachterstanden en een medeaanvrager in loondienst bij de onderneming.
 
-Bij een inkomensverklaring met een niet-meegenomen onderneming voert ZIB dezelfde beoordeling uit; een ongedekt verlies wordt dan verrekend met het toetsinkomen.
+Bij een inkomensverklaring met een niet-meegenomen onderneming voert ZIB de risicobeoordeling per onderneming uit. De aangetoonde maandverplichting van ABN AMRO wordt op de toegestane financieringslast in de hypotheekaanvraag gekort. Het berekende zakelijke jaarinkomen blijft afzonderlijk zichtbaar.
 
-Het NHG-toetskader voorziet niet in een nul-verklaring. ZIB voert de beoordeling dan uit volgens het Woonbeleid, getoetst aan de NHG-normen, en vermeldt dat in de uitkomst.
+Bij ASN legt de beoordelaar het jaarbedrag uit de beoordelingsverklaring vast en wijst bij een gemengde IKV het daarin te verwerken deel aan. ZIB verrekent dat bedrag met zakelijk box 1 en vermeldt het restant voor de hypotheekaanvraag. De gewone IKV blijft open bij ontbrekende onderbouwing of een toewijzing boven het beschikbare box 1-inkomen. §4 geldt ook bij een hypotheek met NHG als ASN de geldverstrekker is.
+
+Het NHG-toetskader beschrijft de Inkomensverklaring Ondernemer. Bij een apart nul-dossier onder het NHG-profiel toont ZIB een interne risicobeoordeling met NHG-ratio’s. De geldverstrekker bepaalt de vereiste beoordelingsverklaring. Het ABN-profiel volgt de afzonderlijke bankprocedure uit §3.67 en §3.109.
 
 ## Eindoordeel
 

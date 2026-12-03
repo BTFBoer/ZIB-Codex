@@ -1,7 +1,7 @@
 import { kiesAdapter } from './store/index.js';
 import { ConflictError } from './store/api.js';
 import { uid, nowISO } from './util.js';
-import { demoRecords, oefenRecords } from './data/demo.js';
+import { demoRecords, migreerOefenleerpunten, oefenRecords } from './data/demo.js';
 import { migreerDossier } from './schema/fields.js';
 import { priveAlsTekst } from './views/formats.js';
 
@@ -12,6 +12,7 @@ import { priveAlsTekst } from './views/formats.js';
 export function migreer(r) {
   if (!r || r.type !== 'dossier') return r;
   migreerDossier(r);
+  migreerOefenleerpunten(r);
   const n = r.notities || {};
   if (!n.priveTekst && n.prive && Object.values(n.prive).some((x) => x !== '' && x !== null && x !== undefined)) {
     r.notities = { ...n, priveTekst: priveAlsTekst(n.prive) };

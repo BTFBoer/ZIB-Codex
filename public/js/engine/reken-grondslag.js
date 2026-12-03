@@ -86,6 +86,8 @@ function dossierinvoer(d, r, jaren) {
   if (bewijs) {
     voeg('Inkomen op inkomensverklaring of bankbeoordeling', bewijs.bedrag, 'eur', { herkomst: bewijs.opsteller });
     voeg('Datum inkomensverklaring of bankbeoordeling', bewijs.datum, 'datum', { herkomst: bewijs.opsteller });
+    voeg('Peildatum geldigheid bewijsstuk', bewijs.peildatum, 'datum', { herkomst: bewijs.peildatumBron || (d.datumBindendAanbod ? 'Bindend aanbod' : 'Berekeningsdatum') });
+    if (bewijs.geldigTot) voeg('Laatste geldige dag', bewijs.geldigTot, 'datum', { herkomst: 'Bewijsstuk en toetskader' });
   }
   return uit;
 }
@@ -174,12 +176,13 @@ export function rekenGrondslag(d, r = bereken(d)) {
     status: r.status, bron: { titel: k.bron, url: beleid?.bronUrl || k.bronUrl || '', versie: r.kaderVersie, status: k.bronStatus },
     peildatum: r.datum, jaren, perJaar, invoer: dossierinvoer(d, r, jaren), parameters: parametersVoor(r),
     stappen: rekenstappen(r), regels: k.regels || [], aannames: k.aannames || [], ontbreekt: open,
-    voorwaarden: beleid?.checks || [],
+    voorwaarden: beleid?.checks || [], knabMaanden: r.inkomen?.knabMaanden,
     uitkomst: {
       berekend: broncontroleOpen ? null : beleid ? bedrag(beleid.indicatie) : r.inkomensanalyse ? null : bedrag(r.berekend),
       toetsinkomen: broncontroleOpen ? null : beleid ? (beleid.bewijs && r.status !== 'niet_akkoord' ? bedrag(beleid.bedrag) : null) : r.inkomensanalyse ? null : bedrag(r.toetsinkomen),
       vastgesteld: beleid && !beleid.bewijs || r.inkomensanalyse ? null : bedrag(r.vastgesteld),
-      indicatie: beleid ? bedrag(beleid.indicatie) : null, bewijs: beleid?.bewijs ?? null, referentie,
+      indicatie: beleid ? bedrag(beleid.indicatie) : null, indicatieBron: beleid?.indicatieBron ?? null, bewijs: beleid?.bewijs ?? null, referentie,
+      box1: broncontroleOpen ? null : bedrag(r.inkomen?.box1), box2: broncontroleOpen ? null : bedrag(r.inkomen?.box2),
       open: blokkeert || (beleid?.methode === 'extern' && !beleid.bewijs),
     },
   };

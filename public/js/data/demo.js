@@ -513,6 +513,41 @@ export function beleidVoorbeelden() {
   return [...beleidsvoorbeelden, analyseVoorbeeld].map(maakBeleidsvoorbeeld);
 }
 
+// Historische standaardalinea's. Een bewerkte alinea blijft eigendom van de gebruiker.
+const oudeLeerpunten = {
+  'dos_demo_bijzonder_fiscale-eenheid': {
+    nummer: 'ZIB-2026-0153',
+    regels: [
+      { begin: "- Nationale-Nederlanden rekent ", oud: "- Nationale-Nederlanden rekent zelf alleen voor één IB-onderneming. Voor deze DGA-structuur stelt een rekenexpert het inkomen vast met een inkomensverklaring (IKV). ZIB toont daarom een rekenindicatie: het gemiddelde van de jaarinkomens 2023-2025 uit de NHG-rekenkern (€ 126.000, € 132.000, € 128.700), maximaal het laatste jaar: € 128.700. Die jaarinkomens zijn het loon van de DGA uit de holding (2025 na aftrek van de bijtelling van € 9.300); het dividend aan de DGA (€ 50.000, € 60.000, € 60.000) zit er niet in. De status blijft attentie tot de IKV met bedrag, datum en opsteller is geregistreerd." },
+    ],
+  },
+  'dos_demo_bijzonder_gebroken-boekjaar': {
+    nummer: 'ZIB-2026-0154',
+    regels: [
+      { begin: "- Het DGA-salaris ", oud: "- Het DGA-salaris gaat elk jaar per 1 juli omhoog. Daardoor wijkt het loon in de jaarrekening af van het loon in de IB-aangifte: in de jaarrekening 2024/2025 staat € 126.000, in de IB-aangifte 2025 € 129.000 (een half jaar € 126.000 en een half jaar € 132.000 per jaar). ZIB rekent per kalenderjaar met het loon uit de IB-gegevens: € 117.000, € 123.000, € 119.200 (2025 na aftrek van de bijtelling van € 9.800)." },
+      { begin: "- Lloyds ", oud: "- Lloyds accepteert maximaal vier geregistreerde ondernemingen, inclusief dochters. Dit dossier heeft er precies vier. Bij meer dan één onderneming stelt een door Lloyds geaccepteerde rekenexpert het inkomen vast met een inkomensverklaring (IKV). ZIB toont een rekenindicatie: het gemiddelde van de jaarinkomens 2023-2025 (€ 117.000, € 123.000, € 119.200), maximaal het laatste jaar: € 119.200. Het dividend dat Zeeman Beheer aan de DGA uitkeert (€ 40.000, € 40.000, € 50.000), zit niet in deze jaarreeks. Lloyds telt uitgekeerd dividend wel mee als de aanvrager alle aandelen bezit (hier 100% via Zeeman Beheer); dat beoordeelt de rekenexpert in de IKV. De status blijft attentie tot de IKV met bedrag, datum en opsteller is geregistreerd." },
+    ],
+  },
+};
+
+/** Alleen letterlijk herkenbare standaardalinea's in het oorspronkelijke oefendossier bijwerken. */
+export function migreerOefenleerpunten(d) {
+  const tekst = d.notities?.algemeen;
+  if (!Object.hasOwn(oudeLeerpunten, d.id)) return;
+  const oud = oudeLeerpunten[d.id];
+  if (oud.nummer !== d.nummer || typeof tekst !== 'string' || !oud.regels.some(r => tekst.includes(r.oud))) return;
+  const regels = tekst.split(/(\r?\n)/);
+  const kop = regels.indexOf('Waar let je op?');
+  if (kop < 0) return;
+  const standaard = bijzondereRecords().find(o => o.id === d.id)?.notities.algemeen.split('\n') || [];
+  for (const { begin, oud: oudeRegel } of oud.regels) {
+    const positie = regels.indexOf(oudeRegel, kop + 1);
+    const kandidaten = standaard.filter(regel => regel.startsWith(begin));
+    if (positie > kop && regels.lastIndexOf(oudeRegel) === positie && kandidaten.length === 1) regels[positie] = kandidaten[0];
+  }
+  d.notities.algemeen = regels.join('');
+}
+
 /** Alle oefendossiers die los van de basisdemo kunnen worden aangevuld. */
 export function oefenRecords() {
   return [...beleidVoorbeelden(), ...praktijkRecords(), ...groepRecords(), ...iconRecords(), ...bijzondereRecords(), ...concernRecords()];

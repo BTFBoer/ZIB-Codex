@@ -81,6 +81,7 @@ function parseRoute(hash = location.hash) {
     case 'klanten':
     case 'aanvragen': return { pagina: 'aanvragen', afgerond: a === 'afgerond' };
     case 'dossier': return { pagina: 'dossier', id: a, tab: b || '', ondId: c || '', veld: new URLSearchParams(zoek).get('veld') };
+    case 'toetskaders': return { pagina: 'toetskaders', kader: a };
     case 'tickets': return a ? { pagina: 'ticket', id: a } : { pagina: 'tickets' };
     default: return { pagina: p };
   }
@@ -374,7 +375,7 @@ export function render({ behoudScroll = false } = {}) {
     case 'hulp': inhoud = renderHulp(); titel = 'Hulp nodig?'; break;
     case 'meekijken': inhoud = renderMeekijken(); titel = 'Meekijken'; break;
     case 'faq': inhoud = renderFAQ(); titel = 'FAQ'; break;
-    case 'toetskaders': inhoud = renderToetskaders(); titel = 'Toetskaders'; breed = true; break;
+    case 'toetskaders': inhoud = renderToetskaders(route.kader); titel = 'Toetskaders'; breed = true; break;
     case 'downloads': inhoud = renderDownloads(); titel = 'Downloads'; break;
     case 'tickets': inhoud = renderTickets(); titel = 'Tickets'; break;
     case 'ticket': inhoud = renderTicket(route.id); titel = 'Ticket'; break;
@@ -405,6 +406,10 @@ export function render({ behoudScroll = false } = {}) {
       el.focus({ preventScroll: true });
       el.scrollIntoView({ block: 'center', inline: 'nearest' });
     });
+  }
+  if (!behoudScroll && route.pagina === 'toetskaders' && route.kader) {
+    const kader = document.getElementById(`kader-${route.kader}`);
+    if (kader) requestAnimationFrame(() => { kader.scrollIntoView({ block: 'start' }); kader.querySelector('summary')?.focus({ preventScroll: true }); });
   }
 }
 
@@ -699,17 +704,27 @@ function verwerkKolomfilter(el) {
   return false;
 }
 
+function filterToetskaders(wissen = false) {
+  const zoekveld = document.querySelector('[data-beleid-zoek]');
+  const routeveld = document.querySelector('[data-beleid-filter]');
+  if (!zoekveld || !routeveld) return;
+  if (wissen) { zoekveld.value = ''; routeveld.value = ''; }
+  const zoek = zoekveld.value.toLocaleLowerCase('nl').trim();
+  let aantal = 0;
+  for (const kaart of document.querySelectorAll('[data-beleid-kaart]')) {
+    const naam = kaart.dataset.beleidKaart + ' ' + kaart.querySelector('summary').textContent;
+    kaart.hidden = !naam.toLocaleLowerCase('nl').includes(zoek) || !!routeveld.value && routeveld.value !== kaart.dataset.beleidRoute;
+    if (!kaart.hidden) aantal++;
+  }
+  document.getElementById('beleid-leeg').hidden = aantal > 0;
+  document.querySelector('[data-beleid-aantal]').textContent = aantal + (aantal === 1 ? ' toetskader' : ' toetskaders');
+}
+
 document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.matches?.('[data-doc-toelichting]')) { ui.documenten.toelichting = el.value; return; }
   if (route.pagina === 'dossier' && werkLosseVeldenBij(el)) return;
-  if (el.matches('[data-beleid-zoek]')) {
-    const zoek = el.value.toLocaleLowerCase('nl').trim();
-    const kaarten = [...document.querySelectorAll('[data-beleid-kaart]')];
-    for (const k of kaarten) k.hidden = !k.querySelector('summary').textContent.toLocaleLowerCase('nl').includes(zoek);
-    document.getElementById('beleid-leeg').hidden = kaarten.some((k) => !k.hidden);
-    return;
-  }
+  if (el.matches('[data-beleid-zoek], [data-beleid-filter]')) { filterToetskaders(); return; }
   if (verwerkKolomfilter(el)) return;
   if (el.matches('[data-filter]')) {
     filters[el.dataset.filter] = el.type === 'checkbox' ? el.checked : el.value;
@@ -2476,10 +2491,12 @@ const ACTIES = {
     const tekst = Object.entries(FORMATS).map(([k, v]) => `### ${k}\n${v}`).join('\n\n');
     downloadBestand('zib-formats-dossieraantekeningen.txt', tekst, 'text/plain');
   },
+  'wis-kaderfilter'() { filterToetskaders(true); document.querySelector('[data-beleid-zoek]')?.focus(); },
   'naar-kader'(el, e) {
     e?.preventDefault?.();
     const kader = document.getElementById(`kader-${el.dataset.kader}`);
     if (!kader) return;
+    if (kader.hidden) filterToetskaders(true);
     if (kader.tagName === 'DETAILS') kader.open = true;
     const rustig = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     kader.scrollIntoView({ behavior: rustig ? 'auto' : 'smooth', block: 'start' });

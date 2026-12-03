@@ -119,18 +119,24 @@ export function rekenInvoerStatus(d, r) {
       melding: dgaGezamenlijk.blokkades.join(' '), blokkeert: true });
   }
 
-  const bewijsVelden = ['ikvBedrag', 'ikvDatum', 'ikvOpsteller'];
+  const bewijsVelden = ['ikvBedrag', 'ikvDatum', 'ikvOpsteller', 'ikvGeldigTot'];
   const bewijsBegonnen = r.kaderCfg?.beleid?.ikvOptioneel && bewijsVelden.some((key) => gevuld(p[key]));
   const extern = r.beleid?.methode === 'extern';
   if (r.soort !== 'NUL' && (extern || bewijsBegonnen) && !r.beleid?.bewijs) {
     const bewijs = [
       ['ikvBedrag', 'Toetsinkomen op het bewijsstuk', heeftBedrag(p.ikvBedrag) && num(p.ikvBedrag) >= 0],
       ['ikvDatum', 'Datum bewijsstuk', geldigeDatum(p.ikvDatum) && p.ikvDatum <= r.datum],
-      ['ikvOpsteller', 'Opsteller van het bewijsstuk', gevuld(p.ikvOpsteller)],
+      ['ikvOpsteller', 'Opsteller van het bewijsstuk', gevuld(p.ikvOpsteller) && !r.beleid?.bewijsOpstellerFout],
     ];
     const onvolledig = bewijs.filter(([, , ok]) => !ok);
-    for (const [key, label] of onvolledig.length ? onvolledig : bewijs.slice(1, 2)) {
-      beleidsveld(key, 'Leg de geldige inkomensverklaring of bankbeoordeling vast.', { label, blokkeert: extern });
+    const datumfout = r.beleid?.bewijsDatumFout;
+    if (datumfout?.veld === 'datumBindendAanbod') klantveld(datumfout.veld, 'Datum bindend aanbod', datumfout.tekst, datumfout.veld, extern);
+    else if (datumfout) beleidsveld(datumfout.veld, datumfout.tekst, { label: 'Geldigheid bewijsstuk', blokkeert: extern });
+    if (r.beleid?.bewijsVoorwaardeFout) {
+      beleidsveld('ikvDatum', r.beleid.bewijsVoorwaardeFout, { label: 'Voorwaarden bewijsstuk', blokkeert: extern });
+    }
+    for (const [key, label] of onvolledig.length || r.beleid?.bewijsVoorwaardeFout || datumfout ? onvolledig : bewijs.slice(1, 2)) {
+      beleidsveld(key, (key === 'ikvOpsteller' && r.beleid?.bewijsOpstellerFout) || 'Leg de geldige inkomensverklaring of bankbeoordeling vast.', { label, blokkeert: extern });
     }
   }
 
@@ -145,6 +151,10 @@ export function rekenInvoerStatus(d, r) {
   } else if (!onds.length) {
     klantveld('onderneming', 'Onderneming', 'Voeg een onderneming toe bij Klantgegevens.', '', true);
   } else {
+    const ld = d.loondienst;
+    if (['KNAB', 'NIBC'].includes(kader) && ld?.meenemen && (heeftBedrag(ld.urenPerWeek) ? num(ld.urenPerWeek) >= 32 : num(ld.actueelPct) >= 80) && !heeftBedrag(ld.loonJaar)) {
+      klantveld('loonJaar', 'Jaarloon in loondienst', 'Vul het jaarloon in voor de 30%-grens bij ten minste 32 uur loondienst.', 'loondienst.loonJaar', true);
+    }
     const zonderExterneRoute = !r.kaderCfg?.beleid || nhgBasis;
     if (zonderExterneRoute) {
       for (const o of actief) {
@@ -244,7 +254,7 @@ export function rekenInvoerStatus(d, r) {
       }
       if (!heeftBedrag(p.rcJaarlast)) beleidsveld('rcJaarlast', 'Vul de werkelijke jaarlast in zodat de minimumlast kan worden vergeleken.');
     }
-    if (kader === 'ASR' && d.loondienst?.meenemen) {
+    if (kader === 'ASR' && (ld?.meenemen || num(ld?.actueelPct) > 0 || num(ld?.loonJaar) > 0)) {
       if (p.neveninkomenBestendig !== true) {
         beleidsveld('neveninkomenBestendig', 'Bevestig of loondienst en ondernemerschap bestendig gecombineerd worden.');
       }

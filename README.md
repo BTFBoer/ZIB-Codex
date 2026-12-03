@@ -29,6 +29,8 @@ ZIB kent twintig toetskaders die gelijkwaardig naast elkaar staan, op alfabetisc
 
 Afhankelijk van de route berekent ZIB een indicatie, gebruikt het de NHG-basis of registreert het een verplichte inkomensverklaring of bankbeoordeling. Zie [docs/GELDVERSTREKKERS.md](docs/GELDVERSTREKKERS.md) voor de bronnen en de grenzen van de berekeningen.
 
+De [beleidscontrole van 3 december 2026](docs/beleid-controle/README.md) vermeldt voor alle twintig kaders welke gids en paragraaf zijn gebruikt, welke grenswaarden zijn nagerekend en waar een rekenexpert of geldverstrekker moet beslissen.
+
 De 0-verklaring (nul-inkomen) beoordeelt verplichtingen, zekerheden, kasstroom en verlies → € 0 met eventuele maandlastcorrectie. De kaders van ABN AMRO, ASN Bank en Knab zijn in eigen woorden vertaald uit (interne) beleidsdocumenten: eigen interpretatie, geen officiële publicatie. Zie [docs/REKENREGELS.md](docs/REKENREGELS.md) en de pagina Toetskaders in de app.
 
 > ZIB is een rekenhulpmiddel. De beoordeling, motivering en verantwoordelijkheid blijven bij de acceptant. Controleer bij twijfel altijd het actuele beleidskader.

@@ -13,15 +13,25 @@ const pctT = (x) => `${Math.round(x * 1000) / 10}%`.replace('.', ',');
 
 export function dertigProcentToets(ld = {}, kader) {
   if (!kader.dertigProcentRegel) return null;
-  const pct = num(ld.actueelPct);
+  const regel = kader.dertigProcentRegel;
+  const urenKnab = regel.grondslag === 'fulltime' && isIngevuld(ld.urenPerWeek) ? num(ld.urenPerWeek) : null;
+  const pct = isIngevuld(ld.actueelPct) ? num(ld.actueelPct) : (urenKnab ?? 0) * 2.5;
   const loon = num(ld.loonJaar);
-  if (pct < kader.dertigProcentRegel.vanafPct || loon <= 0) return null;
-  const y = pct / 100;
+  const bovenGrens = urenKnab === null ? pct >= regel.vanafPct : urenKnab >= 32;
+  if (!bovenGrens || pct <= 0 || loon <= 0) return null;
+  const y = Math.min(1, pct / 100);
   const fulltime = loon / y;
-  const A = rond(fulltime * kader.dertigProcentRegel.pct);
+  const explain = regel.grondslag === 'nhg' && y < 1 && !!String(ld.nhgOnderbouwing || '').trim();
+  if (regel.grondslag === 'werkelijk' || (regel.grondslag === 'nhg' && !explain)) {
+    const max = rond(loon * regel.pct);
+    return { pct, loon, fulltime: rond(fulltime), A: max, B: 0, max, f: `Werkelijk jaarloon ${g(loon)} × ${pctT(regel.pct)} = ${g(max)}` };
+  }
+  const A = rond(fulltime * regel.pct);
+  if (regel.grondslag === 'fulltime') return { pct, loon, fulltime: rond(fulltime), A, B: 0, max: A,
+    f: `Jaarloon op fulltimebasis ${g(rond(fulltime))} × ${pctT(regel.pct)} = ${g(A)}` };
   const B = rond((1 - y) * fulltime);
   return { pct, loon, fulltime: rond(fulltime), A, B, max: A + B,
-    f: `A: (100% / ${pct}%) × ${g(loon)} × 30% = ${g(A)}; B: ((100% - ${pct}%) / 100%) × ${g(rond(fulltime))} = ${g(B)}` };
+    f: `A = ${g(rond(fulltime))} × ${pctT(regel.pct)} = ${g(A)}. B = ${g(rond(fulltime))} − ${g(loon)} = ${g(B)}.${explain ? ` Onderbouwing: ${String(ld.nhgOnderbouwing).trim()}` : ''}` };
 }
 
 /** Persoonlijke box 1-inkomsten per jaar (loon vóór de start, loon naast de onderneming, uitkeringen, ROW). */
@@ -178,9 +188,10 @@ function dertigProcent(ld, kader, pers, T, bedrag, s, stappen) {
   if (!toets30) return { bedrag, toets30 };
   const persGem = rond(gemiddelde(T.map((y) => pers[y].totaal)));
   const max = persGem + toets30.max;
-  s.rij('Maximaal ondernemersinkomen bij loondienst ≥ 80% (A + B)', { [T[2]]: cel(toets30.max, toets30.f) });
+  const grens = kader.id === 'KNAB' ? '32 uur' : '80%';
+  s.rij(`Maximaal ondernemersinkomen bij loondienst ≥ ${grens}`, { [T[2]]: cel(toets30.max, toets30.f) });
   if (bedrag > max) {
-    stappen.push(`Het ondernemersinkomen is begrensd op ${g(toets30.max)} (loondienstverband ≥ 80%).`);
+    stappen.push(`Het ondernemersinkomen is begrensd op ${g(toets30.max)} (loondienstverband ≥ ${grens}).`);
     s.rij('Inkomen na begrenzing loondienst', { [T[2]]: cel(max, `${g(persGem)} + ${g(toets30.max)} =`) }, { stijl: 'resultaat' });
     return { bedrag: max, toets30 };
   }
@@ -329,9 +340,11 @@ export function totaalASN(dossier, analyses, ctx, trace) {
   if (ld.meenemen && T.some((y) => pers[y].naastIngevuld)) {
     meldingen.push({ niveau: 'info', tekst: 'Loon naast de onderneming telt bij ASN niet mee in het zakelijk inkomen; het wordt met een werkgeversverklaring aangetoond.' });
   }
+  const box1NaBegrenzing = Math.min(totaal, Math.max(0, rond(box1)));
   return {
     perJaar: TOT, gemiddelde: gem, basis: box1, controleReal: cj?.cReal ?? null, controleExtr: cj?.cExtr ?? null, factor: cj?.factor ?? 1,
-    vergelijking: null, box1: rond(box1), box2, berekend: totaal, toetsinkomen: totaal, stappen, toets30: d30.toets30, meldingen,
+    vergelijking: null, box1: box1NaBegrenzing, box2: totaal - box1NaBegrenzing,
+    berekend: totaal, toetsinkomen: totaal, stappen, toets30: d30.toets30, meldingen,
     perOnderneming: perOndernemingUit(mee, T, C), persoonlijk: pers, starter: starterUit, incident, capTotaal,
   };
 }
@@ -369,10 +382,11 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
   if (afwijkingStarter) meldingen.push(afwijkingStarter);
 
   // Weging: de acceptatiegids (2026) noemt de 1-3-4-methode, het concept (2024) 1-2-3; instelbaar per dossier.
-  const gw = geldigeWeging(kader.methode123.gewichten);
+  const gw = st.maanden < 36 ? [1, 1, 1] : geldigeWeging(kader.methode123.gewichten);
   const wl = wegingLabel(gw);
   const somW = getalT(gw[0] + gw[1] + gw[2]);
-  const wegingBron = { '1-3-4': 'acceptatiegids Knab 2026', '1-2-3': 'concept B.1.1.2' }[wl] || 'aangepaste weging';
+  const wegingBron = st.maanden < 36 ? 'starter, acceptatiegids Knab §4.2'
+    : { '1-3-4': 'acceptatiegids Knab 2026', '1-2-3': 'concept B.1.1.2' }[wl] || 'aangepaste weging';
   const maxNHGTekst = kader.methode123.maxBovenNHG === null || kader.methode123.maxBovenNHG === undefined ? ''
     : `; totaal maximaal ${pctT(kader.methode123.maxBovenNHG)} boven het NHG-inkomen (B.1.1.0)`;
   const s = trace.sectie(`Berekening inkomen Knab (${wl}-methode)`, {
@@ -459,13 +473,6 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
       s.rij('Inkomen na vervanging (stappen a, b en d conform NHG)', { [T3]: cel(res, laagsteF([a, s1, d])) }, { stijl: 'resultaat' });
       stappen.push(`Vervanging toegepast: ${T[0]} is vervangen door het gerealiseerde resultaat ${C} (weegt ${getalT(gw[2])}×).`);
     }
-    // B.1.1.0: maximaal 20% boven het NHG-inkomen
-    const nhg = ctx.nhgReferentie;
-    if (nhg !== null && nhg !== undefined && kader.methode123.maxBovenNHG !== null) {
-      const maxN = rond(nhg * (1 + kader.methode123.maxBovenNHG));
-      s.rij(`Maximaal ${pctT(kader.methode123.maxBovenNHG)} boven het NHG-inkomen (${g(nhg)})`, { [T3]: cel(maxN) });
-      if (res > maxN) { stappen.push(`Begrensd op ${pctT(kader.methode123.maxBovenNHG)} boven het NHG-inkomen.`); res = maxN; }
-    }
   }
   if (belet && !belet.fout && belet.maxNa !== null && belet.maxNa !== undefined && res > belet.maxNa) {
     s.rij('Maximaal het inkomen na het belet', { [T3]: cel(belet.maxNa) }, { stijl: 'resultaat' });
@@ -487,12 +494,26 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
   s.rij('Box 1 inkomen (incl. dividend per jaar)', { [T3]: cel(box1) }, { stijl: 'som' });
   if (mee.some((a) => a.soort === 'VPB')) s.rij('Box 2: overwinst na dubbele balanstoets', { [T3]: cel(box2) });
   let totaal = box1 + box2;
+  // B.1.1.0 geldt voor het totale inkomen, inclusief overwinst. B.2.2.2 is uitgezonderd.
+  const nhg = ctx.nhgReferentie;
+  if (!starter && st.maanden >= 12 && nhg != null && kader.methode123.maxBovenNHG != null) {
+    const maxN = rond(nhg * (1 + kader.methode123.maxBovenNHG));
+    s.rij(`Maximaal ${pctT(kader.methode123.maxBovenNHG)} boven het NHG-inkomen (${g(nhg)})`, { [T3]: cel(maxN) });
+    if (totaal > maxN) {
+      stappen.push(`Totaal inclusief box 2 begrensd op ${pctT(kader.methode123.maxBovenNHG)} boven het NHG-inkomen.`);
+      totaal = maxN;
+    }
+  }
   const d30 = dertigProcent(ld, kader, pers, T, totaal, s, stappen);
   totaal = Math.max(0, rond(d30.bedrag));
+  box2 = Math.min(totaal, box2);
   box1 = Math.max(0, totaal - box2);
   s.rij('Totaal berekend inkomen', { [T3]: cel(totaal) }, { stijl: 'totaal' });
 
   const trend = !starter ? trendSignaal(T.map((y) => TOT[y]), kader) : null;
+  if (num(ld.actueelPct) > 30 || (!isIngevuld(ld.actueelPct) && num(ld.urenPerWeek) > 12)) {
+    meldingen.push({ niveau: 'attentie', tekst: 'Knab B.2.1: toon aan dat het dienstverband en de onderneming minimaal twaalf maanden naast elkaar hebben bestaan. Controleer het arbeidscontract en de periode van ondernemerschap.' });
+  }
   if (trend) meldingen.push({ niveau: 'attentie', tekst: `Knab B.1.2.1: dalende trend (${pctT(trend.dO)} van ${T[0]} naar ${T3}, ${pctT(trend.dM)} van ${T[1]} naar ${T3}). Onderbouwing nodig: verklaring van de boekhouder over de oorzaak en een prognose volgens NBA 3400; de daling moet zijn gestopt.` });
   if (ld.meenemen) {
     const loon = T.map((y) => num((dossier.ib?.[y] || {}).naast));
@@ -505,6 +526,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
     perJaar: TOT, gemiddelde: gem, basis, controleReal: cj?.cReal ?? null, controleExtr: cj?.cExtr ?? null, factor: cj?.factor ?? 1,
     vergelijking, box1, box2, berekend: totaal, toetsinkomen: totaal, stappen, toets30: d30.toets30, meldingen,
     perOnderneming: perOndernemingUit(mee, T, C), persoonlijk: pers, starter: starterUit, belet, nhgReferentie: ctx.nhgReferentie ?? null,
+    knabMaanden: st.maanden,
   };
 }
 

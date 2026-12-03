@@ -24,7 +24,8 @@ function groep(surplus) {
 
 test('Rekenwijzen: alleen aangeboden wegingen krijgen een bedrag, de gekozen weging wordt toegepast', () => {
   assert.deepEqual(rekenwijzenVoor('NHG').aangeboden, ['111']);
-  assert.deepEqual(rekenwijzenVoor('KNAB').aangeboden, ['123', '134']);
+  assert.deepEqual(rekenwijzenVoor('KNAB').aangeboden, ['134']);
+  assert.deepEqual(rekenwijzenVoor('KNAB').historisch, ['123']);
   assert.deepEqual(rekenwijzenVoor('VENN').aangeboden, ['123']);
 
   const analyse = vergelijkKaders(beleidsvoorbeeldVoor('ANALYSE'));
@@ -33,7 +34,8 @@ test('Rekenwijzen: alleen aangeboden wegingen krijgen een bedrag, de gekozen weg
   assert.equal(per('NHG')['123'].bedrag, null);
   assert.ok(per('NHG')['111'].bedrag > 0);
   assert.equal(per('VENN')['111'].aangeboden, false, 'Venn weegt alleen 1-2-3');
-  assert.ok(per('KNAB')['123'].bedrag > 0 && per('KNAB')['134'].bedrag > 0);
+  assert.equal(per('KNAB')['123'].bedrag, null);
+  assert.ok(per('KNAB')['123'].historisch && per('KNAB')['134'].bedrag > 0);
   for (const x of analyse) assert.equal(x.perRekenwijze.rijen.filter((r) => r.toegepast).length, 1, x.id);
 
   // Knab: de keuze bij de rekenkeuzes zet de weging van het kader.

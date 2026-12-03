@@ -78,7 +78,8 @@ export function nhgInkomenBeschikbaar(nhg) {
   const mee = nhg.ondernemingen.filter((a) => a.meenemen !== false && !a.geconsolideerd);
   const loonInGroep = (y) => mee.some((a) => a.soort === 'VPB'
     && (heeftBedrag(a.jaren?.[y]?.ibOnd?.loon) || heeftBedrag(a.jaren?.[y]?.vwRuw?.salarisDGA)));
-  return mee.length > 0 && mee.every((a) => nhg.T.every((y) => {
+  const teltMee = (a, y) => a.jaren?.[y] && a.jaren[y].actief !== false && a.jaren[y].meegeteld !== false;
+  return mee.some((a) => nhg.T.some((y) => teltMee(a, y))) && mee.every((a) => nhg.T.every((y) => {
     const j = a.jaren?.[y];
     if (j?.actief === false || j?.meegeteld === false) return true;
     return a.soort === 'VPB' ? loonInGroep(y) : j?.heeftResultaatinvoer || heeftBedrag(j?.ibOnd?.sfw);

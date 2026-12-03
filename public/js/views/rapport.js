@@ -119,6 +119,13 @@ function inkomensVerloop(d, r) {
 }
 
 /** De kern bovenaan: de uitkomst, de belangrijkste gegevens en de aandachtspunten. */
+function beleidsconclusie(r) {
+  const u = hoofduitkomst(r);
+  if (u.soort === 'bewijs') return `Uitkomst op basis van bewijsstuk: ${u.tekst}. Ter beoordeling door de geldverstrekker.`;
+  if (u.soort === 'indicatie') return `${u.label}: ${u.tekst}. Het definitieve toetsinkomen volgt uit de beoordeling.`;
+  return `${u.tekst}. ${u.label}.`;
+}
+
 function kernBlok(d, r, kader) {
   const isNul = d.soort === 'NUL';
   const a = d.aanvrager || {};
@@ -132,6 +139,9 @@ function kernBlok(d, r, kader) {
   } else if (hoofduitkomst(r).soort === 'open') {
     label = 'Toetsinkomen nog te bepalen';
     zin = hoofduitkomst(r).label + '.';
+  } else if (r.beleid && r.bron === 'geen') {
+    label = 'Buiten het toetskader';
+    zin = 'De aanvraag voldoet niet aan de voorwaarden van deze route.';
   } else if (r.beleid) {
     label = r.beleid.bewijs ? 'Uitkomst op basis van bewijsstuk' : 'Voorlopige rekenindicatie';
     zin = `${hoofduitkomst(r).label}. Ter beoordeling volgens de route van de geldverstrekker.`;
@@ -335,7 +345,7 @@ function bouwRapport(d, r, modus) {
   // ---- 6. Conclusie en beoordeling ------------------------------------------------------------
   const zakelijk = isNul
     ? `<p><b>${esc(r.nul.conclusie)}</b></p>`
-    : r.beleid ? `<p>${r.beleid.bedrag === null ? 'Het toetsinkomen moet nog worden vastgesteld.' : `${r.beleid.bewijs ? 'Uitkomst op basis van bewijsstuk' : 'Voorlopige rekenindicatie'}: <b>${esc(fmt.eur(r.beleid.bedrag))}</b>.`} Leg de beoordeling volgens de route van de geldverstrekker vast.</p>`
+    : r.beleid ? `<p>${esc(beleidsconclusie(r))}</p>`
     : r.bron === 'geen'
       ? '<p><b>Er kan géén zakelijk inkomen worden afgegeven.</b></p>'
       : r.bron === 'open' ? '<p>Het toetsinkomen staat open. Bekijk de onderbouwing bij Fiattering.</p>'
@@ -523,7 +533,7 @@ export function dossierNotitiesTekst(d, r) {
     regels.push(!r.beleid && d.afwijkend?.actief ? `Afwijkend inkomen ${fmt.eur(num(d.afwijkend.bedrag))}: ${d.afwijkend.motivatie || ''}` : 'Geen handmatige wijzigingen.');
     regels.push('');
     regels.push('Zakelijk inkomen');
-    regels.push(r.beleid ? r.beleid.bedrag === null ? 'Toetsinkomen nog te bepalen.' : `${r.beleid.bewijs ? 'Uitkomst op basis van bewijsstuk' : 'Voorlopige rekenindicatie'}: ${fmt.eur(r.beleid.bedrag)}; ter beoordeling.`
+    regels.push(r.beleid ? beleidsconclusie(r)
       : r.bron === 'geen' ? 'Er kan géén zakelijk inkomen worden afgegeven.' : r.bron === 'open' ? 'Het toetsinkomen staat open.' : `Het zakelijk inkomen bedraagt ${fmt.eur(r.vastgesteld, 2)}`);
   }
   if (n.priveTekst) { regels.push('', 'Financiële informatie ondernemer in privé', n.priveTekst); }

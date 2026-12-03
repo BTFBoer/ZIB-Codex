@@ -1,8 +1,10 @@
-import { addMonthsISO, days360, parseISO } from './periods.js';
+import { addMonthsISO, days360, eindeBoekjaren, parseISO } from './periods.js';
 import { fmt, gemiddelde, isIngevuld, num, rond } from '../util.js';
+import { metOpstellers, nhgOpstellers, opstellersPerRoute } from './policy-opstellers.js';
 import { nhgInkomenBeschikbaar } from './financieel.js';
 
 const RABO_BELEID = 'https://media.rabobank.com/asset/8459b3ed-b9e7-4823-8025-b64fcb3f2a56/Acceptatiebeleid-Rabobank-november-2026.pdf';
+const RABO_FEBRUARI = 'https://hypotheekcompany.nl/wp-content/uploads/2026/02/Rabobank-acceptatie-feb-2026.pdf';
 const RABO_INDICATIE = 'https://www.rabobank.nl/bedrijven/intermediairs/hypotheek/ondernemer-in-prive/indicatieve-inkomenstool/gebruik-indicatieve-inkomenstool';
 const NIBC_GIDS = 'https://nibc.nl/media/zzqnjuq1/hypotheekgids-2026.pdf';
 const NIBC_WERKINSTRUCTIE = 'https://nibc.nl/media/pidhezud/werkinstructie_toetsinkomen_ondernemers-202601.pdf';
@@ -21,13 +23,27 @@ const gewogen = (reeks) => (reeks[0] + 2 * reeks[1] + 3 * reeks[2]) / 6;
 function volledigeJaren(a, jaren) {
   return jaren.length === 3 && jaren.every((jaar) => {
     const j = a.jaren[jaar];
-    return j?.actief && j.status === 'definitief' && days360(j.van, j.tot) === 360 && j.heeftResultaatinvoer;
+    return j?.actief && j.status === 'definitief' && j.tot === eindeBoekjaren(j.van) && j.heeftResultaatinvoer;
   });
 }
 
 function meegenomen(analyses, dossier) {
   const inactief = new Set((dossier.ondernemingen || []).filter((o) => o.actief === false).map((o) => o.id));
   return analyses.filter((a) => a.meenemen && !a.geconsolideerd && !inactief.has(a.id));
+}
+
+// Definitieve SVB-cohorten per december 2026. Voor latere, nog onbekende
+// pensioendata kan de beoordelaar de bevestigde ingangsdatum vastleggen.
+function aowBereikt(dossier, datum, aowDatum) {
+  if (!parseISO(datum)) return null;
+  if (parseISO(aowDatum)) return datum >= aowDatum;
+  const geboorte = dossier.aanvrager?.geboortedatum;
+  if (!parseISO(geboorte)) return null;
+  if (geboorte < '1956-06-01' && datum >= '2024-01-01') return true;
+  if (geboorte >= '1956-06-01' && geboorte < '1957-03-01') return datum >= addMonthsISO(geboorte, 66 * 12 + 10);
+  if (geboorte >= '1957-03-01' && geboorte < '1961-01-01') return datum >= addMonthsISO(geboorte, 67 * 12);
+  if (geboorte >= '1961-01-01' && geboorte < '1965-10-01') return datum >= addMonthsISO(geboorte, 67 * 12 + 3);
+  return datum < addMonthsISO(geboorte, 65 * 12) ? false : null;
 }
 
 function brutoDividend(dossier, bedrijven, jaar) {
@@ -41,11 +57,8 @@ function berekenRabo({ dossier, analyses, ctx, nhg, invoer }) {
   const { T } = ctx;
   const stappen = [];
   const checks = [];
-  const resultaat = { bedrag: null, stappen, checks, extern: true, documenten: [IKV_RABO] };
-  const geldigOpstellers = invoer.raboKanaal === 'direct' ? /^rabobank\b/i : /^(rabobank|raadhuys|zakelijk inkomen|overviewz|pentrax)\b/i;
-  if (invoer.ikvOpsteller && !geldigOpstellers.test(String(invoer.ikvOpsteller).trim()) && !['minderheid', 'row'].includes(invoer.raboRoute)) {
-    checks.push(melding('Controleer of de opsteller van de verklaring geaccepteerd wordt voor dit aanvraagkanaal.'));
-  }
+  const bron = ctx.datum < '2026-11-23' ? { versie: 'Geraadpleegde gids 2 februari 2026', bronUrl: RABO_FEBRUARI } : {};
+  const resultaat = { bedrag: null, stappen, checks, extern: true, documenten: [IKV_RABO], ...bron };
   if (dossier.soort === 'NUL') return resultaat;
 
   if (invoer.raboRoute === 'row') {
@@ -102,7 +115,14 @@ function berekenRabo({ dossier, analyses, ctx, nhg, invoer }) {
     stappen.push(stap('Inkomen volgens werkgeversverklaring', 'Rabobank §3.1.2', Number(loon)));
     let dividend = 0;
     let perJaar;
-    if (invoer.raboDividend === true) {
+    const peildatum = dossier.datumBindendAanbod || ctx.datum;
+    const naAow = aowBereikt(dossier, peildatum, invoer.aowDatum);
+    if (invoer.raboDividend && naAow === null) {
+      checks.push(melding('Controleer de AOW-datum voordat dividend wordt meegeteld.'));
+      return { ...resultaat, geenReferentie: true };
+    }
+    if (invoer.raboDividend && naAow) stappen.push(stap('Dividend na ingangsdatum AOW', 'Dividend bij maximaal 25% belang telt tot de AOW-datum.', 0));
+    if (invoer.raboDividend === true && !naAow) {
       resultaat.documenten.push(
         { categorie: 'dividendbeleid', naam: 'Aandeelhoudersverslag met dividendbeleid', wanneer: 'Bij meetellen van dividend' },
         { categorie: 'aandeelhouderschap', naam: 'Bewijs van aandeelhouderschap', wanneer: 'Bij meetellen van dividend' },
@@ -190,29 +210,57 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
   const bedrijven = meegenomen(nhg?.ondernemingen || analyses, dossier);
   const T = nhg?.T || ctx.T;
   const C = nhg ? nhg.C : ctx.C;
-  const aanboddatum = parseISO(invoer.nibcAanboddatum) ? invoer.nibcAanboddatum : ctx.datum;
+  // Oude NIBC-dossiers hadden een afzonderlijke offertedatum. Een bewuste
+  // wijziging of leegmaking van het gedeelde veld gaat voor.
+  const datumBindendAanbod = dossier.datumBindendAanbod ?? invoer.nibcAanboddatum ?? '';
+  const aanboddatum = datumBindendAanbod || ctx.datum;
   const heeft12Maanden = (a) => a.start && aanboddatum >= addMonthsISO(a.start, 12);
   const heeftMeerDan36Maanden = (a) => a.start && aanboddatum > addMonthsISO(a.start, 36);
   const kortZelfstandig = bedrijven.some((a) => heeft12Maanden(a) && aanboddatum < addMonthsISO(a.start, 36))
     || (bedrijven.some((a) => !volledigeJaren(a, T)) && T.some((jaar) => num(nhg?.inkomen?.persoonlijk?.[jaar]?.voorStart) > 0));
-  const basis = basisNIBC(nhg, kortZelfstandig, metNhg);
+  const basis = { ...basisNIBC(nhg, kortZelfstandig, metNhg), datumBindendAanbod };
   const { checks, stappen } = basis;
-  if (invoer.ikvOpsteller && !/^(raadhuys|overviewz|pentrax|zakelijk inkomen|viiz)\b/i.test(String(invoer.ikvOpsteller).trim())) {
-    checks.push(melding('Controleer of de IKV-opsteller op de actuele NIBC-lijst staat.'));
-  }
-  if (metNhg && /^viiz\b/i.test(String(invoer.ikvOpsteller || '').trim())) {
-    checks.push(melding('Selecteer voor een NHG-aanvraag een opsteller die voor NHG bij NIBC wordt geaccepteerd.'));
-  }
   if (dossier.soort === 'NUL') return { ...basis, bedrag: null };
+  if (!parseISO(aanboddatum)) {
+    const reden = 'Controleer de datum bindend aanbod voor de toets op ondernemersduur en AOW.';
+    checks.push(melding(reden));
+    return { ...basis, bedrag: null, geenReferentie: true, bewijsVoorwaardeFout: reden };
+  }
+  const naAow = aowBereikt(dossier, aanboddatum, invoer.aowDatum);
+  if (naAow) {
+    const reden = 'NIBC neemt vanaf de AOW-leeftijd geen inkomen uit de onderneming mee.';
+    checks.push(melding(reden));
+    return { ...basis, bedrag: null, geenReferentie: true, bewijsVoorwaardeFout: reden };
+  }
+  if (naAow === null) {
+    basis.bewijsVoorwaardeFout = 'Vul de geboortedatum of bevestigde AOW-datum in om het ondernemersinkomen te toetsen.';
+    checks.push(melding(basis.bewijsVoorwaardeFout));
+  }
+  const ld = dossier.loondienst || {};
+  const uren = geldigBedrag(ld.urenPerWeek) ? Number(ld.urenPerWeek) : null;
+  const pct = geldigBedrag(ld.actueelPct) ? Number(ld.actueelPct) : null;
+  if (ld.meenemen || (uren ?? 0) > 0 || (pct ?? 0) > 0) {
+    const begrensd = uren !== null ? uren >= 32 : pct !== null && pct >= 80;
+    if ((uren === null && pct === null) || (begrensd && (!geldigBedrag(ld.loonJaar) || Number(ld.loonJaar) < 0))) {
+      const reden = 'Vul contracturen of dienstverbandpercentage en het werkelijke jaarloon in voor de 30%-grens van NIBC.';
+      checks.push(melding(reden));
+      return { ...basis, bedrag: null, geenReferentie: true, bewijsVoorwaardeFout: reden };
+    }
+    if (begrensd) {
+      basis.maximumOndernemersinkomen = Math.floor(Number(ld.loonJaar) * 30 + 1e-8) / 100;
+      stappen.push(stap('Maximum ondernemingsinkomen naast loondienst', `${euro(ld.loonJaar)} werkelijk jaarloon × 30%`, basis.maximumOndernemersinkomen));
+    }
+  }
   if (bedrijven.some((a) => !a.start)) {
-    checks.push(melding('Vul de startdatum in om de duur op de datum van het bindend aanbod te toetsen.'));
-    return { ...basis, bedrag: null };
+    const reden = 'Vul de startdatum in om de duur en eventuele startersafslag op de datum van het bindend aanbod te toetsen.';
+    checks.push(melding(reden));
+    return { ...basis, bedrag: null, bewijsVoorwaardeFout: reden };
   }
   if (bedrijven.some((a) => !heeft12Maanden(a))) {
     checks.push(melding('NIBC verlangt ten minste twaalf maanden actief ondernemerschap.', 'niet_akkoord'));
     return { ...basis, bedrag: null };
   }
-  if (kortZelfstandig && !metNhg && !invoer.nibcAanboddatum) {
+  if (kortZelfstandig && !metNhg && !datumBindendAanbod) {
     checks.push(melding('Controleer de ondernemersduur op de datum van het bindend aanbod voor de startersafslag.'));
   }
   const methode = invoer.nibcMethode || 'standaard';
@@ -227,28 +275,32 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
     return basis;
   }
   if (!bedrijven.length || bedrijven.some((a) => !heeftMeerDan36Maanden(a) || !volledigeJaren(a, T))) {
-    checks.push(melding('Een afwijkende methode vereist meer dan 36 maanden ondernemerschap en drie volledige jaarrekeningen. Vul de ontbrekende cijfers aan of kies de standaardmethode.'));
-    return { ...basis, bedrag: null };
+    const reden = 'Een afwijkende methode vereist meer dan 36 maanden ondernemerschap en drie volledige jaarrekeningen. Vul de ontbrekende cijfers aan of kies de standaardmethode.';
+    checks.push(melding(reden));
+    return { ...basis, bedrag: null, bewijsVoorwaardeFout: reden };
   }
   if (!nhgInkomenBeschikbaar(nhg)) {
-    checks.push(melding('Vul eerst de cijfers voor de vergelijking met het NHG-inkomen in.'));
-    return { ...basis, bedrag: null };
+    const reden = 'Vul de NHG-basis in voor de absolute bovengrens bij de afwijkende NIBC-methode.';
+    checks.push(melding(reden));
+    return { ...basis, bedrag: null, geenReferentie: true, bewijsVoorwaardeFout: reden };
   }
+  const maxAfwijking = Math.max(0, Math.floor(nhg.toetsinkomen * 120 + 1e-8) / 100);
+  basis.maximumOndernemersinkomen = Math.min(maxAfwijking, basis.maximumOndernemersinkomen ?? Infinity);
   if (methode === 'ratios') {
     const financiering = invoer.nibcHypotheekbedrag;
     const extra = { ...basis, documenten: [IKV_NIBC, { categorie: 'prognose', naam: 'Onderbouwde herstelprognose en verklaring deskundige', wanneer: 'Bij voorleggen van liquiditeit of solvabiliteit' }] };
     if (!geldigBedrag(financiering) || Number(financiering) <= 0) {
       checks.push(melding('Voer het hypotheekbedrag exclusief overbrugging in om de route voor een ratioafwijking te beoordelen.'));
-      return extra;
+      return { ...extra, bedrag: null, geenReferentie: true, bewijsVoorwaardeFout: checks.at(-1).tekst };
     }
     if (Number(financiering) >= 2000000) {
       checks.push(melding('Vanaf € 2.000.000 exclusief overbrugging kent NIBC geen afwijking op de ratio’s.', 'niet_akkoord'));
-      return extra;
+      return { ...extra, bedrag: null, geenReferentie: true, bewijsVoorwaardeFout: checks.at(-1).tekst };
     }
     const ratioChecks = bedrijven.flatMap((a) => (a.checks || []).filter((c) => c.status === 'niet_akkoord' && ['liquiditeit', 'solvabiliteit'].includes(c.key)));
     if (new Set(ratioChecks.map((c) => c.key)).size > 1) {
       checks.push(melding('NIBC laat een afwijking voor zowel liquiditeit als solvabiliteit in dezelfde aanvraag niet toe.', 'niet_akkoord'));
-      return extra;
+      return { ...extra, bedrag: null, geenReferentie: true, bewijsVoorwaardeFout: checks.at(-1).tekst };
     }
     for (const a of bedrijven) {
       const recente = [a.jaren[T[2]], a.jaren[C]].filter((j) => j?.heeftBalans);
@@ -256,12 +308,26 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
         checks.push(melding(`${a.naam}: de ratio ligt onder de NIBC-ondergrens voor voorleggen (current ratio 0,70 of solvabiliteit 15%).`, 'niet_akkoord'));
       }
     }
-    checks.push(melding('Leg één ratioafwijking met oorzaak, hersteltermijn, prognose en verklaring van de deskundige voor aan de NIBC Hypotheekdesk.'));
+    const afwijzing = checks.find((c) => c.status === 'niet_akkoord');
+    if (afwijzing) return { ...extra, bedrag: null, geenReferentie: true, bewijsVoorwaardeFout: afwijzing.tekst };
+    if (invoer.nibcHypotheekdeskAkkoord !== true) {
+      const reden = 'Leg de ratioafwijking met herstelprognose en deskundigenverklaring voor en registreer het akkoord van de NIBC Hypotheekdesk.';
+      checks.push(melding(reden));
+      return { ...extra, bedrag: null, bewijsVoorwaardeFout: reden };
+    }
+    stappen.push(stap('Individuele NIBC-beoordeling', 'Akkoord van de Hypotheekdesk op de onderbouwde ratioafwijking is geregistreerd.', null));
     return { ...extra, bedrag: null };
   }
   if (methode !== 'gewogen' && methode !== 'bijtelling') return basis;
 
   const gewichten = methode === 'gewogen';
+  const complexeBox2 = gewichten && bedrijven.some((a) => a.soort === 'VPB' && a.box2?.toegestaan && a.box2.route !== 'geen'
+    && (a.box2.route !== 'route1' || T.some((y) => num(a.jaren[y]?.ibOnd?.dividend) > 0))
+    && (a.isDeelneming || T.some((y) => a.jaren[y]?.aandelenwijziging || a.jaren[y]?.aandeel !== a.aandeel)));
+  if (complexeBox2) {
+    checks.push(melding('Laat de rekenexpert box 2 bij een indirect of gewijzigd belang per periode aan de aanvrager toerekenen. De gepubliceerde NIBC-voorbeelden werken deze situatie niet uit.'));
+    return { ...basis, bedrag: null, geenReferentie: true };
+  }
   const plus = (jaar) => bedrijven.reduce((som, a) => som + ruimteBijtelling(a, jaar, T[2]), 0);
   const persoonlijk = (jaar) => gewichten ? 0 : num(nhg.inkomen?.persoonlijk?.[jaar]?.totaal);
   const reeks = T.map((jaar) => bedrijven.reduce((som, a) => som + num(a.jaren[jaar]?.inkomen?.totaal), persoonlijk(jaar)) + (gewichten ? 0 : plus(jaar)));
@@ -304,7 +370,9 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
   const bedrag = Math.max(0, Math.min(rond(voorPlafond), plafond));
   stappen.push(stap('Indicatief inkomen volgens NIBC', laagste([voorPlafond, plafond]), bedrag));
   if (gewichten && Math.abs(voorPlafond - nhg.toetsinkomen) > 0.2 * nhg.toetsinkomen) {
-    checks.push(melding('De 1-2-3-uitkomst wijkt meer dan 20% af van NHG. Leg het dossier voor aan de NIBC Hypotheekdesk.'));
+    const reden = 'De 1-2-3-uitkomst wijkt meer dan 20% af van NHG. Leg het dossier voor aan de NIBC Hypotheekdesk.';
+    checks.push(melding(reden));
+    if (invoer.nibcHypotheekdeskAkkoord !== true) basis.bewijsVoorwaardeFout = reden;
   }
   if (dossier.instellingen?.vervangOudsteJaar && gewichten) {
     checks.push(melding('De 1-2-3-methode gebruikt drie volledige jaren. Het oudste jaar is in deze berekening behouden.', 'info'));
@@ -327,7 +395,7 @@ export const RABO_NIBC = [
     basis: 'NHG',
     methode: 'eigen',
     definitiefVanaf: { m: 7, d: 1 },
-    ikvGeldigheid: 6,
+    ikvGeldigheid: 6, ikvVanafDagtekening: true,
     documenten: [IKV_RABO],
     regels: [
       'IB en VPB met meer dan 25% aandelenbelang of zeggenschap samen met de partner gebruiken een inkomensverklaring of nulverklaring.',
@@ -338,12 +406,13 @@ export const RABO_NIBC = [
     extraVelden: [
       { key: 'raboRoute', label: 'Inkomensroute', type: 'keuze', standaard: 'ikv', opties: { ikv: 'Ondernemingsinkomen (IKV)', minderheid: 'Directeur/aandeelhouder t/m 25%', row: 'Resultaat uit overige werkzaamheden' } },
       { key: 'raboKanaal', label: 'Aanvraagkanaal', type: 'keuze', standaard: 'intermediair', opties: { intermediair: 'Intermediair', direct: 'Rechtstreeks bij Rabobank' } },
+      { key: 'aowDatum', label: 'Bevestigde ingangsdatum AOW (indien nodig)', type: 'datum' },
       { key: 'raboBelangSamen', label: 'Hoogste aandelenbelang of zeggenschap samen met partner (%)', type: 'bedrag' },
       { key: 'raboWerkgeversverklaring', label: 'Jaarinkomen volgens werkgeversverklaring', type: 'bedrag' },
       { key: 'raboDividend', label: 'Ontvangen dividend meenemen', type: 'bool' },
       { key: 'raboZelfdeWerkgever', label: 'Dividend in alle drie jaren ontvangen bij de huidige werkgever', type: 'bool' },
     ],
-    bereken: berekenRabo,
+    bereken: metOpstellers(berekenRabo, ({ raboKanaal }) => raboKanaal === 'direct' ? ['Rabobank'] : ['Rabobank', ...nhgOpstellers]),
   },
   {
     id: 'NIBC',
@@ -361,13 +430,15 @@ export const RABO_NIBC = [
       'NHG is de basis. Vanaf twaalf maanden actief kan een ondernemer in aanmerking komen voor een inkomensverklaring.',
       'Zonder NHG geldt voor kort-zelfstandigen 90% van het inkomen op de inkomensverklaring.',
       'Zonder NHG en na meer dan 36 maanden kan met drie volledige jaarrekeningen één afwijking worden beoordeeld: 1-2-3, aangepaste autobijtelling of voorleggen van één ratio.',
+      'Vanaf 32 uur loondienst (80%) telt maximaal 30% van het werkelijke jaarloon als ondernemersinkomen mee. Na ingang van de AOW telt ondernemersinkomen niet meer mee.',
       'De alternatieve inkomensmethoden blijven begrensd op 120% van het NHG-inkomen.',
     ],
     extraVelden: [
       { key: 'nibcMethode', label: 'Rekenroute', type: 'keuze', standaard: 'standaard', opties: { standaard: 'NHG-basis en eventuele startersafslag', gewogen: '1-2-3-methode', bijtelling: 'Aangepaste autobijtelling', ratios: 'Ratioafwijking voorleggen' } },
-      { key: 'nibcAanboddatum', label: 'Datum bindend aanbod', type: 'datum', hint: 'Voor de toets op de ondernemersduur.' },
+      { key: 'aowDatum', label: 'Bevestigde ingangsdatum AOW (indien nodig)', type: 'datum' },
+      { key: 'nibcHypotheekdeskAkkoord', label: 'Akkoord van de Hypotheekdesk op de voorgelegde afwijking vastgelegd', type: 'bool' },
       { key: 'nibcHypotheekbedrag', label: 'Hypotheekbedrag exclusief overbrugging', type: 'bedrag', hint: 'Nodig bij een ratioafwijking.' },
     ],
-    bereken: berekenNIBC,
+    bereken: metOpstellers(berekenNIBC, opstellersPerRoute),
   },
 ];

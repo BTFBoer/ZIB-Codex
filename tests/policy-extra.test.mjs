@@ -69,8 +69,10 @@ test('bunq gebruikt 1-2-3 en Tulp houdt de startersroute bij het gemiddelde van 
   dossier.ib[2024].voorStart = 60_000;
   dossier.ib[2025].perOnd.o.sfw = 45_000;
   const tulp = profielen.TULP.bereken({ dossier, ctx, invoer: { sector: 'toegestaan', actueelJaarinkomen: 50_000 } });
-  assert.equal(tulp.bedrag, 45_000);
+  assert.equal(tulp.bedrag, null);
   assert.ok(tulp.checks.some((c) => /actuele inkomen ligt onder/.test(c.tekst)));
+  const onderbouwd = profielen.TULP.bereken({ dossier, ctx, invoer: { sector: 'toegestaan', actueelJaarinkomen: 51_000 } });
+  assert.equal(onderbouwd.bedrag, 45_000);
 });
 
 test('Dynamic telt maximaal één aantoonbaar nuljaar en sluit de NHG-route uit', () => {

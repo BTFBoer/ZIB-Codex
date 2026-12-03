@@ -71,8 +71,28 @@
 .kader-kaart { scroll-margin-top: 76px; margin-top: 12px; }
 .kader-kaart > summary { cursor: pointer; font-weight: 700; }
 .kader-kaart > summary .dempen { font-weight: 500; margin-left: 6px; }
-.beleid-catalogus { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr)); align-items: start; gap: 10px; }
-.beleid-catalogus .kader-kaart { margin: 0; }
+.beleid-register { --kader-kolommen: minmax(9rem, 1fr) minmax(10rem, 1.65fr) minmax(9rem, 1fr) 1rem; }
+.beleid-gereedschap, .analyse-gereedschap { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; margin-bottom: 16px; }
+.beleid-gereedschap .veld, .analyse-gereedschap .veld { flex: 1 1 13rem; max-width: 24rem; margin: 0; }
+.beleid-gereedschap output, .analyse-gereedschap output { margin-left: auto; padding-bottom: 8px; color: var(--grijs); font-variant-numeric: tabular-nums; }
+.beleid-kolommen, .beleid-catalogus .kader-kaart > summary { display: grid; grid-template-columns: var(--kader-kolommen); align-items: center; gap: 16px; padding: 11px 16px; }
+.beleid-kolommen { border-radius: var(--radius) var(--radius) 0 0; background: var(--mint); color: var(--inkt); font-size: .85rem; font-weight: 650; }
+.beleid-catalogus { display: block; border: 1px solid var(--lijn); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); }
+.beleid-catalogus .kader-kaart { margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--vlak); }
+.beleid-catalogus .kader-kaart + .kader-kaart { border-top: 1px solid var(--lijn-zacht); }
+.beleid-catalogus .kader-kaart > summary:hover, .beleid-catalogus .kader-kaart[open] > summary { background: var(--mint-zacht); }
+.beleid-catalogus .kader-kaart > summary::after { justify-self: end; }
+.kader-versie, .kader-route { font-size: .92em; line-height: 1.35; font-weight: 450; color: var(--grijs); overflow-wrap: anywhere; }
+.beleid-catalogus .kader-kaart > .inhoud { border-left: 3px solid var(--teal); margin: 0 16px 14px; padding: 8px 16px; max-width: 88ch; }
+.filter-leeg { padding: 16px; color: var(--grijs); }
+@media (max-width: 700px) {
+  .beleid-kolommen { display: none; }
+  .beleid-catalogus { border-top: 1px solid var(--lijn); border-radius: var(--radius); }
+  .beleid-catalogus .kader-kaart > summary { grid-template-columns: minmax(0, 1fr) 1rem; gap: 2px 12px; }
+  .beleid-catalogus .kader-kaart > summary > * { grid-column: 1; }
+  .beleid-catalogus .kader-kaart > summary::after { grid-column: 2; grid-row: 1 / 4; }
+  .beleid-gereedschap, .analyse-gereedschap { gap: 8px 14px; }
+}
 .beleid-catalogus [hidden] { display: none !important; }
 .beleid-invoer { margin: 16px 0; }
 .dossierbeleid { margin: 0 0 16px; padding: 0 0 14px; border-bottom: 1px solid var(--lijn); }

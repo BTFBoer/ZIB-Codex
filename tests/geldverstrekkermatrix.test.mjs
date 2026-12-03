@@ -4,6 +4,26 @@ import { beleidsvoorbeeldVoor, demoRecords } from '../public/js/data/demo.js';
 import { bereken, vergelijkDossierVoorKader, vergelijkKaders } from '../public/js/engine/index.js';
 import { hoofduitkomst } from '../public/js/views/uitkomst.js';
 import { renderAnalyseTabel } from '../public/js/views/rekenwerkruimte.js';
+import { KADER_VOLGORDE } from '../public/js/engine/kaders.js';
+
+test('Alle beschikbare oefendossiers doorlopen iedere route en houden verplicht extern bewijs gescheiden van een referentie', () => {
+  const dossiers = demoRecords().filter((d) => d.type === 'dossier');
+  assert.ok(dossiers.some((d) => d.ondernemingen?.length >= 10));
+  for (const d of dossiers) {
+    const kaders = vergelijkKaders(d);
+    assert.deepEqual(kaders.map((x) => x.id), KADER_VOLGORDE);
+    for (const x of kaders) {
+      const casus = `${d.nummer} · ${x.id}`;
+      assert.equal(x.fout, undefined, casus);
+      if (x.beleid && !x.beleid.bewijs && (x.beleid.methode === 'extern' || x.beleid.indicatieBron === 'nhg-referentie')) {
+        assert.equal(x.beleid.bedrag, null, casus);
+      }
+      for (const bedrag of [x.vastgesteld, x.beleid?.indicatie, x.beleid?.bedrag, x.box1, x.box2]) {
+        assert.ok(bedrag == null || Number.isFinite(bedrag), casus);
+      }
+    }
+  }
+});
 
 // Onafhankelijke rekenstaat van het bestaande Jansen-oefendossier (2023–2025).
 // IB: 90.200 / 103.050 / 95.500. Autobijtelling: 3.100 / 3.200 / 3.300.
@@ -26,7 +46,7 @@ const matrix = [
   ['ATTENS', 'indicatie', achmea],
   ['ING', 'indicatie', laatsteIb],
   ['SYNTRUS', 'indicatie', achmea],
-  ['VENN', 'indicatie', (87_100 + 2 * 93_850 + 3 * 92_200) / 6],
+  ['VENN', 'open', (87_100 + 2 * 93_850 + 3 * 92_200) / 6],
   ['ASR', 'open', nhg],
   ['BIJBOUWE', 'open', nhg],
   ['BUNQ', 'open', Math.round((90_200 + 2 * 103_050 + 3 * 95_500) / 6)],
@@ -115,7 +135,7 @@ test('Nulverklaringen onderscheiden de maandlast bij een ongedekt verlies van he
       assert.equal(r.bron, 'nul', id);
       assert.equal(hoofduitkomst(r).soort, 'nul', id);
       assert.equal(r.vastgesteld, 0, id);
-      assert.equal(r.nul.maandlastCorrectie, maandlast, id);
+      assert.equal(r.nul.maandlastCorrectie, ['ASN', 'ABN'].includes(id) ? 0 : maandlast, id);
       assert.equal(r.nul.perOnderneming.length, aantal, id);
     }
   }

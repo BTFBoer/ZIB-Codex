@@ -80,11 +80,14 @@ test('De oefenaanvraag bevat uitsluitend voorbeeldgegevens en vaste demo-identif
   assert.deepEqual(d.documentregels.map((regel) => regel.id), ['regel_demo_icon_jaarrekening_2022']);
 });
 
-test('Met jaarcijfers toont de inkomensanalyse altijd een bedrag, met wat er nog nodig is', () => {
+test('De inkomensanalyse onderscheidt een berekende nul, ontbrekende brongegevens en een nog benodigde verklaring', () => {
   const html = renderAnalyseTabel(dossier());
   assert.doesNotMatch(html, /Vul de jaarcijfers in|Geen cijfers/);
-  assert.match(html, /<strong>€.0<.strong><small>Indicatie · inkomensverklaring vereist/);
-  assert.match(html, /Indicatie · invoer aanvullen/);
+  assert.match(html, /<strong>Bewijsstuk nodig<\/strong>/);
+  assert.match(html, /<strong>Nog te bepalen<\/strong>/);
+  assert.doesNotMatch(html, /<strong>€.0<\/strong><small>Indicatie · inkomensverklaring vereist/);
+  const nul = renderAnalyseTabel(dossier(), [{ id: 'TEST', kort: 'Brongetal', status: 'akkoord', beleid: { bewijs: true, bedrag: 0 } }]);
+  assert.match(nul, /<strong>€.0<\/strong><small>Op basis van bewijsstuk/);
   const leeg = { id: 'x', type: 'dossier', soort: 'ANALYSE', kader: 'NHG', ondernemingen: [{ id: 'o1', naam: 'Leeg', rechtsvorm: 'BV', jaren: {} }], instellingen: {}, ib: {} };
   assert.match(renderAnalyseTabel(leeg), /Vul de jaarcijfers in/);
 });

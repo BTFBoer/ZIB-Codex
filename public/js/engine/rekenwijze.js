@@ -14,15 +14,18 @@ export const REKENWIJZE_IDS = ['111', '123', '134'];
  * 1-3-4 (het concept van 2024: 1-2-3); NIBC en bunq staan 1-2-3 toe als alternatief; Venn en Optimaal wegen 1-2-3.
  */
 const AANBOD = {
-  KNAB: { standaard: '134', aangeboden: ['123', '134'], toelichting: 'Knab: 1-3-4 volgens de acceptatiegids 2026, 1-2-3 volgens het concept van 2024. Starters volgen 1-1-1.' },
+  KNAB: { standaard: '134', aangeboden: ['134'], historisch: ['123'], toelichting: 'De acceptatiegids 2026 noemt 1-3-4 voor gevestigde ondernemers. De 1-2-3-keuze reconstrueert het historische concept uit 2024.' },
   NIBC: { standaard: '111', aangeboden: ['111', '123'], toelichting: 'NIBC: NHG-basis, of na 36 maanden met drie jaarrekeningen 1-2-3 als enige afwijking (maximaal 120% van NHG).' },
   BUNQ: { standaard: '111', aangeboden: ['111', '123'], toelichting: 'bunq: de acceptatiegids staat de 1-2-3-methode toe.' },
   VENN: { standaard: '123', aangeboden: ['123'], toelichting: 'Venn: gewogen gemiddelde 1-2-3, maximaal het laatste jaar.' },
   OPT: { standaard: '123', aangeboden: ['123'], toelichting: 'Optimaal: 1-2-3, maximaal 10% boven het gewone gemiddelde.' },
 };
-const STANDAARD = { standaard: '111', aangeboden: ['111'], toelichting: 'Deze geldverstrekker weegt de drie jaren gelijk (1-1-1), maximaal het laatste jaar.' };
+const STANDAARD = { standaard: '111', aangeboden: ['111'], toelichting: 'Bij de reguliere driejaarsberekening krijgt ieder jaar hetzelfde gewicht. Het kader beschrijft voor welke inkomsten en situaties deze berekening geldt.' };
 
-export function rekenwijzenVoor(kaderId) {
+export function rekenwijzenVoor(kaderId, maanden) {
+  if (kaderId === 'KNAB' && Number.isFinite(maanden) && maanden < 36) {
+    return { standaard: '111', aangeboden: ['111'], toelichting: 'Knab §4.2 schrijft voor ondernemers onder 36 maanden de 1-1-1-methode voor.' };
+  }
   return AANBOD[kaderId] || STANDAARD;
 }
 
@@ -36,10 +39,11 @@ function wegingId(gewichten) {
  * aanbiedt, anders de bestaande instelling van het kader of beleidsprofiel, anders de standaard.
  * @param {object} kader  het kader zoals kaderVoor het teruggeeft (voor de ingestelde weging)
  */
-export function effectieveRekenwijze(kaderId, instellingen = {}, beleidsinvoer = {}, kader = null) {
-  const { standaard, aangeboden } = rekenwijzenVoor(kaderId);
+export function effectieveRekenwijze(kaderId, instellingen = {}, beleidsinvoer = {}, kader = null, maanden) {
+  const { standaard, aangeboden, historisch = [] } = rekenwijzenVoor(kaderId, maanden);
+  if (kaderId === 'KNAB' && standaard === '111') return standaard;
   const keuze = instellingen?.rekenwijze;
-  if (keuze && aangeboden.includes(String(keuze))) return String(keuze);
+  if (keuze && [...aangeboden, ...historisch].includes(String(keuze))) return String(keuze);
   if (kaderId === 'NIBC') return beleidsinvoer?.NIBC?.nibcMethode === 'gewogen' ? '123' : '111';
   if (kaderId === 'BUNQ') return beleidsinvoer?.BUNQ?.gewogen === true ? '123' : '111';
   if (kader?.methode123?.gewichten) return wegingId(kader.methode123.gewichten) || 'eigen';
@@ -62,6 +66,7 @@ export function beleidsinvoerMetRekenwijze(kaderId, invoer, instellingen = {}) {
 /** Weging voor kaders met een eigen gewogen methode (Knab, Optimaal), of null als de keuze niet van toepassing is. */
 export function gewichtenVoorKeuze(kaderId, instellingen = {}) {
   const keuze = instellingen?.rekenwijze;
-  if (!keuze || !rekenwijzenVoor(kaderId).aangeboden.includes(String(keuze))) return null;
+  const { aangeboden, historisch = [] } = rekenwijzenVoor(kaderId);
+  if (!keuze || ![...aangeboden, ...historisch].includes(String(keuze))) return null;
   return REKENWIJZEN[keuze]?.gewichten || null;
 }

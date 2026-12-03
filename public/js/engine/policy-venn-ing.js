@@ -1,13 +1,16 @@
 import { fmt, isIngevuld, gemiddelde, num, rond } from '../util.js';
 import { balansOntbreekt, heeftBedrag, heeftResultaatVoorBelasting, nhgInkomenBeschikbaar, voorraadTotaal } from './financieel.js';
-import { addMonthsISO, days360, opOfNa } from './periods.js';
+import { addMonthsISO, eindeBoekjaren, opOfNa } from './periods.js';
 import { g, laagsteF, lijstF } from './trace.js';
+import { metOpstellers, nhgOpstellers } from './policy-opstellers.js';
 import { bronDgaGezamenlijk } from './abn-aanvrager.js';
 
 const VENN_2025 = 'https://www.vennhypotheken.nl/wp-content/uploads/Kredietgids-Oktober-2025.pdf';
 const VENN_APRIL = 'https://www.zelfhypotheekafsluiten.nl/Uploads/geldverstrekkers/2026/09/venn-hypotheek-kredietgids-april-2026.pdf';
 const VENN_JULI = 'https://www.zelfhypotheekafsluiten.nl/Uploads/geldverstrekkers/2026/09/venn-hypotheek-kredietgids-juli-2026.pdf';
+const ING_JANUARI = 'https://hypotheekcompany.nl/wp-content/uploads/2025/12/ING-acc-beleid-jan-2026.pdf';
 const ING_2026 = 'https://hypotheekcompany.nl/wp-content/uploads/2026/05/ING-Hypotheken-Acceptatiebeleid-1-juni-2026.pdf';
+const ING_OKTOBER = 'https://hypotheekcompany.nl/wp-content/uploads/2026/10/ING-Hypotheken-Acceptatiebeleid-1-oktober-2026.pdf';
 const ING_STUKKEN = [
   { categorie: 'ib_aangifte', naam: 'Ingediende IB-aangiften', wanneer: 'Drie boekjaren bij gevestigde ondernemers. Bij starters volgt de stukkenlijst het NHG-kader.', aantal: 3 },
   { categorie: 'jaarrekening', naam: 'Jaarrapporten met balans en winst-en-verliesrekening', wanneer: 'Voor de DGA-toets en beoordeling van bestendigheid en balanspositie', aantal: 3 },
@@ -117,8 +120,8 @@ function vennDga(ond, jaren, bronjaren, winst, bedragen, venn2025, invoer, stapp
 export function vennVersie(invoer = {}, datum = '') {
   if (['2025-10', '2026-04', '2026-07'].includes(invoer?.bronVersie)) return invoer.bronVersie;
   const d = String(datum || '');
-  if (d && d < '2026-04-01') return '2025-10';
-  if (d && d < '2026-07-01') return '2026-04';
+  if (d && d < '2026-04-13') return '2025-10';
+  if (d && d < '2026-07-13') return '2026-04';
   return '2026-07';
 }
 
@@ -317,14 +320,16 @@ function berekenIng({ dossier, analyses, ctx, nhg, invoer = {} }) {
     { categorie: 'organogram', naam: 'Organogram met aandelenbelangen', wanneer: 'Bij een meervoudige bv-structuur met een 100%-deelneming (§2.3.2)' },
     { categorie: 'geconsolideerde_jaarrekening', naam: 'Geconsolideerde jaarrekening', wanneer: 'Bij een meervoudige bv-structuur met een 100%-deelneming (§2.3.2)' },
   ] : ING_STUKKEN;
-  const resultaat = (bedrag, extra = {}) => ({ bedrag, stappen, checks, rc, documenten, ...extra });
+  const beleid = ctx.datum < '2026-06-01' ? { versie: '2026-1 (januari), §2.3 en §3.1.4', bronUrl: ING_JANUARI }
+    : ctx.datum < '2026-10-01' ? { versie: 'Geraadpleegde gids 2026-2 (juni), §2.3 en §3.1.4', bronUrl: ING_2026 } : {};
+  const resultaat = (bedrag, extra = {}) => ({ bedrag, stappen, checks, rc, documenten, ...beleid, ...extra });
   if (!mee.length) return resultaat(null);
   const T = ctx.T;
   const startdata = mee.map((a) => a.start).filter(Boolean);
   const duurVastgelegd = ['starter', 'drie'].includes(invoer.ondernemersduur);
   const gevestigd = mee.some((a) => a.start && (a.start <= `${T[0]}-01-01` || T.every((jaar) => {
     const periode = a.jaren?.[jaar];
-    return periode?.van >= a.start && periode.tot && periode.tot <= ctx.datum && days360(periode.van, periode.tot) === 360;
+    return periode?.van >= a.start && periode.tot && periode.tot <= ctx.datum && periode.tot === eindeBoekjaren(periode.van);
   })));
   if (!duurVastgelegd && !gevestigd && startdata.length !== mee.length && invoer.nhg !== true) {
     checks.push(check('attentie', 'Onderbouw hoeveel volledige boekjaren de aanvrager ondernemer is. Vul de ontbrekende startdatums of het aantal afgesloten boekjaren in.'));
@@ -347,6 +352,11 @@ function berekenIng({ dossier, analyses, ctx, nhg, invoer = {} }) {
       checks.push(check('attentie', 'De ING-basisformule in §2.3.1 is beschreven voor een eenmanszaak, vof of maatschap. Leg deze rechtsvorm voor aan ING.'));
       return resultaat(null);
     }
+    const afgewikkeld = (dossier.ondernemingen || []).some((o) => o.actief === false && ib.some((a) => a.id === o.id));
+    if (afgewikkeld && dga.length && ib.some((a) => T.some((jaar) => !aanwezig(a.jaren[jaar]?.ibOnd?.sfw)))) {
+      checks.push(check('attentie', 'Het dossier combineert fiscale winst uit een beëindigde IB-onderneming met DGA-inkomen. Leg de aansluitende deeljaren, inbrengbalans en loonstroken voor aan ING of een toegelaten rekenexpert voor de beoordeling van het bestendige inkomen.'));
+      return resultaat(null, { extern: true, geenReferentie: true });
+    }
     const sfw = T.map((y) => ib.map((a) => a.jaren[y]?.ibOnd?.sfw));
     if (sfw.some((j) => j.some((w) => !aanwezig(w)))) {
       checks.push(check('attentie', 'Vul het saldo fiscale winst in uit de laatste drie ingediende IB-aangiften, ook als een saldo € 0 is.'));
@@ -366,9 +376,13 @@ function berekenIng({ dossier, analyses, ctx, nhg, invoer = {} }) {
     if (vereistConsolidatie) {
       checks.push(check('attentie', 'Voeg bij de meervoudige bv-structuur met een 100%-deelneming het organogram en de geconsolideerde jaarrekening toe.'));
     }
-    const lonen = T.map((y) => dga.map((a) => a.jaren[y]?.ibOnd?.loon));
+    // Loon is een persoonlijk IB-bedrag per inhoudingsplichtige. Ook een geconsolideerde
+    // werkmaatschappij kan de aanvrager rechtstreeks loon hebben uitbetaald.
+    const werkgevers = [...dga, ...analyses.filter((a) => a.isDeelneming && a.meenemen !== false && a.soort === 'VPB'
+      && T.some((y) => aanwezig(a.jaren[y]?.ibOnd?.loon)))];
+    const lonen = T.map((y) => werkgevers.map((a) => a.jaren[y]?.ibOnd?.loon));
     const perWerkgever = lonen.every((j) => j.every(aanwezig)) ? lonen.map((j) => j.reduce((som, w) => som + num(w), 0)) : null;
-    const gezamenlijk = perWerkgever === null ? ingDgaLoonreeks(dossier, T, dga) : null;
+    const gezamenlijk = perWerkgever === null ? ingDgaLoonreeks(dossier, T, werkgevers) : null;
     const totaalLoon = perWerkgever ?? gezamenlijk;
     const loonHandmatig = aanwezig(invoer.arbeidsinkomenDga) && num(invoer.arbeidsinkomenDga) >= 0;
     if (!loonHandmatig && totaalLoon === null) {
@@ -398,8 +412,8 @@ function berekenIng({ dossier, analyses, ctx, nhg, invoer = {} }) {
 
 export const VENN_ING = [
   {
-    id: 'VENN', kort: 'Venn', methode: 'eigen', basis: 'NHG', versie: 'Juli 2026, §7.4',
-    ikvOptioneel: true, ikvGeldigheid: 6,
+    id: 'VENN', kort: 'Venn', methode: 'extern', basis: 'NHG', versie: 'Juli 2026, §7.4',
+    ikvGeldigheid: 6,
     bron: 'Venn Kredietgids §7.4',
     bronUrl: VENN_JULI,
     bronStatus: 'Kies de toepasselijke beleidsversie. De berekening blijft een concept voor de rekenexpert.',
@@ -417,7 +431,7 @@ export const VENN_ING = [
       { categorie: 'tussentijds', naam: 'Tussentijdse winst-en-verliesrekening, balans en btw-aangiften', wanneer: 'Vanaf juli voor winstgevendheid. Vanaf augustus bij vervanging op verzoek.', verplicht: false },
     ],
     extraVelden: [
-      { key: 'bronVersie', label: 'Kredietgids Venn', type: 'keuze', standaard: '2026-07', opties: { '2026-07': 'Juli 2026 (standaard)', '2026-04': 'April 2026', '2025-10': 'Oktober 2025 (bijlage)' } },
+      { key: 'bronVersie', label: 'Kredietgids Venn', type: 'keuze', standaard: 'auto', opties: { auto: 'Volgens berekeningsdatum', '2026-07': '13 juli 2026', '2026-04': 'April 2026', '2025-10': 'Oktober 2025 (bijlage)' } },
       { key: 'sector', label: 'Uitkomst sectorcontrole Venn', type: 'keuze', opties: { toegestaan: 'Toegestaan', voorleggen: 'Voorleggen aan Venn', uitgesloten: 'Uitgesloten' } },
       { key: 'faillissement', label: 'Aanvrager betrokken bij eerder faillissement', type: 'keuze', opties: { nee: 'Nee', ja: 'Ja' } },
       { key: 'verhuurInOnderneming', label: 'Huurinkomsten in de gebruikte cijfers', type: 'keuze', opties: { nee: 'Nee / gecorrigeerd', ja: 'Ja' } },
@@ -431,14 +445,14 @@ export const VENN_ING = [
       { key: 'vpbLaatste', label: 'Vennootschapsbelasting laatste jaar', type: 'bedrag', hint: 'Alleen bij DGA en BZI-totaalposten.' },
       { key: 'tussentijdsVervangen', label: 'Tussentijdse cijfers meenemen op verzoek', type: 'bool' },
     ],
-    bereken: berekenVenn,
+    bereken: metOpstellers(berekenVenn, ({ nhg }) => nhg ? nhgOpstellers : ['Raadhuys', 'ViiZ', 'Overviewz', 'Zakelijk Inkomen']),
   },
   {
-    id: 'ING', kort: 'ING', methode: 'eigen', basis: 'NHG', versie: '2026-1/2026-2, §2.3 en §3.1.4',
+    id: 'ING', kort: 'ING', methode: 'eigen', basis: 'NHG', versie: '2026-4 (1 oktober), §2.3 en §3.1.4',
     ikvOptioneel: true,
-    bron: 'ING Hypotheken Acceptatiebeleid (bijlage januari 2026, vergeleken met juni 2026)',
-    bronUrl: ING_2026,
-    bronStatus: 'De regels voor ondernemersinkomen komen overeen in de geraadpleegde versies januari en juni 2026. Raadpleeg voor een latere aanvraag het geldende ING-beleid.',
+    bron: 'ING Hypotheken Acceptatiebeleid, §§2.3 en 3.1.4',
+    bronUrl: ING_OKTOBER,
+    bronStatus: 'De bepalingen over ondernemersinkomen zijn vergeleken in de gidsen van januari, juni en oktober 2026.',
     regels: [
       'IB-ondernemer: gemiddelde van het saldo fiscale winst uit de laatste drie ingediende IB-aangiften, begrensd op het laatste boekjaar.',
       'DGA: 100% van het beoordeelde arbeidsinkomen uit de onderneming, eventueel plus aantoonbaar duurzaam uitkeerbare winst.',
@@ -456,6 +470,6 @@ export const VENN_ING = [
       { key: 'rcAflossingAangetoond', label: 'Aflossing ineens van rekening-courant aangetoond', type: 'bool' },
       { key: 'rcOnderbouwing', label: 'Onderbouwing aflossing rekening-courant', type: 'tekst' },
     ],
-    bereken: berekenIng,
+    bereken: metOpstellers(berekenIng, ['ING', ...nhgOpstellers]),
   },
 ];

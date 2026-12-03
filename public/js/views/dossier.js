@@ -475,7 +475,7 @@ function kaderParameters(d, kader, { render = true } = {}) {
     <div class="inhoud"><p class="dempen klein">Laat een veld leeg voor de standaardwaarde. Aangepaste parameters staan in de rekenstappen en het rapport.</p><div class="raster-3">${velden}</div></div></details>`;
 }
 
-export function renderAnalyseKaderKeuzes(d, id) {
+export function renderAnalyseKaderKeuzes(d, id, detail = {}) {
   const kader = kaderVoor(id, d.instellingen);
   if (kader.beleid || !Object.hasOwn(KADERS, id)) return '';
   const algemeen = d.instellingen || {};
@@ -492,10 +492,12 @@ export function renderAnalyseKaderKeuzes(d, id) {
     velden.push(keuze('ABN AMRO-bronmethode', `${prefix}.abnVaststelling`, { standaard: 'Standaard Woonbeleid', horizontaal: 'Horizontaal', verticaal: 'Verticaal' }, inst.abnVaststelling || (d.abnGroep ? 'horizontaal' : 'standaard')));
   }
   if (['ASN', 'KNAB', 'OPT'].includes(id)) velden.push(vink('Relevant voorafgaand dienstverband', `${prefix}.relevantDienstverband`, !!inst.relevantDienstverband));
-  const wijzen = rekenwijzenVoor(id);
-  if (wijzen.aangeboden.length > 1) {
-    velden.push(keuze('Rekenwijze (weging toetsjaren)', `${prefix}.rekenwijze`, wijzen.aangeboden.map((rw) => [rw, REKENWIJZEN[rw].label]),
-      effectieveRekenwijze(id, inst, d.beleidsinvoer, kader), { hint: wijzen.toelichting }));
+  const wijzen = rekenwijzenVoor(id, detail.knabMaanden);
+  const opties = wijzen.aangeboden.map((rw) => [rw, REKENWIJZEN[rw].label]);
+  for (const rw of wijzen.historisch || []) opties.push([rw, `${REKENWIJZEN[rw].label} · historisch concept 2024`]);
+  if (opties.length > 1) {
+    velden.push(keuze('Rekenwijze (weging toetsjaren)', `${prefix}.rekenwijze`, opties,
+      effectieveRekenwijze(id, inst, d.beleidsinvoer, kader, detail.knabMaanden), { hint: wijzen.toelichting }));
   }
   if (id === 'ASN') velden.push(vink('Trackrecord bij dezelfde onderneming bevestigd', `${prefix}.trackrecordZelfdeOnderneming`, !!inst.trackrecordZelfdeOnderneming));
   if (kader.beletRegel || kader.incidentRegel) {
