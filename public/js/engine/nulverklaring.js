@@ -1,7 +1,8 @@
-import { num, rond, isIngevuld } from '../util.js';
+import { num, rond, rond2, isIngevuld } from '../util.js';
 import { g, r, p } from './trace.js';
 import { analyseerOnderneming, slechtste } from './onderneming.js';
 import { kaderVoor, solvNorm } from './kaders.js';
+import { bronZonderInzet, verdeelNaarRato } from './box3.js';
 
 // 0-verklaring: het zakelijk inkomen wordt op € 0 gesteld. Beoordeeld wordt of de onderneming
 // aantoonbaar aan haar korte- en langetermijnverplichtingen kan voldoen, of er beperkende
@@ -52,37 +53,83 @@ export function zkTekst(x) {
   return `${naam}: maandlast ${g(x.maandlast)}${x.saldo !== null ? `, saldo ${g(x.saldo)}` : ''}, gedragen ${x.gedragenDoor === 'prive' ? 'in privé' : 'door de onderneming'}`;
 }
 
+// ABN §3.67 en ASN §4 schrijven de bankbeoordeling ook bij een NHG-aanvraag voor.
+export function kaderNul(dossier, kader) {
+  return kader.id === 'NHG' && ['ABN', 'ASN'].includes(dossier.kader)
+    ? kaderVoor(dossier.kader, dossier.instellingen) : kader;
+}
+
+// Dezelfde financiële positie kan zichtbaar zijn als verlies, kasstroomtekort en negatief EV.
+function risicopositie(a, ond, T3, C, zkJaar, kader, hobbymatig, afzonderlijkeDekking) {
+  const L = a.jaren[T3];
+  const Cj = C ? a.jaren[C] : null;
+  const bj = Cj?.heeftBalans ? Cj : L;
+  const nw = L?.winst.NWcor ?? 0;
+  const nwC = Cj?.heeftVW ? Cj.winst.NWcorExtr : null;
+  const verlies = Math.max(0, -nw, -num(nwC));
+  const zakelijk = Math.max(0, bj?.EVcor ?? 0);
+  const kasstroom = L?.heeftVW ? nw + L.vw.AFSCHRIJVINGEN - num(L.div?.aflossingenLVV) : null;
+  const tekort = kasstroom === null ? 0 : Math.max(0, zkJaar - kasstroom);
+  const intern = !['ABN', 'ASN'].includes(kader.id);
+  const gevraagd = rond2(Math.max(0, -num(bj?.EVcor),
+    intern && !afzonderlijkeDekking && !hobbymatig ? verlies - zakelijk : 0,
+    kader.id !== 'ABN' && !afzonderlijkeDekking && !hobbymatig ? tekort - zakelijk : 0));
+  return { id: a.id, a, ond, L, bj, nw, nwC, verlies, zakelijk, kasstroom, zkJaar, tekort, gevraagd, ingezet: 0 };
+}
+
+function verdeelRisicodekking(rijen, budget) {
+  const heeftBedrag = (x) => isIngevuld(x.ond.nulVerlies?.box3VoorRisico);
+  const vast = rijen.filter(heeftBedrag);
+  const teVerdelen = rijen.filter((x) => x.gevraagd > 0 && !heeftBedrag(x));
+  const bedrag = (x) => Number(x.ond.nulVerlies.box3VoorRisico);
+  const vastTotaal = rond2(vast.reduce((som, x) => som + bedrag(x), 0));
+  const geldig = vastTotaal <= budget && vast.every((x) => Number.isFinite(bedrag(x)) && bedrag(x) >= 0
+    && Math.abs(bedrag(x) - rond2(bedrag(x))) < 1e-8 && bedrag(x) <= x.gevraagd && String(x.ond.nulVerlies.bronBox3 || '').trim());
+  const open = !geldig || (teVerdelen.length > 1 && budget > vastTotaal && rond2(teVerdelen.reduce((som, x) => som + x.gevraagd, 0)) > rond2(budget - vastTotaal));
+  if (geldig) {
+    for (const x of vast) x.ingezet = rond2(bedrag(x));
+    verdeelNaarRato(teVerdelen, Math.round(100 * (budget - vastTotaal)));
+  } else verdeelNaarRato(rijen, Math.round(100 * budget));
+  return { open, reden: !geldig ? 'Controleer de onderbouwing van ieder vastgelegd bedrag, de behoefte per onderneming en het beschikbare IB-saldo.'
+    : open ? 'De voorlopige verdeling volgt de verhouding tussen de resterende tekorten. Leg de beschikbare dekking en het bewijs per onderneming vast.' : '' };
+}
+
 export function beoordeelNul(dossier, analyses, ctx) {
   const { T, C } = ctx;
-  // ABN §3.67 en ASN §4 schrijven de bankbeoordeling ook bij een NHG-aanvraag voor.
-  const kader = ctx.kader.id === 'NHG' && ['ABN', 'ASN'].includes(dossier.kader)
-    ? kaderVoor(dossier.kader, dossier.instellingen) : ctx.kader;
+  const kader = kaderNul(dossier, ctx.kader);
   const T3 = T[2];
   const nul = dossier.nul || {};
-  const box3Prive = num(dossier.ib?.[T3]?.box3 ?? dossier.ib?.[String(T3)]?.box3);
+  // Een dossiermaximum begrenst uitsluitend de balansversterking. Het overige
+  // aangetoonde privévermogen kan op de peildatum nog zakelijke risico's dekken.
+  const ibOpPeildatum = `${T3}-12-31` <= ctx.datum ? num(dossier.ib?.[T3]?.box3) : 0;
+  const box3Vrij = Math.max(0, ctx.box3Inzet?.perJaar?.[T3]?.restant ?? ibOpPeildatum);
+  const afzonderlijkeDekking = nul.verliesGedektPrive === true && dossier.ondernemingen?.length === 1 && !(ctx.box3Inzet?.perJaar?.[T3]?.ingezet > 0);
   let maandlastCorrectie = 0;
+  let ongedektVerliesJaar = 0;
   const toelichtingCorrectie = [];
   const openVerlieslasten = [];
   const box1Beoordelingen = [];
   const ids = new Set(analyses.map((a) => a.id));
   const zk = zkLijst(dossier).filter((x) => !x.ondId || ids.has(x.ondId));
-  const eersteId = analyses[0]?.id;
-  // Lasten van lopende kredieten die de onderneming draagt, per onderneming (zonder koppeling: de eerste).
+  const enigeId = dossier.ondernemingen?.length === 1 ? dossier.ondernemingen[0].id : null;
+  const zkOpen = !enigeId && zk.some((x) => x.status === 'lopend' && x.gedragenDoor === 'onderneming' && !x.ondId);
   const zkJaarVoor = (id) => zk
-    .filter((x) => x.status === 'lopend' && x.gedragenDoor === 'onderneming' && (x.ondId ? x.ondId === id : id === eersteId))
-    .reduce((s, x) => s + x.maandlast * 12, 0);
-
-  const perOnd = analyses.map((analyse) => {
+    .filter((x) => x.status === 'lopend' && x.gedragenDoor === 'onderneming' && (x.ondId || enigeId) === id)
+    .reduce((som, x) => som + x.maandlast * 12, 0);
+  const posities = analyses.map((analyse) => {
     const ond = (dossier.ondernemingen || []).find((o) => o.id === analyse.id) || {};
-    const a = kader === ctx.kader ? analyse : analyseerOnderneming(ond, { ...ctx, kader, kaderId: kader.id, familie: kader.familie });
+    const a = kader.id === (ctx.nulBalanskader || ctx.kader.id) ? analyse
+      : analyseerOnderneming(bronZonderInzet(ond, true), { ...ctx, kader, kaderId: kader.id, familie: kader.familie });
+    return risicopositie(a, ond, T3, C, zkJaarVoor(a.id), kader, nul.hobbymatig, afzonderlijkeDekking);
+  });
+  const verdeling = verdeelRisicodekking(posities, box3Vrij);
+  const perOnd = posities.map(({ a, ond, L, bj, nw, nwC, verlies, zakelijk, kasstroom, zkJaar, tekort, gevraagd, ingezet }) => {
+    let ongedekt = 0;
     const abn = kader.id === 'ABN';
     const verlieslast = ond.nulVerlies || {};
     const bronVerlieslast = String(verlieslast.onderbouwing || '').trim();
     const lastVastgelegd = isIngevuld(verlieslast.maandlast) && Number.isFinite(Number(verlieslast.maandlast))
       && Number(verlieslast.maandlast) >= 0 && !!bronVerlieslast;
-    const J = a.jaren;
-    const L = J[T3];
-    const Cj = C ? J[C] : null;
     const checks = [];
     const add = (key, label, status, tekst) => checks.push({ key, label, status, tekst });
     const actief = ond.actief !== false;
@@ -90,7 +137,6 @@ export function beoordeelNul(dossier, analyses, ctx) {
     add('activiteit', 'Status onderneming', 'akkoord', actief ? 'Actieve onderneming.' : 'Niet-actieve onderneming.');
 
     // 1. Korte termijn
-    const bj = Cj?.heeftBalans ? Cj : L;
     if (!bj?.heeftBalans) {
       add('kort', 'Kortetermijnverplichtingen', abn ? 'attentie' : 'akkoord', abn ? 'Balans ontbreekt. Onderbouw dat de onderneming aan haar kortetermijnverplichtingen kan voldoen.' : 'Geen balansposten: geen kortlopende schulden vastgesteld.');
     } else {
@@ -105,7 +151,7 @@ export function beoordeelNul(dossier, analyses, ctx) {
     } else {
       const svNorm = solvNorm(kader, a.soort);
       if (bj.EVcor < 0) {
-        const gedekt = box3Prive >= -bj.EVcor;
+        const gedekt = ingezet >= rond2(-bj.EVcor);
         add('lang', 'Langetermijnverplichtingen', gedekt ? 'attentie' : 'niet_akkoord',
           `Negatief eigen vermogen na correcties (${g(bj.EVcor)})${gedekt ? '; gedekt door vrij vermogen in privé, motiveren.' : '.'}`);
       } else {
@@ -115,9 +161,6 @@ export function beoordeelNul(dossier, analyses, ctx) {
     }
 
     // 3. Resultaat en verlies
-    const nw = L?.winst.NWcor ?? 0;
-    const nwC = Cj?.heeftVW ? Cj.winst.NWcorExtr : null;
-    const verlies = Math.max(0, -nw, nwC !== null ? -nwC : 0);
     if (kader.id === 'ASN') {
       const verliesLaatsteJaar = Math.max(0, -nw);
       const ibOnd = dossier.ib?.[T3]?.perOnd?.[a.id];
@@ -159,27 +202,21 @@ export function beoordeelNul(dossier, analyses, ctx) {
     } else if (nul.hobbymatig) {
       add('resultaat', 'Resultaat', 'akkoord', `Verlies van ${g(verlies)}; hobbymatige onderneming met beperkt verlies (eigen inschatting, motiveren).`);
     } else {
-      const gedektOnd = (bj?.EVcor ?? 0) >= verlies;
-      const gedektPrive = nul.verliesGedektPrive === true || box3Prive >= verlies;
-      if (gedektOnd || gedektPrive) {
-        add('resultaat', 'Resultaat', 'akkoord',
-          `Verlies van ${g(verlies)} kan worden gedragen uit ${gedektOnd ? 'het vermogen van de onderneming' : 'vermogen in privé'}.`);
-      } else {
-        const ml = rond(verlies / 12);
-        maandlastCorrectie += ml;
-        toelichtingCorrectie.push(`${a.naam}: verlies ${g(verlies)} / 12 = ${g(ml)} per maand`);
-        add('resultaat', 'Resultaat', 'attentie',
-          `Verlies van ${g(verlies)} is niet aantoonbaar gedekt: ${g(ml)} per maand in mindering brengen op de toegestane financieringslast.`);
-      }
+      const zakelijkGedekt = Math.min(verlies, zakelijk);
+      const rest = rond2(verlies - zakelijkGedekt);
+      const priveGedekt = afzonderlijkeDekking ? rest : Math.min(rest, ingezet);
+      ongedekt = rond2(rest - priveGedekt);
+      ongedektVerliesJaar += ongedekt;
+      const tekst = `Verlies € ${g(verlies)}, dekking zakelijk € ${g(zakelijkGedekt)}, dekking privé € ${g(priveGedekt)}, ongedekt € ${g(ongedekt)}.`;
+      if (ongedekt > 0 || priveGedekt > 0) toelichtingCorrectie.push(`${a.naam}: ${tekst}`);
+      add('resultaat', 'Resultaat', ongedekt || verdeling.open ? 'attentie' : 'akkoord', tekst);
     }
 
     // 4. Operationele kasstroom
     if (L?.heeftVW) {
-      const kasstroom = nw + L.vw.AFSCHRIJVINGEN - num(L.div?.aflossingenLVV);
-      const zkJaar = zkJaarVoor(a.id);
       const saldo = kasstroom - zkJaar;
-      const tekort = Math.max(0, -saldo);
-      const gedekt = tekort > 0 && !abn && ((bj?.EVcor ?? 0) >= tekort || nul.verliesGedektPrive === true || box3Prive >= tekort || nul.hobbymatig);
+      const kasTekortNaEV = tekort - Math.max(0, bj?.EVcor ?? 0);
+      const gedekt = tekort > 0 && !abn && (kasTekortNaEV <= 0 || afzonderlijkeDekking || nul.hobbymatig || ingezet >= rond2(kasTekortNaEV));
       const status = saldo >= 0 || gedekt ? 'akkoord' : (zkJaar ? 'niet_akkoord' : 'attentie');
       add('kasstroom', 'Operationele kasstroom', status,
         `Nettowinst ${g(nw)} + afschrijvingen ${g(L.vw.AFSCHRIJVINGEN)} - aflossingen ${g(num(L.div?.aflossingenLVV))}${zkJaar ? ` - lasten zakelijk krediet ${g(zkJaar)}` : ''} = ${g(saldo)}${gedekt ? '; het tekort wordt gedragen uit vermogen.' : '.'}`);
@@ -187,15 +224,22 @@ export function beoordeelNul(dossier, analyses, ctx) {
       add('kasstroom', 'Operationele kasstroom', abn ? 'attentie' : 'akkoord',
         abn ? 'De winst- en verliesrekening ontbreekt. Onderbouw of de operationele kasstroom de zakelijke verplichtingen draagt.' : 'Geen winst- en verliesrekening: geen exploitatie van betekenis.');
     }
-    return { id: a.id, naam: a.naam, rechtsvorm: a.rechtsvormLabel, checks, status: slechtste(checks.map((c) => c.status)) };
+    return { id: a.id, naam: a.naam, rechtsvorm: a.rechtsvormLabel, box3VoorRisico: ingezet, box3Nodig: gevraagd, ongedektVerlies: ongedekt, checks, status: slechtste(checks.map((c) => c.status)) };
   });
+  ongedektVerliesJaar = rond2(ongedektVerliesJaar);
+  if (ongedektVerliesJaar > 0) {
+    maandlastCorrectie += rond(ongedektVerliesJaar / 12);
+    toelichtingCorrectie.push(`Dossier: ongedekt € ${g(ongedektVerliesJaar)} per jaar / 12 = circa € ${g(maandlastCorrectie)} per maand.`);
+  }
 
   // Dossierbrede zekerheden en verplichtingen
   const zek = [];
   const addZ = (key, label, status, tekst) => zek.push({ key, label, status, tekst });
+  if (verdeling.open) addZ('box3Risico', 'Verdeling privévermogen', 'attentie', verdeling.reden);
+  if (zkOpen) addZ('zkOnderneming', 'Toedeling bedrijfsverplichting', 'attentie', 'Koppel ieder lopend krediet dat de onderneming draagt aan de betreffende onderneming om de kasstroom te toetsen.');
   addZ('borg', 'Borgstellingen / persoonlijke zekerheden', nul.borgstelling?.ja ? 'attentie' : 'akkoord',
     nul.borgstelling?.ja ? `Borgstelling van ${g(num(nul.borgstelling.bedrag))}: weeg mee in de beoordeling van de hypotheek.` : 'Geen borgstellingen of persoonlijke zekerheden bekend.');
-  const heeftHoofdelijk = (dossier.ondernemingen || []).some((o) => ['VOF', 'MTS', 'CV'].includes(o.rechtsvorm));
+  const heeftHoofdelijk = (dossier.ondernemingen || []).some((o) => ids.has(o.id) && ['VOF', 'MTS', 'CV'].includes(o.rechtsvorm));
   if (heeftHoofdelijk) {
     addZ('hoofdelijk', 'Hoofdelijke aansprakelijkheid', nul.hoofdelijkBeoordeeld ? 'akkoord' : 'attentie',
       nul.hoofdelijkBeoordeeld ? 'Hoofdelijke aansprakelijkheid (vof/maatschap) beoordeeld.' : 'Vennoten zijn hoofdelijk aansprakelijk: beoordeel de schulden van de samenwerking.');
@@ -223,6 +267,8 @@ export function beoordeelNul(dossier, analyses, ctx) {
   let conclusie;
   if (status === 'niet_akkoord') {
     conclusie = 'Geen 0-verklaring: de onderneming vormt een risico voor de betaalbaarheid van de hypotheek in privé. Leg vast op basis van welke risico\'s de hypotheek niet op het loondienstinkomen kan worden verstrekt.';
+  } else if (verdeling.open || zkOpen) {
+    conclusie = `0-verklaring onder voorbehoud. ${verdeling.reden || 'Leg de toedeling van het zakelijke krediet vast.'} De voorlopige maandlastcorrectie is € ${g(maandlastCorrectie)}. Zakelijk inkomen € 0.`;
   } else if (openVerlieslasten.length) {
     conclusie = `0-verklaring onder voorbehoud. Onderbouw de financiële verplichting bij verlies voor ${openVerlieslasten.join(', ')}.${maandlastCorrectie > 0 ? ` Voor de overige ondernemingen is € ${g(maandlastCorrectie)} per maand onderbouwd.` : ''} Zakelijk inkomen € 0.`;
   } else if (kader.id === 'ABN' && maandlastCorrectie > 0 && alle.some(c => c.status === 'attentie' && c.key !== 'resultaat')) {
@@ -239,7 +285,7 @@ export function beoordeelNul(dossier, analyses, ctx) {
     status,
     perOnderneming: perOnd,
     zekerheden: zek,
-    maandlastCorrectie,
+    maandlastCorrectie, ongedektVerliesJaar, risicoOpen: verdeling.open || zkOpen,
     toelichtingCorrectie,
     openVerlieslasten,
     box1Beoordelingen,

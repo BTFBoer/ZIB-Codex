@@ -1,9 +1,13 @@
 import { getekendeDossierfase } from '../engine/beoordelingsrechten.js';
 import { standaardLaatsteToetsjaar, uitkomstenPerRekenwijze } from '../engine/index.js';
 import { KADERS } from '../engine/kaders.js';
+import { box3Verzoek } from '../engine/box3.js';
 import { REKENWIJZEN, effectieveRekenwijze, rekenwijzenVoor } from '../engine/rekenwijze.js';
 import { esc, fmt } from '../util.js';
 import { renderBronUitkomsten } from './broncontrole.js';
+import { kerninvoerPad } from './kerninvoer.js';
+import { heeftBedrag } from '../engine/financieel.js';
+import { geldExact } from './uitkomst.js';
 
 function opties(waarden, huidig) {
   return waarden.map(([waarde, label]) => `<option value="${esc(waarde)}"${waarde === huidig ? ' selected' : ''}>${esc(label)}</option>`).join('');
@@ -51,14 +55,20 @@ function startersRijen(d, r, gesloten, kies, toonUitkomst) {
   if (r.soort === 'NUL') return [['Startersmethode toepassen', 'Niet van toepassing bij een 0-verklaring', 'reken-starters']];
   const sm = r.rekenkeuzes?.startersmethode;
   if (!sm) return [];
-  const aan = sm.toepassen === 'auto' ? sm.automatisch : sm.toepassen === 'ja';
-  const maanden = Math.floor(sm.maanden);
-  const duur = sm.start ? `de onderneming bestaat ${maanden} maanden` : 'de startdatum is niet ingevuld';
-  const uitleg = sm.toepassen !== 'auto' ? 'Gekozen door de acceptant; motiveer de keuze bij Fiattering.'
-    : sm.automatisch ? `Automatisch: ${duur}.`
-      : r.inkomensanalyse ? 'Per toetskader; kies Ja om de methode voor alle toetskaders toe te passen.'
-        : sm.maanden < 36 ? `Automatisch niet: ${r.kaderCfg.kort} kent geen aparte startersroute.` : `Automatisch niet: ${duur}.`;
-  const rijen = [['Startersmethode toepassen', `${kies('reken-starters', 'instellingen.startersmethode.toepassen', aan ? 'ja' : 'nee', [['ja', 'Ja'], ['nee', 'Nee']], { kenmerk: 'data-reken-starters', uit: gesloten })}<small>${esc(uitleg)}</small>`, 'reken-starters']];
+  const aan = sm.beschikbaar && (sm.toepassen === 'auto' ? sm.automatisch : sm.toepassen === 'ja');
+  const keuzes = sm.beschikbaar
+    ? [['auto', r.inkomensanalyse ? 'Automatisch per toetskader' : `Automatisch · ${sm.automatisch ? 'Ja' : 'Nee'}`], ['ja', 'Ja'], ['nee', 'Nee']]
+    : [['nee', sm.start ? 'Nee' : 'Ondernemersduur onderbouwen']];
+  const keuzeveld = kies('reken-starters', 'instellingen.startersmethode.toepassen', sm.beschikbaar ? sm.toepassen : 'nee', keuzes, { kenmerk: 'data-reken-starters', uit: gesloten || !sm.beschikbaar });
+  const historie = d.ondernemershistorie || {};
+  const uit = gesloten ? ' disabled' : '';
+  const onderbouwing = `<details class="reken-historie"${historie.sinds || historie.onderbouwing ? ' open' : ''}>
+    <summary>Ondernemershistorie onderbouwen</summary>
+    <label class="veld"><span>Aanvrager onafgebroken ondernemer sinds</span><input type="date" max="${esc(r.datum)}" data-bind="ondernemershistorie.sinds" data-rekenkeuze data-reken-historie value="${esc(historie.sinds || '')}"${uit}></label>
+    <label class="veld"><span>Onderbouwing uit dossierstukken</span><textarea rows="2" data-bind="ondernemershistorie.onderbouwing" data-render="1" data-rekenkeuze data-reken-historie${uit}>${esc(historie.onderbouwing || '')}</textarea></label>
+  </details>`;
+  const duur = sm.start ? `Aanvrager sinds ${fmt.datum(sm.start)} ondernemer (${Math.floor(sm.maanden)} maanden).` : '';
+  const rijen = [['Startersmethode toepassen', `${keuzeveld}<small>${esc([duur, sm.reden].filter(Boolean).join(' '))}</small>${onderbouwing}`, 'reken-starters']];
   if (!aan) return rijen;
   const opties = sm.opties.map((o) => {
     const jaren = o.jaren.length ? `${o.jaren.join(o.jaren.length > 2 ? ', ' : ' en ')}${o.metLopend ? ' en het lopende jaar' : ''}` : '';
@@ -73,16 +83,43 @@ function startersRijen(d, r, gesloten, kies, toonUitkomst) {
 }
 
 function surplusKeuze(d, r, gesloten, kies, toonUitkomst) {
-  const kader = r.kaderCfg;
-  const toepasbaar = r.inkomensanalyse || kader.correctieModel === 'NHG' || !!kader.beleid;
-  if (!toepasbaar) return 'Niet van toepassing: ABN AMRO toetst de groep in het eigen groepsmodel';
-  const aan = d.instellingen?.surplusWerkkapitaal === true;
   const verdeling = r.surplusWerkkapitaal;
-  const uitleg = toonUitkomst && aan && !r.inkomensanalyse
-    ? verdeling?.toegepast ? `${verdeling.overdrachten.length} ${verdeling.overdrachten.length === 1 ? 'inzet' : 'inzetten'} verwerkt als balanscorrectie (zie Meldingen bij Fiattering)`
-      : kader.beleid ? 'Toegepast in de NHG-rekenbasis van deze geldverstrekker' : verdeling?.reden || ''
-    : 'Van dochter naar moeder naar rato van het belang, van moeder naar dochter 100%; de gevende vennootschap blijft aan de normen voldoen.';
-  return `${kies('reken-surplus', 'instellingen.surplusWerkkapitaal', String(aan), [['false', 'Nee'], ['true', 'Ja']], { kenmerk: 'data-reken-surplus', uit: gesloten })}<small${toonUitkomst ? ' data-reken-keuze-uitkomst' : ''}>${esc(uitleg)}</small>`;
+  if (!verdeling?.toepasbaar && !r.inkomensanalyse) return esc(verdeling?.reden || 'Deze route kent geen balansversterking met surplus.');
+  const ingesteld = d.instellingen?.surplusWerkkapitaal;
+  const opties = [['auto', `Automatisch · ${verdeling?.automatisch ? 'Ja' : 'Nee'}`], ['true', 'Ja'], ['false', 'Nee']];
+  const veld = kies('reken-surplus', 'instellingen.surplusWerkkapitaal', typeof ingesteld === 'boolean' ? String(ingesteld) : 'auto', opties, { kenmerk: 'data-reken-surplus', uit: gesloten });
+  const toelichting = toonUitkomst && verdeling?.toegepast && !r.inkomensanalyse
+    ? `${verdeling.overdrachten.length} overdrachten verwerkt. De balans van de gevende vennootschap blijft aan de normen voldoen.`
+    : 'De automatische keuze volgt de ondernemersduur van de aanvrager en de zelfstandige dividendbevoegdheid bij een meerderheidsbelang.';
+  return `${veld}<small>${esc(toelichting)}</small>`;
+}
+
+function box3Keuze(d, r, gesloten, kies, toonUitkomst) {
+  const inzet = r.box3Inzet;
+  if (!r.inkomensanalyse && inzet?.toepasbaar === false) return 'Niet van toepassing bij deze rekenroute.';
+  const aan = d.instellingen?.box3Inzetten === true;
+  const jaren = [...new Set([...r.T, ...(r.C ? [r.C] : [])])];
+  const handmatig = (d.ondernemingen || []).some((o) => jaren.some((jaar) => box3Verzoek(o.jaren?.[jaar] || {}) !== null));
+  const keuzes = [...(handmatig ? [['bestaand', 'Volgens ingevulde correcties']] : []), ['false', 'Nee'], ['true', 'Ja']];
+  const volgensCorrecties = handmatig && d.instellingen?.box3Inzetten == null;
+  const veld = kies('reken-box3', 'instellingen.box3Inzetten', volgensCorrecties ? 'bestaand' : String(aan), keuzes, { kenmerk: 'data-reken-box3', uit: gesloten });
+  const rijen = jaren.map((jaar) => {
+    const saldo = d.ib?.[jaar]?.box3;
+    const bron = kerninvoerPad(d, 'ib', null, `ib.${jaar}.box3`);
+    const perJaar = inzet?.perJaar?.[jaar];
+    const maximum = d.instellingen?.box3Maximum?.[jaar];
+    const toekomstig = `${jaar}-12-31` > r.datum;
+    const grens = !toekomstig && heeftBedrag(saldo) ? Math.max(0, Number(saldo)) : 0;
+    const veldMaximum = `<input type="number" step="0.01" min="0" max="${grens}" inputmode="decimal" aria-label="Maximum box 3 voor ${jaar}" data-bind="instellingen.box3Maximum.${jaar}" data-rekenkeuze data-reken-box3max value="${heeftBedrag(maximum) ? esc(Math.min(grens, Math.max(0, Number(maximum)))) : ''}" placeholder="IB-ruimte"${gesloten || !aan || !grens ? ' disabled' : ''}>`;
+    const verdeling = (perJaar?.ondernemingen || []).filter((o) => o.ingezet > 0).map((o) => `<li>${esc(o.naam)} · ${esc(geldExact(o.ingezet))}</li>`).join('');
+    return `<tr><th scope="row">${esc(jaar)}</th><td class="num"><a href="${esc(bron)}">${heeftBedrag(saldo) ? esc(geldExact(Number(saldo))) : 'Invullen'}</a>${toekomstig ? '<small>Peildatum nog niet bereikt</small>' : ''}</td>
+      <td>${veldMaximum}</td>${toonUitkomst && !r.inkomensanalyse ? `<td class="num">${verdeling ? `<details><summary>${esc(geldExact(perJaar.ingezet))}</summary><ul>${verdeling}</ul></details>` : esc(geldExact(perJaar?.ingezet ?? 0))}</td>` : ''}</tr>`;
+  }).join('');
+  const basis = inzet?.grondslag === 'NHG' && !r.inkomensanalyse ? ' De bedragen hieronder horen bij de NHG-rekenbasis.' : '';
+  const risico = r.soort === 'NUL' ? ' Het resterende privévermogen kan bij de afzonderlijke beoordeling van ondernemingsrisico meetellen.' : '';
+  return `${veld}<small>Het vrije IB-vermogen is de bovengrens voor alle ondernemingen samen. Vul per jaar desgewenst een lager maximum in.${basis}${risico}</small>
+    <details class="reken-historie"${aan || volgensCorrecties ? ' open' : ''}><summary>Box 3 per 31 december</summary><div class="scroll"><table class="tabel compact" aria-label="Box 3 per balansdatum">
+    <thead><tr><th scope="col">Jaar</th><th scope="col" class="num">Vrij beschikbaar · IB</th><th scope="col">Maximum (€)</th>${toonUitkomst && !r.inkomensanalyse ? '<th scope="col" class="num">Ingezet</th>' : ''}</tr></thead><tbody>${rijen}</tbody></table></div></details>`;
 }
 
 export function renderRekenkeuzes(d, r, toonUitkomst) {
@@ -110,6 +147,7 @@ export function renderRekenkeuzes(d, r, toonUitkomst) {
     ['Rekenwijze (weging toetsjaren)', rekenwijzeKeuze(d, r, gesloten, kies), 'reken-rekenwijze'],
     ...(toonUitkomst && !r.inkomensanalyse && r.soort !== 'NUL' ? [['Uitkomst per rekenwijze', uitkomstPerRekenwijze(d, r)]] : []),
     ...startersRijen(d, r, gesloten, kies, toonUitkomst),
+    ['Box 3-vermogen inzetten voor balansversterking', box3Keuze(d, r, gesloten, kies, toonUitkomst), 'reken-box3'],
     ['Surplus werkkapitaal uit meerderheidsbelangen inzetten', surplusKeuze(d, r, gesloten, kies, toonUitkomst), 'reken-surplus'],
   ];
   return `<section class="reken-paneel reken-algemeen" aria-labelledby="reken-algemeen-titel"${r.inkomensanalyse ? ' data-inkomensanalyse' : ` data-beoordelingskader="${esc(r.kader)}"`}>

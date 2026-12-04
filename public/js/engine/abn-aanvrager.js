@@ -1,6 +1,6 @@
 import { gemiddelde, rond, rond2 } from '../util.js';
 import { heeftBedrag } from './financieel.js';
-import { extrapolatiefactor, maandenInclusief } from './periods.js';
+import { extrapolatiefactor } from './periods.js';
 
 function isDatum(waarde) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(waarde || '')) return false;
@@ -63,20 +63,21 @@ export function berekenDgaGezamenlijk(d, { T, C, datum }, analyses, perHoofd) {
   }
   // Een gezamenlijke loonpost heeft een gezamenlijke looptijd. Voor starters is de prognose
   // op hetzelfde niveau vereist, anders kan de laagste van afslag en prognose niet worden vastgesteld.
-  const maanden = Math.max(0, ...hoofdenMee.map((h) => h.maanden));
+  const factoren = hoofdenMee.map(h => h.factor);
+  const factor = factoren.length && factoren.every(Number.isFinite) ? Math.min(...factoren) : null;
+  if (factor === null) blokkades.push('Onderbouw de persoonlijke ondernemersduur voor de toets van het gezamenlijke DGA-loon.');
   const actieveJaren = T.filter((jaar) => werk.some((a) => a.jaren[jaar]?.meegeteld));
   const ontbreekt = actieveJaren.filter((y) => perJaar[y].inkomen === null || !perJaar[y].periodeBekend);
   if (ontbreekt.length) blokkades.push(`Vul het bruto DGA-loon en de bijtelling over ${ontbreekt.join(', ')} in. Vul € 0 in als er geen bijtelling was.`);
   const reeks = actieveJaren.map((y) => perJaar[y].inkomen).filter(Number.isFinite);
   const berekend = reeks.length && reeks.length === actieveJaren.length ? rond2(gemiddelde(reeks)) : null;
   const laatste = perJaar[T.at(-1)]?.inkomen;
-  const factor = maanden < 12 ? 0 : maanden < 24 ? 0.75 : maanden < 36 ? 0.9 : 1;
   const prognose = geld(d.instellingen?.dgaGezamenlijkePrognose);
   if (factor > 0 && factor < 1 && (prognose === null || d.instellingen?.dgaGezamenlijkePrognoseRAAA !== true)) {
     blokkades.push('Voor de starterstoets is een prognose van het gezamenlijke DGA-loon door een RA of AA nodig.');
   }
   // Zonder prognose bij een starter rekent ZIB met de afslag alleen; de prognose blijft een aandachtspunt.
-  const toetsinkomen = berekend === null || laatste === null ? null
+  const toetsinkomen = berekend === null || laatste === null || factor === null ? null
     : factor === 1 ? Math.min(berekend, laatste)
       : factor === 0 ? 0 : prognose === null ? rond2(berekend * factor) : rond2(Math.min(berekend * factor, prognose));
   // De loonpost telt mee zodra hij te berekenen is. Wat nog moet worden onderbouwd (toedeling, voorwaarden,

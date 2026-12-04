@@ -31,7 +31,7 @@ function resultaatOordeel(status, beleid, blokkeert) {
 
 function invoerActie(d, punt, ondId) {
   const tab = punt.paneel === 'invoer' && !ondId && !d.ondernemingen?.length ? 'ib' : punt.paneel;
-  const labels = { klant: 'Klantgegevens', invoer: 'Invoer', vw: 'Winst en verlies', balans: 'Balans', diversen: 'Diversen', ib: 'IB-aangifte', documenten: 'Documenten' };
+  const labels = { klant: 'Klantgegevens', invoer: 'Invoer', vw: 'Winst en verlies', balans: 'Balans', diversen: 'Diversen', ib: 'IB-aangifte', documenten: 'Documenten', berekening: 'Algemene rekenkeuzes' };
   return labels[tab] ? linkNaar(d, tab, labels[tab], { ondId, bind: punt.bind }) : '';
 }
 
@@ -132,57 +132,64 @@ function heeftJaarcijfers(d) {
 }
 
 function geenBedrag(d, x) {
+  if (x.duurOntbreekt) return ['Ondernemersduur onderbouwen', 'Vul de persoonlijke begindatum en onderbouwing in bij de algemene rekenkeuzes'];
   if (x.status === 'niet_akkoord') return ['Buiten het kader', 'Voorwaarden niet akkoord'];
   if (!heeftJaarcijfers(d)) return GEEN_CIJFERS;
   if (x.beleid?.methode === 'extern') return ['Bewijsstuk nodig', 'Inkomensverklaring of bankbeoordeling'];
-  return ['Nog te bepalen', 'Invoer aanvullen'];
+  return ['Geen rekenbedrag', 'Vul de ontbrekende gegevens voor deze route aan'];
 }
 
 function analyseUitkomst(d, x) {
   if (x.fout) return ['Niet te berekenen', ''];
-  if (x.broncontroleOpen) return ['Nog te bepalen', 'Onderbouw de brongegevens per toetsperiode'];
+  const berekend = x.berekendToetsinkomen;
+  const nietAkkoord = x.status === 'niet_akkoord';
+  if (Number.isFinite(berekend) && (x.broncontroleOpen || nietAkkoord)) {
+    const herkomst = nietAkkoord ? 'Berekend toetsinkomen · niet akkoord' : 'Voorlopig · broncontrole open';
+    return [berekend, herkomst];
+  }
   if (x.beleid) {
     if (x.bron === 'geen' && x.status === 'niet_akkoord') return ['Buiten het kader', 'Voorwaarden niet akkoord'];
-    if (x.beleid.bewijs && Number.isFinite(x.beleid.bedrag)) return [geldExact(x.beleid.bedrag), x.status === 'niet_akkoord' ? 'Bronbedrag · voorwaarden niet akkoord' : 'Op basis van bewijsstuk'];
+    if (x.beleid.bewijs && Number.isFinite(x.beleid.bedrag)) return [x.beleid.bedrag, 'Op basis van bewijsstuk'];
     if (Number.isFinite(x.beleid.indicatie)) {
-      if (x.beleid.indicatieBron === 'nhg-referentie') return [geldExact(x.beleid.indicatie), 'NHG-referentie · toetsinkomen nog open'];
+      if (x.beleid.indicatieBron === 'nhg-referentie') return [x.beleid.indicatie, 'NHG-referentie · toetsinkomen nog open'];
       const herkomst = x.beleid.methode === 'extern' ? 'Indicatie · inkomensverklaring vereist'
         : x.status === 'niet_akkoord' ? 'Indicatie · voorwaarden niet akkoord' : x.invoerBlokkeert ? 'Indicatie · invoer aanvullen' : 'Indicatie volgens beleid';
-      return [bedrag(x.beleid.indicatie), herkomst];
+      return [x.beleid.indicatie, herkomst];
     }
     return geenBedrag(d, x);
   }
   if (Number.isFinite(x.abnVaststelling?.bedrag) && x.vastgesteld === x.abnVaststelling.bedrag) {
     const methode = x.abnVaststelling.methode === 'verticaal' ? 'verticaal' : 'horizontaal';
-    return [fmt.eur(x.vastgesteld, 2), `ABN AMRO · ${methode} vastgesteld`];
+    return [x.vastgesteld, `ABN AMRO · ${methode} vastgesteld`];
   }
-  if (x.bron === 'geen') return Number.isFinite(x.toetsinkomen) ? [bedrag(x.toetsinkomen), 'Voorwaarden niet akkoord · geen inkomen afgegeven'] : geenBedrag(d, x);
-  const uitkomst = Number.isFinite(x.vastgesteld) ? x.vastgesteld : x.toetsinkomen;
+  const uitkomst = berekend;
   if (!Number.isFinite(uitkomst)) return geenBedrag(d, x);
-  return [bedrag(uitkomst), x.invoerBlokkeert ? 'Indicatie · invoer aanvullen' : 'Berekend toetsinkomen'];
+  return [uitkomst, x.invoerBlokkeert ? 'Indicatie · invoer aanvullen' : 'Berekend toetsinkomen'];
 }
 
 export function analyseBedragVoorDossier(d, uitkomst) {
-  const [waarde, herkomst] = analyseUitkomst(d, uitkomst);
+  const [bedrag, herkomst] = analyseUitkomst(d, uitkomst);
+  const waarde = Number.isFinite(bedrag) ? geldExact(bedrag) : bedrag;
   return herkomst === 'Berekend toetsinkomen' || !herkomst ? waarde : `${waarde} · ${herkomst}`;
 }
 
 function analyseRij(d, x, compact, uitklap) {
-  const [waarde, herkomst] = analyseUitkomst(d, x);
+  const [uitkomst, herkomst] = analyseUitkomst(d, x);
+  const waarde = esc(Number.isFinite(uitkomst) ? geldExact(uitkomst) : uitkomst);
+  const jaarinkomen = x.status === 'niet_akkoord' && Number.isFinite(uitkomst) ? `<del>${waarde}</del>` : waarde;
   const oordeel = x.fout ? pil('attentie', 'Rekenfout') : resultaatOordeel(x.status, x.beleid, x.invoerBlokkeert);
   const details = x.fout ? [x.fout] : [...new Set([...(x.nok || []), ...(x.toelichtingen || []), ...(x.stappen || [])])];
   const kernreden = details[0];
   const overige = details.slice(1);
   const uitleg = `${kernreden ? `<p class="reken-kernreden">${esc(kernreden)}</p>` : ''}
     ${overige.length ? `<details class="stappen reken-analyse-uitleg"><summary>Overige aandachtspunten</summary><ul>${overige.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}`;
-  const model = herkomst.startsWith('ABN AMRO ·') ? x.abnBronVergelijking : null;
-  const horizontaal = model && x.abnVaststelling?.methode === 'horizontaal';
-  const box1 = horizontaal ? fmt.eur(model.dga, 2) : bedrag(x.box1);
-  const box2 = horizontaal ? fmt.eur(model.uitgekeerd + model.nietUitgekeerd, 2) : bedrag(x.box2);
-  const toelichting = horizontaal ? '<small>Groepsmodel</small>' : x.beleid && !x.beleid.bewijs && (Number.isFinite(x.box1) || Number.isFinite(x.box2)) ? '<small>Indicatie</small>' : '';
+  const box1 = Number.isFinite(x.box1) ? geldExact(x.box1) : BEDRAG_LEEG;
+  const box2 = Number.isFinite(x.box2) ? geldExact(x.box2) : BEDRAG_LEEG;
+  const boxBron = x.boxBron || (x.beleid ? x.beleid.indicatieBron === 'nhg-referentie' ? 'NHG-referentie' : 'Berekende indicatie' : '');
+  const toelichting = boxBron ? `<small>${esc(boxBron)}</small>` : '';
   return `<tr data-analysekader="${esc(x.id)}" data-analyse-naam="${esc(x.kort)}"><th scope="row">${esc(x.kort)}<small>${esc(x.versie || '')}</small>${uitklap ? analyseUitklapKnop(d, x.id, x.kort) : ''}</th>
-    <td class="num reken-jaarinkomen"><strong>${esc(waarde)}</strong>${herkomst ? `<small>${esc(herkomst)}</small>` : ''}</td>
-    ${compact && !uitklap ? '' : `<td class="analyse-oordeel">${oordeel}</td>`}<td class="num" data-analyse-kolom>${esc(box1)}${toelichting}</td><td class="num" data-analyse-kolom>${esc(box2)}${toelichting}</td>
+    <td class="num reken-jaarinkomen" data-kop="Jaarinkomen"><strong>${jaarinkomen}</strong>${herkomst ? `<small>${esc(herkomst)}</small>` : ''}</td>
+    ${compact && !uitklap ? '' : `<td class="analyse-oordeel">${oordeel}</td>`}<td class="num" data-analyse-kolom data-kop="Box 1">${esc(box1)}${box1 === BEDRAG_LEEG ? '' : toelichting}</td><td class="num" data-analyse-kolom data-kop="Box 2">${esc(box2)}${box2 === BEDRAG_LEEG ? '' : toelichting}</td>
     ${rekenwijzeCellen(x)}${compact ? '' : `<td>${uitleg}</td>`}</tr>${uitklap ? analyseUitklapRij(d, x.id, (compact ? 5 : 6) + REKENWIJZE_IDS.length) : ''}`;
 }
 
@@ -193,18 +200,17 @@ function rekenwijzeCellen(x) {
     const rw = rijen.find((r) => r.id === id);
     if (x.fout || (!rw?.aangeboden && !rw?.toegepast)) {
       const tip = rw?.historisch ? 'Historisch concept van Knab uit 2024' : 'Niet aangeboden door deze geldverstrekker';
-      return `<td class="num reken-nvt" data-analyse-kolom title="${tip}">—</td>`;
+      return `<td class="num reken-nvt" data-analyse-kolom data-kop="${esc(REKENWIJZEN[id].label)}" title="${tip}">—</td>`;
     }
     const gebruikt = rw.toegepast && Number.isFinite(rw.bedrag);
     const bijschrift = gebruikt ? (rw.historisch ? 'Historisch concept 2024' : 'Toegepast') : '';
-    return `<td data-analyse-kolom class="num${gebruikt ? ' reken-toegepast' : ''}">${esc(Number.isFinite(rw.bedrag) ? geldExact(rw.bedrag) : BEDRAG_LEEG)}${bijschrift ? `<small>${bijschrift}</small>` : ''}</td>`;
+    return `<td data-analyse-kolom data-kop="${esc(REKENWIJZEN[id].label)}" class="num${gebruikt ? ' reken-toegepast' : ''}">${esc(Number.isFinite(rw.bedrag) ? geldExact(rw.bedrag) : BEDRAG_LEEG)}${bijschrift ? `<small>${bijschrift}</small>` : ''}</td>`;
   }).join('');
 }
 
 export function renderAnalyseTabel(d, uitkomsten = vergelijkKaders(d), { compact = false, uitklap = false } = {}) {
   const filters = uitklap ? `<div class="analyse-gereedschap geen-print">
     <label class="veld"><span>Zoek een toetskader</span><input type="search" data-analyse-zoek placeholder="Naam of afkorting"></label>
-    <label class="analyse-schakelaar"><input type="checkbox" data-analyse-splitsing> Toon boxen en wegingen</label>
     <output aria-live="polite" data-analyse-aantal>${uitkomsten.length} toetskaders</output></div>` : '';
   return `<div${uitklap ? ' data-analyse-werkblad' : ''}>${filters}<div class="scroll" data-inkomensanalyse><table class="tabel reken-tabel reken-analysetabel">
       <thead><tr><th scope="col">Toetskader</th><th scope="col" class="num">Jaarinkomen</th>${compact && !uitklap ? '' : '<th scope="col">Oordeel</th>'}<th scope="col" class="num" data-analyse-kolom>Box 1</th><th scope="col" class="num" data-analyse-kolom>Box 2</th>${REKENWIJZE_IDS.map((id) => `<th scope="col" class="num" data-analyse-kolom>${esc(REKENWIJZEN[id].label)}</th>`).join('')}${compact ? '' : '<th scope="col">Onderbouwing</th>'}</tr></thead>

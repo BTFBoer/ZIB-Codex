@@ -102,15 +102,6 @@ export function trendSignaal(w, kader) {
   return dO > t.dalingOudst && dM > t.dalingMiddel ? { dO, dM } : null;
 }
 
-/** Jongste meegenomen (hoofd)onderneming: bepaalt of het dossier een starter is. */
-export function starterInfo(mee) {
-  const hoofden = mee.filter((a) => !a.isDeelneming);
-  const lijst = hoofden.length ? hoofden : mee;
-  if (!lijst.length) return { maanden: 999, start: '', startY: null, naam: '' };
-  const j = lijst.reduce((x, a) => (a.maandenOndernemer < x.maandenOndernemer ? a : x), lijst[0]);
-  return { maanden: j.maandenOndernemer, start: j.start, startY: j.start ? P.parseISO(j.start)?.y : null, naam: j.naam };
-}
-
 /** Prognose (RA/AA, NBA 3400) uit de onderneming of de V&W van het lopende jaar. */
 function prognoseVan(mee, dossier, C, T3) {
   let som = 0;
@@ -183,6 +174,18 @@ function perOndernemingUit(mee, T, C) {
   });
 }
 
+// De jaarinkomsten zijn reproduceerbaar vóór de keuze tussen de reguliere en
+// de startersroute. Zonder vastgestelde duur kan geen van die routes sluiten.
+function inkomenBijOnbekendeDuur(ctx, trace, mee, perJaar, persoonlijk, cj) {
+  const { T, C, kader, persoonlijkeDuur } = ctx;
+  const sectie = trace.sectie(`Berekening inkomen ${kader.kort}`, { groep: 'inkomen', kolommen: T });
+  sectie.rij('Inkomensgrondslag per jaar', Object.fromEntries(T.map(y => [y, cel(perJaar[y])])));
+  sectie.tekst('Duur ondernemerschap onderbouwen', persoonlijkeDuur.reden);
+  return { perJaar, persoonlijk, perOnderneming: perOndernemingUit(mee, T, C), controleReal: cj?.cReal ?? null,
+    controleExtr: cj?.cExtr ?? null, factor: cj?.factor ?? 1, gemiddelde: null, basis: null, box1: null, box2: null,
+    berekend: null, toetsinkomen: null, starter: null, knabMaanden: null, duurOnbekend: true, stappen: [], meldingen: [] };
+}
+
 function dertigProcent(ld, kader, pers, T, bedrag, s, stappen) {
   const toets30 = dertigProcentToets(ld, kader);
   if (!toets30) return { bedrag, toets30 };
@@ -216,13 +219,14 @@ export function totaalASN(dossier, analyses, ctx, trace) {
   const cj = C ? controlejaarCijfers(mee, C, pers, T3, ondJaar) : null;
   const stappen = [];
   const meldingen = [];
-  const st = starterInfo(mee);
+  const st = ctx.persoonlijkeDuur;
+  if (mee.length && !Number.isFinite(st.maanden)) return inkomenBijOnbekendeDuur(ctx, trace, mee, TOT, pers, cj);
   const trackrecord = relevant && inst.trackrecordZelfdeOnderneming === true;
   const keuzeStarter = startersKeuze(inst);
-  const starter = keuzeStarter.toepassen === 'auto' ? st.maanden < 36 && !trackrecord : keuzeStarter.toepassen === 'ja';
+  const starter = keuzeStarter.toepassen === 'auto' ? st.beschikbaar && !trackrecord : keuzeStarter.toepassen === 'ja';
   const handStarter = st.maanden >= 12 ? handmatigeStartersmethode(kader, inst, { T, start: st.start, perJaar: TOT, cj,
     overig: overigVoorStarters(pers, T, { cjPers: cj ? cj.cReal - ondJaar(C) : 0 }) }) : null;
-  const afwijkingStarter = startersAfwijking(keuzeStarter, st.maanden < 36 && !trackrecord, 'ASN Bank');
+  const afwijkingStarter = startersAfwijking(keuzeStarter, st.beschikbaar && !trackrecord, 'ASN Bank');
   if (afwijkingStarter) meldingen.push(afwijkingStarter);
 
   const s = trace.sectie('Berekening inkomen ASN Bank (Risk Policy v1.5)', {
@@ -253,7 +257,7 @@ export function totaalASN(dossier, analyses, ctx, trace) {
   let gem = rond(gemiddelde(T.map((y) => TOT[y])));
   let starterUit = null;
 
-  if (st.maanden < 12) {
+  if (st.beschikbaar && st.maanden < 12) {
     box1 = 0;
     stappen.push('Korter dan 12 maanden ondernemer: geen inkomen uit onderneming.');
     s.rij('Korter dan 12 maanden ondernemer', { [T3]: cel(0) }, { stijl: 'resultaat' });
@@ -373,19 +377,20 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
   const cj = cj0 && divGem ? { ...cj0, cExtr: cj0.cExtr + divGem, cReal: rond(cj0.cReal + divGem / (cj0.factor || 1)), metDividend: divGem } : cj0;
   const stappen = [];
   const meldingen = [];
-  const st = starterInfo(mee);
+  const st = ctx.persoonlijkeDuur;
+  if (mee.length && !Number.isFinite(st.maanden)) return inkomenBijOnbekendeDuur(ctx, trace, mee, TOT, pers, cj);
   const keuzeStarter = startersKeuze(inst);
-  const starter = keuzeStarter.toepassen === 'auto' ? st.maanden < 36 && !relevant : keuzeStarter.toepassen === 'ja';
+  const starter = keuzeStarter.toepassen === 'auto' ? st.beschikbaar && !relevant : keuzeStarter.toepassen === 'ja';
   const handStarter = st.maanden >= 12 ? handmatigeStartersmethode(kader, inst, { T, start: st.start, perJaar: TOT, cj,
     overig: overigVoorStarters(pers, T, { cjPers: cj ? cj.cReal - ondJaar(C) : 0 }) }) : null;
-  const afwijkingStarter = startersAfwijking(keuzeStarter, st.maanden < 36 && !relevant, 'Knab');
+  const afwijkingStarter = startersAfwijking(keuzeStarter, st.beschikbaar && !relevant, 'Knab');
   if (afwijkingStarter) meldingen.push(afwijkingStarter);
 
   // Weging: de acceptatiegids (2026) noemt de 1-3-4-methode, het concept (2024) 1-2-3; instelbaar per dossier.
-  const gw = st.maanden < 36 ? [1, 1, 1] : geldigeWeging(kader.methode123.gewichten);
+  const gw = st.beschikbaar ? [1, 1, 1] : geldigeWeging(kader.methode123.gewichten);
   const wl = wegingLabel(gw);
   const somW = getalT(gw[0] + gw[1] + gw[2]);
-  const wegingBron = st.maanden < 36 ? 'starter, acceptatiegids Knab §4.2'
+  const wegingBron = st.beschikbaar ? 'starter, acceptatiegids Knab §4.2'
     : { '1-3-4': 'acceptatiegids Knab 2026', '1-2-3': 'concept B.1.1.2' }[wl] || 'aangepaste weging';
   const maxNHGTekst = kader.methode123.maxBovenNHG === null || kader.methode123.maxBovenNHG === undefined ? ''
     : `; totaal maximaal ${pctT(kader.methode123.maxBovenNHG)} boven het NHG-inkomen (B.1.1.0)`;
@@ -413,7 +418,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
   let basis;
   let starterUit = null;
   let vergelijking = null;
-  if (st.maanden < 12) {
+  if (st.beschikbaar && st.maanden < 12) {
     res = 0; gem = 0; basis = 0;
     stappen.push('Korter dan 12 maanden actief: geen inkomen uit onderneming (B.2.1).');
   } else if (handStarter) {
@@ -481,12 +486,22 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
 
   // Box 2: overwinst (route 2) per onderneming; bij de combinatieroute samen met het dividend maximaal 75% van de gemiddelde winst.
   let box2 = 0;
+  const perOnd = perOndernemingUit(mee, T, C);
+  const bijdragen = new Map(perOnd.map((o) => [o.id, o]));
   mee.filter((a) => a.box2).forEach((a) => {
     let b2 = num(a.box2.totaal);
     if (b2 && a.box2.dividendInTotaal) {
       const gemDiv = rond(gemiddelde(T.map((y) => divDeel(a, y))));
       const ruimte = Math.max(0, num(a.box2.capCombinatie) - gemDiv);
       if (b2 > ruimte) { stappen.push(`${a.naam}: dividend en overwinst samen maximaal 75% van de gemiddelde winst (${g(a.box2.capCombinatie)}).`); b2 = ruimte; }
+    }
+    const bijdrage = bijdragen.get(a.id);
+    bijdrage.box2 = b2;
+    if (a.box2.dividendInTotaal) {
+      bijdrage.dividendPerJaar = Object.fromEntries(T.map((y) => [y, divDeel(a, y)]));
+      // Zelfde bedrijfsvergelijking als bij box 1. De gewogen toets gebeurt over het gehele dossier.
+      const jaarbasis = T.map((y) => bijdrage.jaren[y] + bijdrage.dividendPerJaar[y]);
+      bijdrage.basisMetDividend = Math.min(rond(gemiddelde(jaarbasis)), jaarbasis[2]);
     }
     box2 += b2;
   });
@@ -525,7 +540,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
   return {
     perJaar: TOT, gemiddelde: gem, basis, controleReal: cj?.cReal ?? null, controleExtr: cj?.cExtr ?? null, factor: cj?.factor ?? 1,
     vergelijking, box1, box2, berekend: totaal, toetsinkomen: totaal, stappen, toets30: d30.toets30, meldingen,
-    perOnderneming: perOndernemingUit(mee, T, C), persoonlijk: pers, starter: starterUit, belet, nhgReferentie: ctx.nhgReferentie ?? null,
+    perOnderneming: perOnd, persoonlijk: pers, starter: starterUit, belet, nhgReferentie: ctx.nhgReferentie ?? null,
     knabMaanden: st.maanden,
   };
 }
@@ -553,12 +568,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   const cj = C ? controlejaarCijfers(mee, C, pers, T3, ondJaar) : null;
   const stappen = [];
   const meldingen = [];
-  const st = starterInfo(mee);
-  const keuzeStarter = startersKeuze(inst);
-  const starter = keuzeStarter.toepassen === 'auto' ? st.maanden < 36 : keuzeStarter.toepassen === 'ja';
-  const afwijkingStarter = startersAfwijking(keuzeStarter, st.maanden < 36, 'Optimaal');
-  if (afwijkingStarter) meldingen.push(afwijkingStarter);
-
+  const st = ctx.persoonlijkeDuur;
   const look = mee.filter((a) => a.box2?.model === 'OPT' && a.box2.keten);
   const minderheid = (ctx.minderheid || []).filter((m) => m.meetellen);
   const B1 = {};
@@ -573,6 +583,11 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   });
   // Lopend jaar: box 1 en winstaandelen geëxtrapoleerd; dividend uit minderheidsbelangen niet (onregelmatig), dus het gemiddelde.
   const EC = cj?.heeft ? rond(cj.cExtr + look.reduce((s, a) => s + num(a.box2.P[C]), 0) + minderheid.filter((m) => m.trackrecord).reduce((s, m) => s + num(m.gemiddelde), 0)) : null;
+  if (mee.length && !Number.isFinite(st.maanden)) return inkomenBijOnbekendeDuur(ctx, trace, mee, E, pers, cj);
+  const keuzeStarter = startersKeuze(inst);
+  const starter = keuzeStarter.toepassen === 'auto' ? st.beschikbaar : keuzeStarter.toepassen === 'ja';
+  const afwijkingStarter = startersAfwijking(keuzeStarter, st.beschikbaar, 'Optimaal');
+  if (afwijkingStarter) meldingen.push(afwijkingStarter);
 
   const s = trace.sectie('Berekening inkomen Optimaal', {
     groep: 'inkomen', kolommen: jaren,
@@ -606,7 +621,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   let basis;
   let gem;
   let starterUit = null;
-  if (st.maanden < 12) {
+  if (st.beschikbaar && st.maanden < 12) {
     basis = 0; gem = 0;
     stappen.push('Korter dan 12 maanden ondernemer: (nog) geen bestendig inkomen.');
   } else if (handStarterOpt()) {
@@ -694,10 +709,20 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   s.rij('Totaal bestendig inkomen (Optimaal)', { [T3]: cel(totaal) }, { stijl: 'totaal' });
 
   // Uitsplitsing voor de overzichten
-  const box2Gewogen = look.reduce((x, a) => {
-    const u = uitkeerbaar.find((z) => z.id === a.id);
-    return x + Math.max(0, Math.min(u.gewogen, u.capaciteit));
-  }, 0) + minderheid.filter((m) => m.trackrecord).reduce((x, m) => x + Math.max(0, Math.min(m.gemiddelde, num(m.perJaar[T3]))), 0);
+  const perOnd = perOndernemingUit(mee, T, C);
+  const winstPerOnd = new Map(uitkeerbaar.map((u) => [u.id, u]));
+  const dividendPerOnd = new Map(minderheid.filter((m) => m.trackrecord).map((m) => [m.id, m]));
+  let box2Gewogen = 0;
+  for (const o of perOnd) {
+    const u = winstPerOnd.get(o.id);
+    const m = dividendPerOnd.get(o.id);
+    if (u) o.box2 = Math.max(0, Math.min(u.gewogen, u.capaciteit));
+    else if (m) {
+      o.box2 = Math.max(0, Math.min(m.gemiddelde, num(m.perJaar[T3])));
+      o.dividendPerJaar = m.perJaar;
+    } else o.box2 = 0;
+    box2Gewogen += o.box2;
+  }
   const box2 = Math.min(totaal, rond(box2Gewogen));
   const ingehouden = look.reduce((x, a) => {
     const u = uitkeerbaar.find((z) => z.id === a.id);
@@ -714,7 +739,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   return {
     perJaar: E, gemiddelde: gem, basis, controleReal: cj?.cReal ?? null, controleExtr: EC, factor: cj?.factor ?? 1, vergelijking: null,
     box1: Math.max(0, totaal - box2), box2, berekend: totaal, toetsinkomen: totaal, stappen, toets30: d30.toets30, meldingen,
-    perOnderneming: perOndernemingUit(mee, T, C).map((o) => ({ ...o, box2: rond(gemiddelde(T.map((y) => num(look.find((a) => a.id === o.id)?.box2.P[y])))) })),
+    perOnderneming: perOnd,
     persoonlijk: pers, starter: starterUit, belet,
     optimaal: { box1PerJaar: B1, lookPerJaar: PL, minderheidPerJaar: MD, wegingC, reductie, uitkeerbaar, cv, afslagV, naC, naDbt },
   };

@@ -61,6 +61,10 @@ export function rekenInvoerStatus(d, r) {
     });
   };
   for (const p of r.bronpunten || []) {
+    if (!p.ondId && p.bind) {
+      dossier.push({ key: p.key, label: p.label, paneel: p.paneel, bind: p.bind, melding: p.tekst, blokkeert: true });
+      continue;
+    }
     const groep = byId.get(p.ondId);
     if (!groep) continue;
     groep.punten.push({ key: p.key, label: p.label, jaren: [p.jaar], paneel: p.paneel, bind: p.bind, melding: p.tekst, blokkeert: true });

@@ -4,6 +4,25 @@ import { bereken, vergelijkDossierVoorKader } from '../public/js/engine/index.js
 import { beleidsvoorbeeldVoor } from '../public/js/data/demo.js';
 import { renderDossier, renderAnalyseKaderKeuzes, TABS } from '../public/js/views/dossier.js';
 import { aandelenverloop } from '../public/js/views/panelen.js';
+import { renderRekenkeuzes } from '../public/js/views/rekenkeuzes.js';
+
+test('De handmatige box 3-verdeling blijft bereikbaar na een andere keuze en een toekomstige IB-stand is geblokkeerd', () => {
+  const d = vergelijkDossierVoorKader(beleidsvoorbeeldVoor('ANALYSE'), 'NHG');
+  d.berekeningsdatum = '2026-09-01';
+  d.ondernemingen[0].jaren[2025].div.box3Ingezet = 2000;
+  d.ib[2025].box3 = 8000;
+  d.ib[2026] = { ...d.ib[2026], box3: 15000 };
+  for (const [instelling, selectie] of [[undefined, 'bestaand'], [false, 'false'], [true, 'true']]) {
+    d.instellingen.box3Inzetten = instelling;
+    const html = renderRekenkeuzes(d, bereken(d), true);
+    const veld = html.match(/<select[^>]+data-reken-box3[^>]*>(.*?)<\/select>/s)[1];
+    assert.match(veld, /value="bestaand"/);
+    assert.ok(veld.includes(`value="${selectie}" selected`));
+    assert.match(html, /max="8000"[^>]+data-bind="instellingen.box3Maximum.2025"/);
+    assert.match(html, /max="0"[^>]+data-bind="instellingen.box3Maximum.2026"[^>]+ disabled/);
+    assert.match(html, /Peildatum nog niet bereikt/);
+  }
+});
 
 test('De dochter kan het herleidbare verlies en een nihilresultaat vastleggen zonder een eigen overdrachtsdatum', () => {
   const o = { id: 'dochter', naam: 'Dochter', parentId: 'holding', rechtsvorm: 'BV', jaren: { 2025: {

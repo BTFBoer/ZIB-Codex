@@ -5,6 +5,7 @@ import { bereken, vergelijkDossierVoorKader, vergelijkKaders } from '../public/j
 import { hoofduitkomst } from '../public/js/views/uitkomst.js';
 import { renderAnalyseTabel } from '../public/js/views/rekenwerkruimte.js';
 import { KADER_VOLGORDE } from '../public/js/engine/kaders.js';
+import { geldExact } from '../public/js/views/uitkomst.js';
 
 test('Alle beschikbare oefendossiers doorlopen iedere route en houden verplicht extern bewijs gescheiden van een referentie', () => {
   const dossiers = demoRecords().filter((d) => d.type === 'dossier');
@@ -99,6 +100,32 @@ test('Twintig kaders: broncijfers van Jansen leveren per IKV en in de inkomensan
   }
 });
 
+test('Venn toont het gewogen jaarinkomen doorgestreept bij een uitgesloten sector', () => {
+  const d = beleidsvoorbeeldVoor('VENN');
+  d.beleidsinvoer.VENN.sector = 'uitgesloten';
+  const [rij] = vergelijkKaders(d, ['VENN']);
+  assert.equal(rij.status, 'niet_akkoord');
+  assert.equal(rij.berekendToetsinkomen, 91_900);
+  assert.equal(rij.beleid.bedrag, null);
+  assert.ok(renderAnalyseTabel(d, [rij]).includes(`<del>${geldExact(91_900)}</del>`));
+});
+
+test('NIBC toont het berekende standaardinkomen bij afgewezen ratio’s met het toepasselijke loonplafond', () => {
+  const d = beleidsvoorbeeldVoor('NIBC');
+  d.beleidsinvoer.NIBC.nibcMethode = 'standaard';
+  for (const j of Object.values(d.ondernemingen[0].jaren)) {
+    j.balans = { liquideMiddelen: 1000, evKapitaal: -1000, klCrediteuren: 2000 };
+  }
+  for (const [loondienst, verwacht] of [[{}, 92_550], [{ meenemen: true, urenPerWeek: 32, loonJaar: 80000 }, 24_000]]) {
+    d.loondienst = loondienst;
+    const [rij] = vergelijkKaders(d, ['NIBC']);
+    assert.equal(rij.status, 'niet_akkoord');
+    assert.equal(rij.berekendToetsinkomen, verwacht);
+    assert.equal(rij.beleid.bedrag, null);
+    assert.ok(renderAnalyseTabel(d, [rij]).includes(`<del>${geldExact(verwacht)}</del>`));
+  }
+});
+
 test('NHG bijlage II, voorbeelden 1 en 2, via bronbedragen in het bestaande eenmanszaakdossier', () => {
   const d = vergelijkDossierVoorKader(beleidsvoorbeeldVoor('ANALYSE'), 'NHG');
   d.berekeningsdatum = '2026-07-15';
@@ -141,7 +168,7 @@ test('Nulverklaringen onderscheiden de maandlast bij een ongedekt verlies van he
   }
 });
 
-test('Een onverdeeld bronboekjaar in het veertienbedrijvenconcern houdt alle twintig IKV- en analyseresultaten open', () => {
+test('Een onverdeeld bronboekjaar houdt de afgifte open en toont de berekende toetsbedragen in de analyse', () => {
   const d = demoRecords().find((dossier) => dossier.id === 'dos_demo_bijzonder_getijwerk');
   alleenBronbladen(d);
   assert.equal(d.ondernemingen.length, 14);
@@ -161,6 +188,16 @@ test('Een onverdeeld bronboekjaar in het veertienbedrijvenconcern houdt alle twi
     assert.equal(hoofduitkomst(ikv).bedrag, null, rij.id);
     assert.equal(hoofduitkomst(ikv).soort, 'open', rij.id);
     assert.equal(rij.broncontroleOpen, true, rij.id);
-    assert.match(renderAnalyseTabel(d, [rij]), /Nog te bepalen/, rij.id);
+    const html = renderAnalyseTabel(d, [rij]);
+    if (Number.isFinite(rij.berekendToetsinkomen)) {
+      const getal = geldExact(rij.berekendToetsinkomen);
+      const bedrag = rij.status === 'niet_akkoord' ? `<del>${getal}</del>` : getal;
+      assert.ok(html.includes(`<strong>${bedrag}</strong>`), rij.id);
+    } else {
+      assert.doesNotMatch(html, /<strong>(?:<del>)?€/, rij.id);
+    }
   }
+  const bedragVan = (id) => vergelijking.find((x) => x.id === id).berekendToetsinkomen;
+  assert.equal(bedragVan('ASR'), 113400 + 45567, 'Eigen indicatie op NHG-grondslag');
+  assert.equal(bedragVan('ABN'), 152234, 'Woonbeleid na de toetsing, vóór de beslissing over afgifte');
 });

@@ -84,7 +84,8 @@ test('De inkomensanalyse onderscheidt een berekende nul, ontbrekende brongegeven
   const html = renderAnalyseTabel(dossier());
   assert.doesNotMatch(html, /Vul de jaarcijfers in|Geen cijfers/);
   assert.match(html, /<strong>Bewijsstuk nodig<\/strong>/);
-  assert.match(html, /<strong>Nog te bepalen<\/strong>/);
+  assert.doesNotMatch(html, /<del>€.0<\/del>/, 'Geen persoonlijk inkomen ingevuld bij de buitenlandse vennootschappen');
+  assert.doesNotMatch(html, /<strong>Nog te bepalen<\/strong>/);
   assert.doesNotMatch(html, /<strong>€.0<\/strong><small>Indicatie · inkomensverklaring vereist/);
   const nul = renderAnalyseTabel(dossier(), [{ id: 'TEST', kort: 'Brongetal', status: 'akkoord', beleid: { bewijs: true, bedrag: 0 } }]);
   assert.match(nul, /<strong>€.0<\/strong><small>Op basis van bewijsstuk/);

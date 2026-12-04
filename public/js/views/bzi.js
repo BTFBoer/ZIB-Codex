@@ -94,7 +94,7 @@ export function bziKop(d, r) {
   let label = 'Berekend inkomen';
   let bedragTekst = isNul ? '€ 0' : fmt.eur(r.vastgesteld);
   let sub = '';
-  if (isNul) { label = '0-verklaring'; sub = r.nul?.maandlastCorrectie ? `Maandlastcorrectie € ${fmt.getal(r.nul.maandlastCorrectie)} per maand` : ''; }
+  if (isNul) { label = '0-verklaring'; sub = r.nul?.maandlastCorrectie ? `${r.nul.risicoOpen ? 'Voorlopige maandlastcorrectie' : 'Maandlastcorrectie'} € ${fmt.getal(r.nul.maandlastCorrectie)} per maand` : ''; }
   else if (r.bron === 'open') {
     label = 'Toetsinkomen'; bedragTekst = 'Nog niet vastgesteld';
     sub = r.bronpunten?.[0]?.tekst || r.bedrijfsverloop?.[0]?.tekst || 'Controleer de onderbouwing in Fiattering.';

@@ -85,7 +85,7 @@ export function dossierKop(d, r) {
     toelichting = 'Vergelijk de uitkomsten per toetskader.';
   } else if (isNul) {
     label = '0-verklaring';
-    toelichting = r.nul?.maandlastCorrectie ? `Maandlastcorrectie € ${fmt.getal(r.nul.maandlastCorrectie)} per maand` : r.nul ? STATUS_TEKST[r.nul.status] : '';
+    toelichting = r.nul?.maandlastCorrectie ? `${r.nul.risicoOpen ? 'Voorlopige maandlastcorrectie' : 'Maandlastcorrectie'} € ${fmt.getal(r.nul.maandlastCorrectie)} per maand` : r.nul ? STATUS_TEKST[r.nul.status] : '';
   } else if (hoofduitkomst(r).soort === 'open') {
     label = 'Toetsinkomen';
     toelichting = hoofduitkomst(r).label + '.';

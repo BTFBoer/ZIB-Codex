@@ -44,10 +44,8 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
   const actief = analyses.filter((a) => a.meenemen !== false && !a.geconsolideerd && !a.isDeelneming
     && toegevoegd.find((o) => o.id === a.id)?.actief !== false);
   if (profiel.minMaanden && actief.length) {
-    for (const a of actief) {
-      if (!a.start) meld('attentie', `${a.naam}: voer de startdatum in om de minimale ondernemersduur te toetsen.`);
-      else if (a.maandenOndernemer < profiel.minMaanden) meld('niet_akkoord', `${a.naam}: deze route vereist minimaal ${profiel.minMaanden} maanden ondernemerschap.`);
-    }
+    if (!ctx.persoonlijkeDuur?.start) meld('attentie', 'Vul de persoonlijke startdatum in om de minimale ondernemersduur te toetsen.');
+    else if (ctx.persoonlijkeDuur.maanden < profiel.minMaanden) meld('niet_akkoord', `Deze route vereist minimaal ${profiel.minMaanden} maanden ondernemerschap van de aanvrager.`);
   }
   if (profiel.basis === 'NHG' && profiel.methode === 'nhg' && grondslag.bedrag === undefined && !extern) {
     bedrag = nhgInkomenBeschikbaar(nhg) && nhg.status !== 'niet_akkoord' && !['geen', 'open'].includes(nhg.bron) ? nhg.toetsinkomen : null;
@@ -131,9 +129,13 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
   const perJaarGrondslag = grondslag.perJaar && Object.keys(grondslag.perJaar).length ? grondslag.perJaar : null;
   return {
     methode: extern ? 'extern' : grondslag.methode || (profiel.methode === 'extern' ? 'eigen' : profiel.methode),
+    berekendToetsinkomen: (!referentie && indicatie !== null) ? indicatie : grondslag.berekendToetsinkomen ?? null,
     bedrag, indicatie, indicatieBron: indicatie === null ? null : referentie ? 'nhg-referentie' : 'kader',
+    balansgrondslag: !grondslag.geenReferentie && !afwijzing &&
+      (referentie || grondslag.balansgrondslag === 'NHG' || grondslag.methode === 'nhg' || profiel.methode === 'nhg') ? 'NHG' : null,
     stappen, checks, bewijs, bewijsOpstellerFout, bewijsVoorwaardeFout, bewijsDatumFout,
     box1: grondslag.box1 ?? box1, box2: grondslag.box2 ?? box2,
+    box2Posten: !referentie ? grondslag.box2Posten || [] : [],
     rc: grondslag.rc,
     ...(grondslag.vervanging ? { vervanging: grondslag.vervanging } : {}),
     versie: grondslag.versie || profiel.versie,

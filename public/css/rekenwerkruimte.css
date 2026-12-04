@@ -162,10 +162,27 @@
 .reken-keuzetabel th[scope="row"] { width: 43%; font-weight: 620; }
 .reken-keuzetabel select { min-width: min(200px, 100%); max-width: 100%; }
 .reken-keuzetabel small { display: block; margin-top: 4px; color: var(--grijs); }
+.reken-historie { margin-top: .5rem; max-width: 39rem; }
+.reken-historie summary { cursor: pointer; color: var(--accenttekst); font-size: .92em; }
+.reken-historie .veld, .reken-historie .tabel { margin-top: .5rem; }
+.reken-historie textarea { width: 100%; }
+.reken-historie input[data-reken-box3max] { width: 7em; max-width: 100%; text-align: right; }
+.reken-historie td ul { text-align: left; min-width: 11em; }
 .reken-keuze-acties { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; }
 #rekenresultaten-titel { scroll-margin-top: 106px; }
 #rekenresultaten-titel:focus-visible { outline: 2px solid var(--teal); outline-offset: 5px; }
 .reken-inkomenstabel { min-width: 720px; }
+.reken-inkomenstabel thead tr:nth-child(2) th:first-child { min-width: 0; }
+@media screen {
+  .reken-inkomen-scroll { max-height: 72vh; overflow: auto; }
+  .reken-inkomen-scroll:focus-visible { outline: 2px solid var(--accenttekst); outline-offset: 2px; }
+  .reken-inkomen-scroll thead { position: sticky; top: 0; z-index: 3; background: var(--mint); }
+  .reken-inkomen-scroll tr > th[scope="row"] { position: sticky; left: 0; z-index: 1; background: var(--vlak); }
+  .reken-inkomen-scroll thead th[rowspan] { position: sticky; left: 0; }
+}
+@media screen and (min-width: 1000px) {
+  .reken-inkomenstabel th[scope="row"] { min-width: 218px; }
+}
 .reken-inkomenstabel thead th, .reken-toetsingstabel thead th { white-space: normal; }
 .reken-inkomenstabel thead tr:first-child th, .reken-toetsingstabel thead th {
   background: var(--groen-donker);
@@ -177,6 +194,11 @@
 .reken-inkomenstabel tfoot th, .reken-inkomenstabel tfoot td { border-top: 2px solid var(--accenttekst); }
 .reken-inkomenstabel tfoot tr.totaal td.reken-uitkomstbedrag { background: var(--att-bg); color: var(--att); }
 .reken-inkomenstabel tfoot td.reken-uitkomstbedrag small { color: inherit; opacity: .85; white-space: normal; }
+.reken-inkomenstabel caption { caption-side: top; text-align: left; padding: 0 0 .65rem; color: var(--tekst-zacht, #465b56); font-size: .9rem; }
+.reken-inkomenstabel tbody tr.reken-box2-post > * { background: var(--vlak); }
+.reken-inkomenstabel .reken-box2-post th { padding-inline-start: 1.65rem; }
+.reken-inkomenstabel .reken-bedrijf-box2 { display: block; color: var(--tekst-zacht, #465b56); font-weight: 500; font-size: .75rem; }
+.reken-inkomenstabel .reken-box2-post th small { max-width: 32ch; font-weight: normal; }
 .reken-inkomenstabel tbody tr.reken-aanpassing > * { background: var(--vlak); font-style: italic; }
 /* Rekenwijzen: niet aangeboden = grijs en leeg, toegepast = vet */
 .reken-tabel td.reken-nvt {
@@ -219,33 +241,28 @@
 .reken-analyse-regels { margin: 7px 0 0; padding-left: 18px; }
 [data-verouderd] [data-analyse-status] { color: var(--att); }
 .analyse-gereedschap { margin: 12px 0; padding-bottom: 12px; border-bottom: 1px solid var(--lijn); }
-.analyse-schakelaar { display: inline-flex; gap: 8px; align-items: center; min-height: 40px; cursor: pointer; }
-.analyse-schakelaar input { accent-color: var(--teal); width: 1rem; height: 1rem; }
 .reken-jaarinkomen { font-variant-numeric: tabular-nums; }
 .reken-jaarinkomen strong { color: var(--inkt); font-size: 1.05em; }
 @media screen {
-  [data-analyse-werkblad]:not([data-uitgebreid]) [data-analyse-kolom] { display: none; }
-  [data-analyse-werkblad]:not([data-uitgebreid]) .reken-tabel.reken-analysetabel { min-width: 0; }
   [data-analyse-werkblad] [hidden] { display: none; }
   [data-analyse-werkblad] .reken-jaarinkomen small { max-width: 24ch; margin-left: auto; white-space: normal; }
   [data-analyse-werkblad] [data-analysekader]:hover > * { background: var(--mint-zacht); }
 }
 @media screen and (max-width: 600px) {
-  [data-analyse-werkblad]:not([data-uitgebreid]) .reken-analysetabel > :is(tbody,thead) > tr > :is(th,td) { padding: 8px 4px; white-space: normal; overflow-wrap: anywhere; }
-  [data-analyse-werkblad] .analyse-oordeel .pil { white-space: normal; }
-  [data-analyse-werkblad] .reken-jaarinkomen { min-width: 6rem; }
   .analyse-gereedschap output { padding-bottom: 0; }
-  [data-analyse-werkblad]:not([data-uitgebreid]) .reken-analysetabel,
-  [data-analyse-werkblad]:not([data-uitgebreid]) .reken-analysetabel > :is(thead,tbody) { display: block; }
-  [data-analyse-werkblad]:not([data-uitgebreid]) .reken-analysetabel > thead > tr,
-  [data-analyse-werkblad]:not([data-uitgebreid]) [data-analysekader]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 10px; padding: 8px; border-bottom: 1px solid var(--lijn); }
-  [data-analyse-werkblad]:not([data-uitgebreid]) .reken-analysetabel > thead > tr { background: var(--mint); }
-  [data-analyse-werkblad]:not([data-uitgebreid]) .reken-analysetabel > thead > tr > th:nth-child(3) { display: none; }
-  [data-analyse-werkblad]:not([data-uitgebreid]) .reken-analysetabel > :is(tbody,thead) > tr > :is(th,td) { padding: 2px 0; border: 0; overflow-wrap: normal; }
-  [data-analyse-werkblad]:not([data-uitgebreid]) .reken-jaarinkomen { grid-column: 2; grid-row: 1 / 3; }
-  [data-analyse-werkblad]:not([data-uitgebreid]) .analyse-oordeel { grid-column: 1; text-align: left; }
-  [data-analyse-werkblad]:not([data-uitgebreid]) .reken-analyse-uitklaprij:not([hidden]),
-  [data-analyse-werkblad]:not([data-uitgebreid]) .reken-analyse-uitklaprij > td { display: block; }
+  [data-analyse-werkblad] .reken-tabel.reken-analysetabel,
+  [data-analyse-werkblad] .reken-analysetabel > tbody { display: block; min-width: 0; }
+  [data-analyse-werkblad] .reken-analysetabel > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  [data-analyse-werkblad] [data-analysekader]:not([hidden]) { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 4px 8px; padding: 12px 4px; border-bottom: 1px solid var(--lijn); }
+  [data-analyse-werkblad] [data-analysekader] > :is(th,td) { padding: 3px 4px; border: 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  [data-analyse-werkblad] [data-analysekader] > th, [data-analyse-werkblad] .reken-jaarinkomen,
+  [data-analyse-werkblad] [data-kop^="Box"] { grid-column: span 3; }
+  [data-analyse-werkblad] .analyse-oordeel { grid-column: span 6; text-align: left; }
+  [data-analyse-werkblad] [data-analyse-kolom]:not([data-kop^="Box"]) { grid-column: span 2; font-size: .9em; }
+  [data-analyse-werkblad] [data-analysekader] > td[data-analyse-kolom] { border-top: 1px solid var(--lijn-zacht); }
+  [data-analyse-werkblad] [data-kop]::before { content: attr(data-kop); display: block; font-size: .8rem; color: var(--grijs); }
+  [data-analyse-werkblad] .reken-analyse-uitklaprij:not([hidden]),
+  [data-analyse-werkblad] .reken-analyse-uitklaprij > td { display: block; }
 }
 
 @media print {

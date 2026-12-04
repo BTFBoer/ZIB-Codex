@@ -243,7 +243,7 @@ function bouwRapport(d, r, modus) {
     voeg('inkomen', 'Beoordeling 0-verklaring', `<p><b>${esc(r.nul.conclusie)}</b></p>${r.kader === 'NHG' ? '<p class="dempen">Het NHG-toetskader voorziet niet in een nulverklaring. De kengetallen zijn beoordeeld op basis van de NHG-normen.</p>' : ''}
       ${r.nul.perOnderneming.map((o) => `<h3>${esc(o.naam)} ${pil(o.status)}</h3>${voorwaardenTabel(o.checks)}`).join('')}
       <h3>Zekerheden en verplichtingen</h3>${voorwaardenTabel(r.nul.zekerheden)}
-      ${r.nul.maandlastCorrectie ? `<p><b>Correctie op de toegestane financieringslast: € ${esc(fmt.getal(r.nul.maandlastCorrectie))} per maand.</b></p>` : ''}`);
+      ${r.nul.maandlastCorrectie ? `<p><b>${r.nul.risicoOpen ? 'Voorlopige correctie' : 'Correctie'} op de toegestane financieringslast: € ${esc(fmt.getal(r.nul.maandlastCorrectie))} per maand.</b></p>` : ''}`);
   } else {
     const handmatig = afw.actief
       ? kv([

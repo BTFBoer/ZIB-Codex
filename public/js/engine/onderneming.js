@@ -478,8 +478,9 @@ export function analyseerOnderneming(ond, ctx) {
   if (ctx.soort !== 'NUL') {
     const ok = res.maandenOndernemer >= minMaanden;
     add('duur', 'Duur bestaan onderneming',
-      ok ? AKK : (isDeelneming ? ATT : NOK),
-      `${P.tekstDuur(res.duur)} sinds ${start ? start.split('-').reverse().join('-') : 'onbekend'} (minimaal ${minMaanden} maanden${isDeelneming ? '; deelneming: beoordeel de bestendigheid' : ''}).`);
+        !P.parseISO(start) ? ATT : ok ? AKK : (isDeelneming ? ATT : NOK),
+        !P.parseISO(start) ? 'Vul de startdatum van deze onderneming in om de bestaansduur te beoordelen.'
+          : `${P.tekstDuur(res.duur)} sinds ${start.split('-').reverse().join('-')} (minimaal ${minMaanden} maanden${isDeelneming ? '; deelneming: beoordeel de bestendigheid' : ''}).`);
   }
 
   // Definitieve cijfers laatste toetsjaar

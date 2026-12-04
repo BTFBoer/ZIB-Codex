@@ -2,6 +2,7 @@ import { fmt, gemiddelde, isIngevuld, num, rond } from '../util.js';
 import { balansOntbreekt, heeftResultaatinvoer, nhgInkomenBeschikbaar } from './financieel.js';
 import { metOpstellers, metViiz, nhgOpstellers, opstellersPerRoute } from './policy-opstellers.js';
 import { addDaysISO, addMonthsISO, parseISO } from './periods.js';
+import { ondernemersduur } from './ondernemersduur.js';
 
 const bedragIngevuld = (waarde) => isIngevuld(waarde) && Number.isFinite(Number(waarde));
 const resultaat = (bedrag = null, stappen = [], checks = []) => ({ bedrag, stappen, checks });
@@ -25,12 +26,9 @@ const definitief = (jaar, jd) => (!jd?.status || jd.status === 'definitief')
 // De duur van het ondernemerschap van de aanvrager hoeft niet gelijk te zijn
 // aan de leeftijd van een dochter of de inschrijfdatum na een rechtsvormwijziging.
 function persoonlijkeDuur(ondernemingen, ctx, maanden) {
-  const hoofdbedrijven = ondernemingen.filter((o) => !o.parentId);
-  if (!hoofdbedrijven.length) return [open('Leg de ondernemingshistorie van de aanvrager vast.')];
-  const start = (o) => ctx.ondernemerSinds?.get(o.id)
-    || (o.voortzetting?.soort === 'overname' && o.voortzetting.onderbouwd && o.voortzetting.datum) || ingeschrevenSinds(o);
-  if (hoofdbedrijven.some((o) => heeftMinimaleDuur(start(o), ctx.datum, maanden))) return [];
-  if (hoofdbedrijven.some((o) => !parseISO(start(o)))) return [open('Vul de startdatum van het ondernemerschap van de aanvrager in.')];
+  const persoon = ondernemersduur(ctx.dossierMetHistorie || ctx.dossier || { ondernemingen }, ctx.datum);
+  if (!persoon.start) return [open(persoon.reden)];
+  if (heeftMinimaleDuur(persoon.start, ctx.datum, maanden)) return [];
   return [afwijzing(`De aanvrager moet minimaal ${maanden} maanden zelfstandig ondernemer zijn.`)];
 }
 
@@ -160,7 +158,7 @@ function berekenAchmea({ dossier, analyses, ctx, nhg, invoer }, syntrus) {
       checks.push(afwijzing(`${o.naam}: een holding met meer dan twee werkmaatschappijen valt buiten deze niet-NHG-route.`));
     }
   }
-  if (invoer.nhg) return resultaat(nhgIndicatie(nhg, stappen), stappen, checks);
+  if (invoer.nhg) return { ...resultaat(nhgIndicatie(nhg, stappen), stappen, checks), balansgrondslag: 'NHG' };
   if (syntrus && !directeAanvraag(invoer) && !volmacht) {
     checks.push(open('Kies het aanvraagkanaal voor de juiste beoordelingsroute.'));
     return resultaat(null, stappen, checks);
@@ -222,7 +220,7 @@ function berekenLloyds({ dossier, analyses, ctx, nhg, invoer }) {
   const onds = alle.filter(onderneming);
   const checks = [...persoonlijkeDuur(onds, ctx, invoer.nhg ? 12 : 24), ...sectorToets(invoer), ...dgaRoute(onds, ctx.datum)];
   const stappen = [];
-  if (invoer.nhg) return resultaat(nhgIndicatie(nhg, stappen), stappen, checks);
+  if (invoer.nhg) return { ...resultaat(nhgIndicatie(nhg, stappen), stappen, checks), balansgrondslag: 'NHG' };
   if (alle.filter((o) => !o.einddatum || o.einddatum >= ctx.datum).length > 4) checks.push(afwijzing('Het maximum van vier geregistreerde ondernemingen, inclusief dochters, is overschreden.'));
   if (dossier.soort === 'NUL') return resultaat(null, stappen, [...checks, open('Laat Lloyds de risico’s beoordelen wanneer het ondernemingsinkomen buiten de aanvraag blijft.')]);
   if (onds.length !== 1) return resultaat(null, stappen, [...checks, open('Gebruik de inkomensverklaring voor een structuur met meerdere ondernemingen.')]);
@@ -250,7 +248,21 @@ function berekenLloyds({ dossier, analyses, ctx, nhg, invoer }) {
   }
   if (jaarreeks.some((rij) => !rij)) return resultaat(null, stappen, [...checks, open('Vul drie afgesloten kalenderjaren in voor deze indicatie. Bij twee jaar ondernemerschap beoordeelt de rekenexpert de beschikbare periode.')]);
   jaarreeks.forEach((rij) => stappen.push(stap(`Inkomen ${rij.jaar}`, rij.formule, rij.bedrag)));
-  return driejaarsResultaat(ctx.T, jaarreeks.map((rij) => rij.bedrag), stappen, checks);
+  const bedragen = jaarreeks.map((rij) => rij.bedrag);
+  const uit = driejaarsResultaat(ctx.T, bedragen, stappen, checks);
+  if (o.rechtsvorm === 'BV' && invoer.gezamenlijkVolledigBelang === true) {
+    const dividenden = ctx.T.map((jaar) => num(dossier.ib[jaar].perOnd[o.id].dividend));
+    const gemiddeldeBasis = gemiddelde(bedragen);
+    const gemDividend = gemiddelde(dividenden);
+    // Bij twee gelijke totaalgrondslagen met uiteenlopende componenten is alleen het totaal eenduidig.
+    const box2 = gemiddeldeBasis === bedragen[2] && gemDividend !== dividenden[2] ? null : rond(gemiddeldeBasis <= bedragen[2] ? gemDividend : dividenden[2]);
+    uit.box2Posten = [{ id: o.id, label: 'Dividend', perJaar: Object.fromEntries(ctx.T.map((y, i) => [y, dividenden[i]])), bedrag: box2 }];
+    if (Number.isFinite(box2) && Number.isFinite(uit.bedrag) && uit.bedrag >= box2) {
+      uit.box1 = uit.bedrag - box2;
+      uit.box2 = box2;
+    }
+  }
+  return uit;
 }
 
 function berekenMunt({ dossier, ctx, nhg, invoer }) {
@@ -299,7 +311,7 @@ function berekenMunt({ dossier, ctx, nhg, invoer }) {
   }
   const bewijsVoorwaardeFout = !invoer.nhg && invoer.ikvOpsteller && invoer.muntVerklaring !== true
     ? 'Bevestig dat de inkomensverklaring specifiek voor een MUNT Hypotheek zonder NHG is opgesteld.' : '';
-  return { ...resultaat(indicatie, stappen, checks), bewijsVoorwaardeFout,
+  return { ...resultaat(indicatie, stappen, checks), bewijsVoorwaardeFout, balansgrondslag: 'NHG',
     ...(indicatie !== null && nhg?.inkomen ? { perJaar: nhg.inkomen.perJaar, box1: nhg.inkomen.box1, box2: nhg.inkomen.box2 } : {}) };
 }
 
@@ -363,7 +375,7 @@ function berekenToetreding({ dossier, analyses, ctx, nhg, invoer }, verhuur) {
   // bijBouwe Basis §4.3.1 verwijst ook buiten NHG naar het NHG-beleid als grondslag.
   // Sector en ondernemersduur blijven aparte poorten; de verklaring is verplicht.
   const bedrag = nhgIndicatie(nhg, stappen);
-  if (bedrag === null) return resultaat(null, stappen, checks);
+  if (bedrag === null) return { ...resultaat(null, stappen, checks), balansgrondslag: 'NHG' };
   if (dossier.loondienst?.meenemen || num(dossier.loondienst?.actueelPct) > 0) {
     return { ...resultaat(null, stappen, [...checks, open('Laat bij gecombineerd arbeidsinkomen de actuele dienstbetrekking en de ondernemerscomponent op de bijBouwe-verklaring beoordelen.')]), geenReferentie: true };
   }
@@ -376,7 +388,7 @@ function berekenToetreding({ dossier, analyses, ctx, nhg, invoer }, verhuur) {
   if (!vergelijkActueelJaar(reeks, { ...invoer, actueelJaarinkomen: actueel }, stappen, checks)) return { ...resultaat(null, stappen, checks), geenReferentie: true };
   const basis = Math.max(0, Math.min(bedrag, rond(gemiddelde(reeks)), reeks.at(-1)));
   stappen.push(stap('Toetsing laatste jaar bijBouwe', 'Laagste van NHG-indicatie, driejaarsgemiddelde en laatste kalenderjaar', basis));
-  return { ...resultaat(basis, stappen, checks), perJaar: nhg.inkomen.perJaar,
+  return { ...resultaat(basis, stappen, checks), balansgrondslag: 'NHG', perJaar: nhg.inkomen.perJaar,
     ...(basis === bedrag ? { box1: nhg.inkomen.box1, box2: nhg.inkomen.box2 } : {}) };
 }
 
@@ -430,7 +442,7 @@ function berekenMerius({ dossier, ctx, nhg, invoer }) {
     }
   }
   if (checks.length) return { ...resultaat(null, stappen, [...checks, ...classificatie]), geenReferentie: true, bewijsVoorwaardeFout: teKort.join(' ') };
-  return resultaat(nhgIndicatie(nhg, stappen), stappen, classificatie);
+  return { ...resultaat(nhgIndicatie(nhg, stappen), stappen, classificatie), balansgrondslag: 'NHG' };
 }
 
 function berekenNN({ dossier, ctx }) {
@@ -467,7 +479,7 @@ function berekenTulpBunq({ dossier, ctx, nhg, invoer }, bunq) {
   const onds = (dossier.ondernemingen || []).filter(onderneming);
   const checks = [...persoonlijkeDuur(onds, ctx, 12), ...sectorToets(invoer), ...dgaRoute(onds, ctx.datum)];
   const stappen = [];
-  if (invoer.nhg) return { ...resultaat(nhgIndicatie(nhg, stappen), stappen, checks), ikvGeldigheid: 6 };
+  if (invoer.nhg) return { ...resultaat(nhgIndicatie(nhg, stappen), stappen, checks), balansgrondslag: 'NHG', ikvGeldigheid: 6 };
   if (onds.length !== 1 || isVpb(onds[0])) return resultaat(null, stappen, checks);
   const [o] = onds;
   const bestaand = !persoonlijkeDuur(onds, ctx, 36).length;
@@ -623,7 +635,7 @@ export const EXTRA_PROFIELEN = [
           geenReferentie: !bedragIngevuld(dossier.loondienst.actueelPct) || (num(dossier.loondienst.actueelPct) >= 80 && !bedragIngevuld(dossier.loondienst.loonJaar)) };
       }
       const basis = nhgIndicatie(nhg, stappen);
-      return { ...resultaat(basis, stappen, checks), perJaar: basis === null ? {} : nhg.inkomen.perJaar,
+      return { ...resultaat(basis, stappen, checks), balansgrondslag: 'NHG', perJaar: basis === null ? {} : nhg.inkomen.perJaar,
         ...(basis !== null ? { box1: nhg.inkomen.box1, box2: nhg.inkomen.box2 } : {}) };
     }, nhgOpstellers),
   },

@@ -150,12 +150,32 @@ export function vergelijkAbnBronmodel(d, ctx, analyses, st, dga, zeggenschap, ov
     opties.overwinstMeenemen ? Math.min(betaald, plafond) + ruimte : Infinity,
   ));
   const rowPerJaar = T.map((jaar) => getal(d.ib?.[jaar]?.row) ?? 0);
-  const verticaalGemiddeld = gemiddeldeVan('dga') + verticaleBox2(gemiddeldeVan('uitgekeerd'), gemiddeldeVan('nietUitgekeerd'), winstplafond) + gemiddelde(rowPerJaar);
-  const verticaalLaatste = l.dga + verticaleBox2(l.uitgekeerd, l.nietUitgekeerd, Infinity) + rowPerJaar.at(-1);
+  const box1Gemiddeld = gemiddeldeVan('dga') + gemiddelde(rowPerJaar);
+  const box1Laatste = l.dga + rowPerJaar.at(-1);
+  const verticaalGemiddeld = box1Gemiddeld + verticaleBox2(gemiddeldeVan('uitgekeerd'), gemiddeldeVan('nietUitgekeerd'), winstplafond);
+  const verticaalLaatste = box1Laatste + verticaleBox2(l.uitgekeerd, l.nietUitgekeerd, Infinity);
   const verticaal = ibOndernemingen.length ? null : rond2(Math.min(verticaalGemiddeld, verticaalLaatste));
-  return { perJaar, open: [], dga: dga.toetsinkomen, overigeInkomsten, uitgekeerd: rond2(uitgekeerd), nietUitgekeerd: rond2(nietUitgekeerd),
-    winstplafond: rond2(winstplafond), uitkeringsruimte: l.uitkeringsruimte, horizontaal: rond2(dga.toetsinkomen + overigeInkomsten + uitgekeerd + nietUitgekeerd),
+  const horizontaal = rond2(dga.toetsinkomen + overigeInkomsten + uitgekeerd + nietUitgekeerd);
+  const verdeling = (totaal, box1) => ({ box1: rond2(box1), box2: rond2(totaal - rond2(box1)) });
+  const uniekeKolom = verticaalGemiddeld !== verticaalLaatste || rond2(box1Gemiddeld) === rond2(box1Laatste);
+  const boxen = {
+    horizontaal: verdeling(horizontaal, dga.toetsinkomen + overigeInkomsten),
+    verticaal: verticaal !== null && uniekeKolom ? verdeling(verticaal, verticaalGemiddeld <= verticaalLaatste ? box1Gemiddeld : box1Laatste) : null,
+  };
+  return { perJaar, open: [], boxen, dga: dga.toetsinkomen, overigeInkomsten, uitgekeerd: rond2(uitgekeerd), nietUitgekeerd: rond2(nietUitgekeerd),
+    winstplafond: rond2(winstplafond), uitkeringsruimte: l.uitkeringsruimte, horizontaal,
     verticaal, verticaalGemiddeld: verticaal === null ? null : rond2(verticaalGemiddeld), verticaalLaatste: verticaal === null ? null : rond2(verticaalLaatste) };
+}
+
+/** Boxen van de gekozen rekenmethode; de rekentool en het Woonbeleid hebben een eigen grondslag. */
+export function abnToetsboxen(inkomen, methode = inkomen?.abnVaststelling) {
+  if (Number.isFinite(methode?.bedrag)) {
+    const boxen = inkomen.abnBronVergelijking?.boxen?.[methode.methode];
+    return { box1: boxen?.box1 ?? null, box2: boxen?.box2 ?? null, boxBron: `Groepsmodel · ${methode.methode}` };
+  }
+  if (!Number.isFinite(inkomen?.toetsinkomen)) return { box1: null, box2: null, boxBron: 'Woonbeleid' };
+  const box2 = (inkomen.perHoofdbedrijf || []).reduce((som, o) => som + (o.nul ? 0 : o.box2), 0);
+  return { box1: rond2(inkomen.toetsinkomen - box2), box2, boxBron: 'Woonbeleid' };
 }
 
 export function kiesAbnVaststelling(d, vergelijking) {

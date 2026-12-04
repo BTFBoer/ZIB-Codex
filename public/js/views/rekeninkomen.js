@@ -72,20 +72,13 @@ function jaarTabel(d, r, a) {
     }));
   }
   rijen.push({ label: 'Box 1 inkomen', cellen: kol.map((k) => box1(k, (j) => j.inkomen.totaal)), stijl: 'som' });
-  if (a.soort === 'VPB') {
-    const dividend = posten.posten.find((x) => x.label === 'Box 2 inkomen dividend');
-    const cellen = kol.map((k) => (k.soort === 'extr' ? null : dividend?.jaar(k.y) ?? null));
-    if (cellen.some(Number.isFinite)) rijen.push({ label: 'Uitgekeerd dividend (IB-aangifte)', cellen });
+  for (const deel of posten.delen) {
+    if (deel.label === 'Begrenzing box 2') continue;
+    rijen.push({ label: deel.label, cellen: kol.map((k) => k.soort === 'extr' ? deel.extrapolatie : deel.jaar(k.y)) });
   }
-  const ow = a.box2?.overwinst?.ow;
-  if (ow && Object.values(ow).some((x) => num(x))) {
-    rijen.push({ label: 'Overwinst (winst na correcties − dividenduitkering)', cellen: kol.map((k) => (k.soort === 'extr' || !Number.isFinite(ow[k.y]) ? null : ow[k.y])) });
-  }
-  if (a.box2?.model === 'OPT') {
-    rijen.push({ label: 'Aandeel in de winst na Vpb (Optimaal)', cellen: kol.map((k) => {
-      const v = Number(a.box2.P?.[k.y]);
-      return k.soort === 'extr' || !Number.isFinite(v) ? null : v;
-    }) });
+  if ((r.inkomensanalyse || r.beleid) && a.soort === 'VPB') {
+    const cellen = kol.map((k) => k.soort !== 'extr' && isIngevuld(jaar(k)?.ibOnd?.dividend) ? num(jaar(k).ibOnd.dividend) : null);
+    if (cellen.some(Number.isFinite)) rijen.push({ label: 'Dividend aan de aanvrager (IB-aangifte)', cellen });
   }
   rijen.push({ label: 'Totaal per jaar (zoals in de uitkomstentabel)', cellen: kol.map((k) => (k.soort === 'extr' ? posten.extrapolatie : posten.jaarBedrag(k.y))), stijl: 'totaal' });
   const kop = `<thead><tr><th scope="col">Post</th>${kol.map((k) => `<th scope="col" class="num">${esc(k.kop)}${k.sub ? `<small>${esc(k.sub)}</small>` : ''}</th>`).join('')}</tr></thead>`;
@@ -96,17 +89,22 @@ function jaarTabel(d, r, a) {
 }
 
 /** Box 2-stappen van deze onderneming, per model van het toetskader. */
-function box2Stappen(a) {
+function box2Stappen(a, p) {
   const b = a.box2;
   if (!b) return [];
   const uit = [];
   if (b.model === 'OPT') {
     uit.push(stap('Gemiddeld aandeel in de winst na Vpb', 'Eigen winst na Vpb zonder resultaat deelnemingen × economisch belang', b.gemP));
     uit.push(stap('Uitgekeerd plus uitkeerbare ruimte', `${g(b.gemD)} + ${g(b.ruimte)} =`, b.capaciteit));
-    uit.push(stap('Box 2 inkomen (look-through)', `laagste van ${g(b.gemP)} en ${g(b.capaciteit)}`, b.totaal, 'som'));
+    uit.push(stap('Box 2 inkomen (look-through)', 'Gewogen winstaandeel, maximaal de uitkeerbare ruimte', p.box2, 'som'));
     return uit;
   }
   if (b.model === 'ASN') {
+    uit.push(stap('Gemiddeld dividend', 'Dividend aan de aanvrager over de toetsjaren', b.gemDividend));
+    if (!b.minderheid) {
+      uit.push(stap('Gemiddelde winst na Vpb × belang', 'Aandeel van de aanvrager in de positieve gecorrigeerde winst per jaar', b.gemWinst));
+      uit.push(stap('Winst na dubbele balanstoets', `Laagste van ${g(b.gemWinst)} en de onttrekkingsruimte van ${g(b.maxWinstDbt)}`, b.winstNaDbt));
+    }
     uit.push(stap('Box 2 inkomen volgens ASN Bank', b.minderheid ? 'Dividend uit een minderheidsbelang, gemiddeld en maximaal het laatste jaar'
       : 'Winst na Vpb × belang na de dubbele balanstoets, plus het uitgekeerde dividend', b.totaal, 'som'));
     (b.redenen || []).forEach((t) => uit.push(stap('Voorwaarde', t, null)));
@@ -121,7 +119,7 @@ function box2Stappen(a) {
       uit.push(stap('Route 2: overwinst × belang × (1 − afslag)', `${g(ow.naDbt)} × ${fmt.pct(ow.aandeel)} × ${fmt.pct(1 - (ow.afslag || 0), 0)}${ow.toegestaan ? '' : '; voorwaarden niet akkoord, dus € 0'}`, b.route2));
     }
     if (b.route === 'combinatie' && Number.isFinite(b.capCombinatie)) uit.push(stap('Maximum bij combinatie', '75% van de gemiddelde winst vóór belasting, maximaal het laatste jaar', b.capCombinatie));
-    uit.push(stap(`Box 2 inkomen (${ROUTE[b.route] || b.route || 'route'})`, '', b.totaal, 'som'));
+    uit.push(stap(`Box 2 inkomen (${ROUTE[b.route] || b.route || 'route'})`, '', p.box2, 'som'));
     (b.redenen || []).forEach((t) => uit.push(stap('Voorwaarde', t, null)));
     return uit;
   }
@@ -161,7 +159,11 @@ function vaststellingStandaard(d, r, a) {
   }
   const st = r.inkomen?.starter;
   if (st) uit.push(stap('Startersregel', `${Math.floor(num(st.maanden))} maanden ondernemer${Number.isFinite(st.factor) ? `, factor ${fmt.pct(st.factor, 0)}` : ''}. De regel geldt voor het dossier als geheel.`, null));
-  uit.push(...box2Stappen(a));
+  if (Number.isFinite(p.basisMetDividend) && T.some((y) => p.dividendPerJaar[y] > 0)) {
+    uit.push(stap('Bedrijfsinkomen inclusief dividend', 'Gemiddelde van het loon en het begrensde dividend per jaar, maximaal het laatste jaar. Knab weegt vervolgens het hele dossier.', p.basisMetDividend));
+  }
+  if (!a.box2 && p.dividendPerJaar) uit.push(stap('Dividend minderheidsbelang', 'Gemiddeld dividend met trackrecord, maximaal het laatste jaar', p.box2, 'som'));
+  uit.push(...box2Stappen(a, p));
   if (a.isDeelneming && Number.isFinite(a.belangInkomen ?? a.belangEconomisch)) {
     uit.push(stap('Belang van de aanvrager door de keten', `${fmt.pct(a.belangInkomen ?? a.belangEconomisch, 1)}; zeggenschap via de keten: ${a.zeggenschap ? 'ja' : 'nee'}`, null));
   }

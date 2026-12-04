@@ -535,6 +535,7 @@ opWijziging((type) => {
 // Binding van invoervelden aan records
 // ---------------------------------------------------------------------------
 function waardeVan(el) {
+  if (el.hasAttribute('data-reken-box3max')) return Number.isFinite(el.valueAsNumber) ? Math.min(Number(el.max), Math.max(0, el.valueAsNumber)) : null;
   const t = el.dataset.type;
   if (t === 'bool') return el.checked;
   if (el.tagName === 'SELECT' && (el.value === 'true' || el.value === 'false')) return el.value === 'true';
@@ -555,6 +556,14 @@ function ondVan(d, id) {
 }
 
 function zetWaarde(obj, pad, waarde) {
+  if (pad === 'instellingen.surplusWerkkapitaal' && waarde === 'auto') {
+    if (obj.instellingen) delete obj.instellingen.surplusWerkkapitaal;
+    return;
+  }
+  if (pad === 'instellingen.box3Inzetten' && waarde === 'bestaand') {
+    if (obj.instellingen) delete obj.instellingen.box3Inzetten;
+    return;
+  }
   if (pad.startsWith('ond:')) {
     const punt = pad.indexOf('.');
     const ond = ondVan(obj, pad.slice(4, punt));
@@ -646,7 +655,7 @@ function verwerkBinding(el, magRenderen) {
       if (vervanging && el.hasAttribute('data-reken-controlejaar')) vervanging.disabled = waarde === false;
       app.querySelectorAll('[data-reken-keuze-uitkomst]').forEach((veld) => { veld.hidden = true; });
       // De datum verandert de eisen en de toetsjaren, de startersmethode toont of verbergt de periode: direct opnieuw tonen.
-      if (el.hasAttribute('data-reken-datum') || el.hasAttribute('data-reken-starters')) render({ behoudScroll: true });
+      if (el.matches('[data-reken-datum], [data-reken-starters], [data-reken-box3]') || (magRenderen && el.hasAttribute('data-reken-historie'))) render({ behoudScroll: true });
       return;
     }
     herberekenDossier();
@@ -787,6 +796,15 @@ document.addEventListener('change', (e) => {
       toast('Gebruik een einddatum tussen de begindatum en de peildatum.');
       return;
     }
+  }
+  if (el.hasAttribute('data-reken-box3max')) {
+    const bedrag = waardeVan(el);
+    if (bedrag !== null && el.valueAsNumber !== bedrag) {
+      el.value = String(bedrag);
+      toast('Het maximum is begrensd op het vrij beschikbare box 3-vermogen.');
+    }
+    verwerkBinding(el, true);
+    return;
   }
   if (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'date') verwerkBinding(el, true);
   else if (el.dataset.render) verwerkBinding(el, true);

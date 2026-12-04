@@ -48,6 +48,9 @@ export function documentenlijst(d, ctx) {
   const lijst = [];
   const { T = [], C, heeftVPB, heeftSamenwerking, sbi45 } = ctx;
   const jaren3 = T.join(', ');
+  const box3Stuk = ctx.box3 && (ctx.box3BewijsDrempel === 0
+    ? item('box3', 'Onderbouwing vrij beschikbare liquide middelen of effecten', 'Bij inzet van privévermogen als balansversterking')
+    : item('box3', 'Dagafschriften box 3-vermogen met tenaamstelling, saldo en datum', 'Bij meer dan € 1.000 inzet in een jaar. Afschrift op of na de balansdatum.'));
   const profiel = ctx.kaderCfg?.beleid;
   if (profiel) {
     const invoer = d.beleidsinvoer?.[profiel.id] || {};
@@ -69,6 +72,7 @@ export function documentenlijst(d, ctx) {
     lijst.push(item('ib_aangifte', `Aangifte IB laatste afgesloten boekjaar (${afgesloten ?? ''})`, 'Altijd', { jaren: [afgesloten] }));
     if (actief) lijst.push(item('tussentijds', 'Cijfers lopend boekjaar', 'Bij een actieve onderneming', { jaren: [lopend] }));
     if (ctx.zk) lijst.push(item('kredietovereenkomst', 'Kredietovereenkomst zakelijk krediet en BKR-uitdraai', 'Bij een zakelijk krediet'));
+    if (box3Stuk) lijst.push(box3Stuk);
     if (d.notities?.kyc) {
       const jaren = afgesloten ? [afgesloten - 2, afgesloten - 1, afgesloten] : T;
       lijst.push(item('jaarrekening', 'Jaarcijfers laatste drie boekjaren', 'Bij voorleggen aan KYC', { aantal: 3, jaren }));
@@ -114,7 +118,7 @@ export function documentenlijst(d, ctx) {
     }
     if (ctx.meerdereBV || ctx.deelnemingen) lijst.push(item('organogram', 'Organogram met belangen per vennootschap', 'Bij meerdere BV\'s of deelnemingen'));
     if (ctx.stilleReserves) lijst.push(item('woz', 'WOZ zakelijk pand of taxatierapport', 'Bij correctie stille reserve', { geldigheid: 'Meest recente / taxatie niet ouder dan 6 maanden' }));
-    if (ctx.box3) lijst.push(item('box3', 'Dagafschriften box 3 vermogen (tenaamstelling, saldo, datum)', 'Bij inzet box 3 vermogen boven € 1.000'));
+    if (box3Stuk) lijst.push(box3Stuk);
     if (ctx.leningDirectie) lijst.push(item('leningovereenkomst', 'Overeenkomst lening u/g aan de DGA (hoofdsom, rente, aflossing, zekerheid)', 'Bij een vordering op de DGA'));
     if (ctx.dividendbeleid) lijst.push(item('dividendbeleid', 'Dividendbeleid of aandeelhoudersbesluit', 'Bij box 2 inkomen uit een structuur met minderheidsbelangen'));
   } else {

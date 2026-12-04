@@ -1,3 +1,4 @@
+import { abnToetsboxen } from './abn-bronvergelijking.js';
 import { METHODE_LABEL } from './beleid.js';
 import { heeftBalans, heeftBedrag, heeftResultaatinvoer, heeftResultaatVoorBelasting, totalenJaar, voorraadTotaal } from './financieel.js';
 import { bereken, vergelijkDossierVoorKader } from './index.js';
@@ -178,11 +179,14 @@ export function rekenGrondslag(d, r = bereken(d)) {
     stappen: rekenstappen(r), regels: k.regels || [], aannames: k.aannames || [], ontbreekt: open,
     voorwaarden: beleid?.checks || [], knabMaanden: r.inkomen?.knabMaanden,
     uitkomst: {
+      berekendToetsinkomen: r.berekendToetsinkomen,
       berekend: broncontroleOpen ? null : beleid ? bedrag(beleid.indicatie) : r.inkomensanalyse ? null : bedrag(r.berekend),
       toetsinkomen: broncontroleOpen ? null : beleid ? (beleid.bewijs && r.status !== 'niet_akkoord' ? bedrag(beleid.bedrag) : null) : r.inkomensanalyse ? null : bedrag(r.toetsinkomen),
       vastgesteld: beleid && !beleid.bewijs || r.inkomensanalyse ? null : bedrag(r.vastgesteld),
       indicatie: beleid ? bedrag(beleid.indicatie) : null, indicatieBron: beleid?.indicatieBron ?? null, bewijs: beleid?.bewijs ?? null, referentie,
-      box1: broncontroleOpen ? null : bedrag(r.inkomen?.box1), box2: broncontroleOpen ? null : bedrag(r.inkomen?.box2),
+      ...(r.familie === 'ABN' && !beleid ? abnToetsboxen(r.inkomen)
+        : { box1: bedrag(r.inkomen?.box1), box2: bedrag(r.inkomen?.box2), boxBron: beleid ? (beleid.indicatieBron === 'nhg-referentie' ? 'NHG-referentie' : 'Berekende indicatie') : null }),
+      ...(r.inkomen?.verrekening > 0 ? { boxBron: 'Vóór verliesverrekening', verrekening: r.inkomen.verrekening } : {}),
       open: blokkeert || (beleid?.methode === 'extern' && !beleid.bewijs),
     },
   };

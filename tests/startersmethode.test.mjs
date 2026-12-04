@@ -48,15 +48,15 @@ test('De startersmethode rekent [(inkomen over de periode) / maanden × 12] × f
   assert.equal(uit.formule, '(210.000 / 24 × 12) × 90% = 94.500');
 });
 
-test('Ja met een gekozen periode: het inkomen volgt de periode en de afwijking komt bij Fiattering', () => {
+test('Een opgeslagen starterskeuze bij een gevestigde ondernemer verandert het toetsinkomen niet', () => {
   const d = demo('dos_demo_jansen');
-  const asn = bereken(met(d, 'ASN', { toepassen: 'ja', periode: '24' }));
-  assert.equal(asn.toetsinkomen, 88673);
-  assert.equal(asn.inkomen.starter.handmatig, true);
-  assert.equal(asn.inkomen.starter.formule, '(197.050 / 24 × 12) × 90% = 88.673');
-  assert.ok(asn.meldingen.some((m) => m.niveau === 'attentie' && /startersmethode is op keuze van de acceptant toegepast/.test(m.tekst)));
-  assert.equal(bereken(met(d, 'KNAB', { toepassen: 'ja', periode: '12' })).toetsinkomen, 80000);
-  assert.equal(bereken(met(d, 'ABN', { toepassen: 'ja', periode: '12' })).toetsinkomen, 69150);
+  for (const id of ['ABN', 'ASN', 'KNAB']) {
+    const r = bereken(met(d, id, { toepassen: 'ja', periode: '24' }));
+    assert.equal(r.toetsinkomen, bereken(met(d, id)).toetsinkomen);
+    assert.equal(r.rekenkeuzes.startersmethode.beschikbaar, false);
+    assert.deepEqual(r.rekenkeuzes.startersmethode.opties, []);
+    assert.ok(!r.meldingen.some(m => /startersmethode is op keuze/.test(m.tekst)));
+  }
 });
 
 test('Nee: de gewone driejaarsroute, ook voor een starter', () => {

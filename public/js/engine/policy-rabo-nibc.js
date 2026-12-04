@@ -149,7 +149,7 @@ function berekenRabo({ dossier, analyses, ctx, nhg, invoer }) {
   if (invoer.nhg === true) {
     if (nhgInkomenBeschikbaar(nhg) && nhg.status !== 'niet_akkoord') {
       stappen.push(stap('Inkomen volgens NHG-basis', 'NHG Toetskaders IKV', nhg.toetsinkomen));
-      return { ...resultaat, bedrag: nhg.toetsinkomen, perJaar: nhg.inkomen?.perJaar };
+      return { ...resultaat, balansgrondslag: 'NHG', bedrag: nhg.toetsinkomen, perJaar: nhg.inkomen?.perJaar };
     }
     return resultaat;
   }
@@ -177,6 +177,7 @@ function basisNIBC(nhg, kortZelfstandig, metNhg) {
     checks: [],
     extern: true,
     externFactor,
+    balansgrondslag: 'NHG',
     perJaar: bedrag === null ? {} : nhg?.inkomen?.perJaar,
   };
 }
@@ -214,9 +215,13 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
   // wijziging of leegmaking van het gedeelde veld gaat voor.
   const datumBindendAanbod = dossier.datumBindendAanbod ?? invoer.nibcAanboddatum ?? '';
   const aanboddatum = datumBindendAanbod || ctx.datum;
-  const heeft12Maanden = (a) => a.start && aanboddatum >= addMonthsISO(a.start, 12);
-  const heeftMeerDan36Maanden = (a) => a.start && aanboddatum > addMonthsISO(a.start, 36);
-  const kortZelfstandig = bedrijven.some((a) => heeft12Maanden(a) && aanboddatum < addMonthsISO(a.start, 36))
+  const bronDossier = ctx.dossierMetHistorie || { ...dossier, ondernemingen: (dossier.ondernemingen || []).map(o => ({
+    ...o, startdatum: o.startdatum || bedrijven.find(a => a.id === o.id)?.start,
+  })) };
+  const persoon = aanboddatum === ctx.datum && ctx.persoonlijkeDuur ? ctx.persoonlijkeDuur : ondernemersduur(bronDossier, aanboddatum);
+  const heeft12Maanden = persoon.start && aanboddatum >= addMonthsISO(persoon.start, 12);
+  const heeftMeerDan36Maanden = persoon.start && aanboddatum > addMonthsISO(persoon.start, 36);
+  const kortZelfstandig = (heeft12Maanden && persoon.beschikbaar)
     || (bedrijven.some((a) => !volledigeJaren(a, T)) && T.some((jaar) => num(nhg?.inkomen?.persoonlijk?.[jaar]?.voorStart) > 0));
   const basis = { ...basisNIBC(nhg, kortZelfstandig, metNhg), datumBindendAanbod };
   const { checks, stappen } = basis;
@@ -251,12 +256,12 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
       stappen.push(stap('Maximum ondernemingsinkomen naast loondienst', `${euro(ld.loonJaar)} werkelijk jaarloon × 30%`, basis.maximumOndernemersinkomen));
     }
   }
-  if (bedrijven.some((a) => !a.start)) {
+  if (!persoon.start) {
     const reden = 'Vul de startdatum in om de duur en eventuele startersafslag op de datum van het bindend aanbod te toetsen.';
     checks.push(melding(reden));
     return { ...basis, bedrag: null, bewijsVoorwaardeFout: reden };
   }
-  if (bedrijven.some((a) => !heeft12Maanden(a))) {
+  if (!heeft12Maanden) {
     checks.push(melding('NIBC verlangt ten minste twaalf maanden actief ondernemerschap.', 'niet_akkoord'));
     return { ...basis, bedrag: null };
   }
@@ -266,7 +271,9 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
   const methode = invoer.nibcMethode || 'standaard';
   if (methode !== 'ratios' && nhg?.status === 'niet_akkoord') {
     checks.push(melding('De NHG-basis voldoet op één of meer onderdelen niet. Controleer de voorwaarden met de rekenexpert.'));
-    return { ...basis, bedrag: null };
+    const berekendToetsinkomen = methode === 'standaard' && Number.isFinite(basis.bedrag)
+      ? Math.min(basis.bedrag, basis.maximumOndernemersinkomen ?? Infinity) : null;
+    return { ...basis, bedrag: null, berekendToetsinkomen };
   }
   if (nhg?.status === 'attentie') checks.push(melding('De NHG-basis heeft open aandachtspunten. Controleer de voorwaarden met de rekenexpert.'));
   if (methode === 'standaard') return basis;
@@ -274,7 +281,7 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
     checks.push(melding('De gekozen afwijking geldt uitsluitend zonder NHG. De NHG-basis is weergegeven.'));
     return basis;
   }
-  if (!bedrijven.length || bedrijven.some((a) => !heeftMeerDan36Maanden(a) || !volledigeJaren(a, T))) {
+  if (!heeftMeerDan36Maanden || !bedrijven.length || bedrijven.some((a) => !volledigeJaren(a, T))) {
     const reden = 'Een afwijkende methode vereist meer dan 36 maanden ondernemerschap en drie volledige jaarrekeningen. Vul de ontbrekende cijfers aan of kies de standaardmethode.';
     checks.push(melding(reden));
     return { ...basis, bedrag: null, bewijsVoorwaardeFout: reden };
@@ -442,3 +449,4 @@ export const RABO_NIBC = [
     bereken: metOpstellers(berekenNIBC, opstellersPerRoute),
   },
 ];
+import { ondernemersduur } from './ondernemersduur.js';

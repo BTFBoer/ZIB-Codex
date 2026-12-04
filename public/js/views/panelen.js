@@ -143,10 +143,17 @@ export function paneelNul(d) {
   const nul = d.nul || {};
   const kader = ['ABN', 'ASN'].includes(d.kader) ? d.kader : kaderVoor(d).id;
   const abn = kader === 'ABN';
-  const buitenIkv = d.soort !== 'NUL' && (abn || kader === 'ASN') ? ondernemingenZonderInkomen(d) : null;
-  const verlieslasten = abn || kader === 'ASN' ? (d.ondernemingen || []).map((o, i) => {
-    if (buitenIkv && !buitenIkv.has(o.id)) return '';
-    const b = `ondernemingen.${i}.nulVerlies`;
+  const buitenIkv = d.soort !== 'NUL' ? ondernemingenZonderInkomen(d) : null;
+  const ondernemingen = (d.ondernemingen || []).map((o, i) => ({ o, b: `ondernemingen.${i}.nulVerlies` }))
+    .filter(({ o }) => !buitenIkv || buitenIkv.has(o.id));
+  const box3Verdeling = (d.ondernemingen || []).length > 1 && ondernemingen.length ? `<details class="stappen"><summary>Vrij privévermogen per onderneming onderbouwen</summary>
+    ${ondernemingen.map(({ o, b }) => `<div class="raster-2" style="margin-top:12px">
+      ${veld(`Reservering voor ${o.naam || 'onderneming'}`, `${b}.box3VoorRisico`, o.nulVerlies?.box3VoorRisico, {
+        type: 'getal', render: true, hint: 'Vul de aangetoonde reservering voor deze onderneming in bij een gedeeld tekort. Gebruik € 0 voor een bevestigde reservering van nihil.',
+      })}
+      ${tekstvak('Bron van de reservering', `${b}.bronBox3`, o.nulVerlies?.bronBox3, { rijen: 2, hint: 'Vermeld het vermogensbestanddeel, het bewijsstuk en de peildatum.' })}
+    </div>`).join('')}</details>` : '';
+  const verlieslasten = abn || kader === 'ASN' ? ondernemingen.map(({ o, b }) => {
     if (kader === 'ASN') return `<div class="raster-2" style="margin-top:12px">
       ${veld(`Jaarcorrectie box 1 volgens beoordelingsverklaring · ${o.naam || 'onderneming'}`, `${b}.box1Correctie`, o.nulVerlies?.box1Correctie, {
         type: 'getal', render: true, hint: 'Neem het door CTZI of de aangewezen partij vastgestelde bedrag over. Vul bij een bevestigde correctie van nihil € 0 in.',
@@ -178,6 +185,7 @@ export function paneelNul(d) {
       ${veld('Bedrag borgstelling', 'nul.borgstelling.bedrag', nul.borgstelling?.bedrag, { type: 'getal', render: true })}
     </div>
     ${verlieslasten}
+    ${box3Verdeling}
     <p class="dempen klein" style="margin-top:8px">Zakelijke kredieten leg je vast in de lijst "Zakelijke kredieten en lease".</p></div>`;
 }
 

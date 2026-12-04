@@ -47,22 +47,28 @@ function bronLink(bron) {
 function invoerLink(d, punt) {
   if (punt.bind?.startsWith('beleidsinvoer.')) return 'Bij Beleidsinvoer in dit toetskader';
   const tab = punt.paneel || (punt.pad?.startsWith('ib.') ? 'ib' : punt.ondId ? 'invoer' : 'klant');
-  const labels = { klant: 'Klantgegevens', invoer: 'Cijfers invoeren', vw: 'Winst en verlies', balans: 'Balans', diversen: 'Diversen', ib: 'IB-aangifte', documenten: 'Documenten', fiat: 'Fiattering' };
+  const labels = { klant: 'Klantgegevens', invoer: 'Cijfers invoeren', vw: 'Winst en verlies', balans: 'Balans', diversen: 'Diversen', ib: 'IB-aangifte', documenten: 'Documenten', fiat: 'Fiattering', berekening: 'Algemene rekenkeuzes' };
   return labels[tab] ? `<a href="${esc(kerninvoerPad(d, tab, punt.ondId, punt.bind || punt.pad))}">${labels[tab]}</a>` : '';
 }
 
 function uitkomstTabel(r) {
   const u = r.uitkomst;
   const rijen = [
-    [u.indicatieBron === 'nhg-referentie' ? 'NHG-referentie' : 'Berekende indicatie', u.indicatie], ['Berekend bedrag volgens dit kader', u.indicatie === null ? u.berekend : null],
-    ['Box 1 in de berekening', u.box1], ['Box 2 in de berekening', u.box2], ['Toetsinkomen', u.toetsinkomen],
+    [u.indicatieBron === 'nhg-referentie' ? 'NHG-referentie' : 'Berekende indicatie', u.indicatie],
+    ['Berekend toetsinkomen volgens dit kader', u.berekendToetsinkomen !== u.indicatie ? u.berekendToetsinkomen : null],
+    [u.boxBron ? `Box 1 · ${u.boxBron}` : 'Box 1 in de berekening', u.box1],
+    [u.boxBron ? `Box 2 · ${u.boxBron}` : 'Box 2 in de berekening', u.box2], ['Ongedekt verlies niet-meegenomen ondernemingen', Number.isFinite(u.verrekening) ? -u.verrekening : null], ['Toetsinkomen', u.toetsinkomen],
     ['Vastgesteld inkomen', u.vastgesteld],
   ].filter(([label, waarde]) => label === 'Toetsinkomen' || Number.isFinite(waarde));
   if (Number.isFinite(u.referentie?.bedrag)) {
     const methode = u.referentie.methode === 'verticaal' ? 'verticaal' : 'horizontaal';
     rijen.splice(-1, 0, [`Herberekening ABN-bronwerkmap · ${methode}`, u.referentie.bedrag]);
   }
-  return tabel('Bedragen en uitkomst', ['Uitkomst', 'Per jaar'], rijen.map(([label, waarde]) => `<tr><th scope="row">${esc(label)}</th>${waardecel(waarde, 'eur')}</tr>`));
+  return tabel('Bedragen en uitkomst', ['Uitkomst', 'Per jaar'], rijen.map(([label, waarde]) => {
+    const afwijzing = r.status === 'niet_akkoord' && Number.isFinite(waarde) && waarde === u.berekendToetsinkomen && ['Berekende indicatie', 'Berekend toetsinkomen volgens dit kader', 'Toetsinkomen'].includes(label);
+    const cel = afwijzing ? `<td class="num"><del>${esc(toonWaarde(waarde, 'eur'))}</del><span class="sr"> · Niet akkoord</span></td>` : waardecel(waarde, 'eur');
+    return `<tr><th scope="row">${esc(label)}</th>${cel}</tr>`;
+  }));
 }
 
 function groepeer(rijen, sleutel) {
@@ -145,10 +151,6 @@ export function initRekenAnalyse(haalDossier, renderExtraKeuzes = () => '') {
   document.addEventListener('input', ({ target }) => {
     const werkblad = target.closest?.('[data-analyse-werkblad]');
     if (!werkblad) return;
-    if (target.matches('[data-analyse-splitsing]')) {
-      werkblad.toggleAttribute('data-uitgebreid', target.checked);
-      return;
-    }
     if (!target.matches('[data-analyse-zoek]')) return;
     const zoek = target.value.trim().toLocaleLowerCase('nl');
     let aantal = 0;

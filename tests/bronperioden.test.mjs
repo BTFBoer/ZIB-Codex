@@ -58,7 +58,9 @@ test('18-maandsbron sluit post voor post op twee echte V&W’s en afzonderlijke 
   for (const rij of matrix) {
     assert.ok(!rij.fout, rij.id);
     assert.equal(rij.broncontroleOpen, true, rij.id);
-    assert.ok(rij.perRekenwijze.rijen.every((m) => m.bedrag === null), rij.id);
+    assert.equal(rij.vastgesteld, null, rij.id);
+    const weging = rij.perRekenwijze.rijen.find((m) => m.toegepast);
+    if (weging) assert.equal(weging.bedrag, rij.berekendToetsinkomen, rij.id);
   }
   assert.equal(splitsBoekjaar(o, 2025), true);
   assert.equal(splitsBoekjaar(o, 2025), false);

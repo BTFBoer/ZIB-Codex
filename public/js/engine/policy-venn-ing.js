@@ -113,7 +113,13 @@ function vennDga(ond, jaren, bronjaren, winst, bedragen, venn2025, invoer, stapp
       } else checks.push(check('attentie', 'Vul de drie balansen volledig in om de gemiddelde liquiditeitsruimte en dubbele balanstoets voor overwinst te bepalen.'));
     }
   }
-  return { bedrag: Math.max(0, bedragen + dividend + overwinst), dividend, overwinst };
+  const jarenReeks = (reeks) => Object.fromEntries(jaren.map((j, i) => [j.van.slice(0, 4), reeks[i]]));
+  const box2Posten = [{ id: ond.id, label: 'Dividend', perJaar: jarenReeks(uitgekeerd), bedrag: rond(dividend) }];
+  if (invoer.overwinst === true) {
+    const reserves = winstAanvrager.map((w, i) => w !== null && uitgekeerd[i] !== null ? w - uitgekeerd[i] : null);
+    box2Posten.push({ id: ond.id, label: 'Overwinst', perJaar: jarenReeks(reserves), bedrag: rond(dividend + overwinst) - rond(dividend) });
+  }
+  return { bedrag: Math.max(0, bedragen + dividend + overwinst), dividend, overwinst, box2Posten };
 }
 
 /** De Venn-kredietgids die op de berekeningsdatum gold; een versie die in het dossier is gekozen gaat voor. */
@@ -134,6 +140,7 @@ function berekenVenn({ dossier, analyses, ctx, nhg, invoer = {} }) {
   const versie = venn2025 ? 'Oktober 2025, §7.4' : april2026 ? 'April 2026, §7.4' : 'Juli 2026, §7.4';
   const bronUrl = venn2025 ? VENN_2025 : april2026 ? VENN_APRIL : VENN_JULI;
   const resultaat = (bedrag, extra = {}) => ({
+    berekendToetsinkomen: Number.isFinite(bedrag) ? Math.max(0, rond(bedrag)) : null,
     bedrag: checks.some((x) => x.status === 'niet_akkoord') ? null : bedrag === null ? null : rond(bedrag),
     stappen, checks, versie, bronUrl, ...extra,
   });
@@ -269,7 +276,7 @@ function berekenVenn({ dossier, analyses, ctx, nhg, invoer = {} }) {
   const duurVastgesteld = hoofdBron.startdatum && addMonthsISO(hoofdBron.startdatum, 36) <= aanvraagDatum
     && (!dochter || (dochter.startdatum && addMonthsISO(dochter.startdatum, 36) <= aanvraagDatum));
   const dga = vennDga(hoofd, jaren, bronjaren, winst, box1.bedrag, venn2025, { ...invoer, overwinst: duurVastgesteld && invoer.overwinst }, stappen, checks);
-  return resultaat(dga.bedrag, { box1: box1.bedrag, box2: rond(dga.dividend + dga.overwinst), perJaar, vervanging });
+  return resultaat(dga.bedrag, { box1: box1.bedrag, box2: rond(dga.dividend + dga.overwinst), box2Posten: dga.box2Posten, perJaar, vervanging });
 }
 
 function ingRekeningCourant(dossier, invoer, stappen, checks) {
