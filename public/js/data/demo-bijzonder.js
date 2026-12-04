@@ -44,6 +44,7 @@ const DOSSIERS = [
         beroepsgroep: "overig",
         medewerkers: 4,
         sbi: "43.22 Loodgieters- en fitterswerk; installatie van sanitair en verwarming",
+        einddatum: "2024-06-30",
         jaren: {
           "2022": {
             status: "definitief",
@@ -178,6 +179,13 @@ const DOSSIERS = [
         beroepsgroep: "overig",
         medewerkers: 5,
         sbi: "43.22 Loodgieters- en fitterswerk; installatie van sanitair en verwarming",
+        voortzetting: {
+          soort: "rechtsvormwijziging",
+          voorgangerId: "ond_kuip_ez",
+          datum: "2024-07-01",
+          onderbouwd: true,
+          toelichting: "De slotbalans van de eenmanszaak per 30 juni sluit aan op de inbrengbalans van de werkmaatschappij per 1 juli 2024."
+        },
         jaren: {
           "2024": {
             status: "definitief",
@@ -367,11 +375,18 @@ const DOSSIERS = [
     ib: {
       "2023": { perOnd: { ond_kuip_ez: { sfw: 136945, bijtelling: 5400 } }, box3: 28000 },
       "2024": {
-        perOnd: { ond_kuip_ez: { sfw: 75949, bijtelling: 2800 }, ond_kuip_bv: { loon: 36000, bijtelling: 4000, dividend: 0 } },
+        perOnd: {
+          ond_kuip_ez: { sfw: 75949, bijtelling: 2800 },
+          ond_kuip_bv: { loon: 36000, bijtelling: 4000, dividend: 0 },
+          ond_kuip_beheer: { loon: 0, dividend: 0 }
+        },
         box3: 31000
       },
-      "2025": { perOnd: { ond_kuip_bv: { loon: 78000, bijtelling: 8100, dividend: 0 } }, box3: 35000 },
-      "2026": { perOnd: { ond_kuip_bv: { loon: 63000, bijtelling: 6075 } } }
+      "2025": {
+        perOnd: { ond_kuip_bv: { loon: 78000, bijtelling: 8100, dividend: 0 }, ond_kuip_beheer: { loon: 0, dividend: 0 } },
+        box3: 35000
+      },
+      "2026": { perOnd: { ond_kuip_bv: { loon: 63000, bijtelling: 6075 }, ond_kuip_beheer: { loon: 0, dividend: 0 } } }
     },
     organogram: {
       knopen: [],
@@ -386,7 +401,7 @@ const DOSSIERS = [
     },
     weergave: "viiz",
     notities: {
-      algemeen: "Fictief voorbeeld: eenmanszaak ingebracht in een nieuwe B.V. onder een holding (1 juli 2024).\n\nStructuur\nS. Kuipers\n    > 100% Kuipers Beheer B.V. (opgericht 2024)\n        > 100% Kuipers Klimaattechniek B.V. (sinds 1 juli 2024; activiteiten sinds 2015)\n    > Kuipers Klimaattechniek (eenmanszaak tot en met 30 juni 2024)\n\nWaar let je op?\n- Per 1 juli 2024 is de eenmanszaak geruisloos ingebracht in Kuipers Klimaattechniek B.V. Bij de B.V. staat de start van de activiteiten op 1 maart 2015: ZIB telt de jaren van de eenmanszaak mee voor de ondernemersduur en ziet de B.V. niet als starter.\n- 2024 bestaat uit twee halve jaren: de eenmanszaak tot en met 30 juni (€ 72.349 na correcties) en het loon uit de B.V. vanaf 1 juli (€ 36.000). ZIB meldt bij alle drie de ondernemingen dat boekjaar 2024 korter is dan 12 maanden. Dat klopt: samen vormen de twee helften een volledig jaar van € 108.349.\n- Over 2025 heeft de eenmanszaak geen cijfers meer. ZIB meldt dat, maar hier is dat juist: vanaf de inbreng komt het inkomen uit de B.V. De eenmanszaak staat daarom op niet actief.\n- Het inkomen per jaar is € 144.225 (2023), € 108.349 (2024) en € 69.900 (2025: loon € 78.000 min bijtelling € 8.100). Het laatste jaar is lager dan het gemiddelde (€ 107.491), dus rekent NHG met € 69.900. Het controlejaar 2026 (negen maanden, herleid naar een jaar € 75.900) bevestigt dat niveau.\n- De winst van de B.V. telt bij route 1 niet mee: er gaat geen dividend naar privé (het dividend van de B.V. blijft in Kuipers Beheer). Kies je bij de rekenkeuzes route 2 (overwinst), dan telt ZIB € 26.098 overwinst mee en wordt het toetsinkomen € 95.998. Kuipers Beheer krijgt geen overwinst: korter dan 36 maanden actief.\n- Controleer de inbrengbalans in de jaarrekening 2024 van de B.V.: het ondernemingsvermogen van de eenmanszaak per 30 juni 2024 (€ 196.469) is gestort als aandelenkapitaal (€ 100) en agio (€ 196.369). Kuipers Beheer waardeert de B.V. tegen nettovermogenswaarde.",
+      algemeen: "Fictief voorbeeld: eenmanszaak ingebracht in een nieuwe B.V. onder een holding (1 juli 2024).\n\nStructuur\nS. Kuipers\n    > 100% Kuipers Beheer B.V. (opgericht 2024)\n        > 100% Kuipers Klimaattechniek B.V. (sinds 1 juli 2024; activiteiten sinds 2015)\n    > Kuipers Klimaattechniek (eenmanszaak tot en met 30 juni 2024)\n\nWaar let je op?\n- Per 1 juli 2024 is de eenmanszaak geruisloos ingebracht in Kuipers Klimaattechniek B.V. Bij de B.V. staat de start van de activiteiten op 1 maart 2015: ZIB telt de jaren van de eenmanszaak mee voor de ondernemersduur en ziet de B.V. niet als starter.\n- 2024 bestaat uit twee halve jaren: de eenmanszaak tot en met 30 juni (€ 72.349 na correcties) en het loon uit de B.V. vanaf 1 juli (€ 36.000). ZIB meldt bij alle drie de ondernemingen dat boekjaar 2024 korter is dan 12 maanden. Dat klopt: samen vormen de twee helften een volledig jaar van € 108.349.\n- Over 2025 heeft de eenmanszaak geen cijfers meer. ZIB meldt dat, maar hier is dat juist: vanaf de inbreng komt het inkomen uit de B.V. De eenmanszaak staat daarom op niet actief.\n- Het inkomen per jaar is € 144.225 (2023), € 108.349 (2024) en € 69.900 (2025: loon € 78.000 min bijtelling € 8.100). Het laatste jaar is lager dan het gemiddelde (€ 107.491), dus rekent NHG met € 69.900. Het controlejaar 2026 (negen maanden, herleid naar een jaar € 75.900) bevestigt dat niveau.\n- De winst van de B.V. telt bij route 1 niet mee: er gaat geen dividend naar privé (het dividend van de B.V. blijft in Kuipers Beheer). Kies je bij de rekenkeuzes route 2 (overwinst), dan telt ZIB € 0 overwinst mee en wordt het toetsinkomen € 69.900. Kuipers Beheer krijgt geen overwinst: korter dan 36 maanden actief.\n- Controleer de inbrengbalans in de jaarrekening 2024 van de B.V.: het ondernemingsvermogen van de eenmanszaak per 30 juni 2024 (€ 196.469) is gestort als aandelenkapitaal (€ 100) en agio (€ 196.369). Kuipers Beheer waardeert de B.V. tegen nettovermogenswaarde.",
       controles: { google: "Ja", kvk: "Ja", boekhouder: "Ja", aflos: "Ja", ubo: "Ja", big: "N.v.t.", lrk: "N.v.t." },
       boekhouder: { optie: "1", lijst: [{ naam: "Berkelland Accountants", kvk: "00009501", raAa: true }] }
     },
@@ -1750,18 +1765,24 @@ const DOSSIERS = [
     ],
     ib: {
       "2023": {
-        perOnd: { ond_lvr_helioz: { loon: 98000, bijtelling: 7800, dividend: 0 }, ond_lvr_holding: { dividend: 50000 } },
+        perOnd: {
+          ond_lvr_helioz: { loon: 98000, bijtelling: 7800, dividend: 0 },
+          ond_lvr_holding: { dividend: 50000, loon: 0 }
+        },
         box3: 64000
       },
       "2024": {
-        perOnd: { ond_lvr_helioz: { loon: 100000, bijtelling: 8000, dividend: 0 }, ond_lvr_holding: { dividend: 60000 } },
+        perOnd: {
+          ond_lvr_helioz: { loon: 100000, bijtelling: 8000, dividend: 0 },
+          ond_lvr_holding: { dividend: 60000, loon: 0 }
+        },
         box3: 71000
       },
       "2025": {
         perOnd: { ond_lvr_helioz: { loon: 0 }, ond_lvr_holding: { loon: 110000, bijtelling: 8200, dividend: 250000 } },
         box3: 268000
       },
-      "2026": { perOnd: { ond_lvr_helioz: { loon: 0 }, ond_lvr_holding: { loon: 82500, bijtelling: 6150 } } }
+      "2026": { perOnd: { ond_lvr_helioz: { loon: 0 }, ond_lvr_holding: { loon: 82500, bijtelling: 6150, dividend: 0 } } }
     },
     organogram: {
       knopen: [
@@ -3433,18 +3454,27 @@ const DOSSIERS = [
     ],
     ib: {
       "2023": {
-        perOnd: { ond_zm_trading: { loon: 117000, bijtelling: 9800, dividend: 0 }, ond_zm_beheer: { dividend: 40000 } },
+        perOnd: {
+          ond_zm_trading: { loon: 117000, bijtelling: 9800, dividend: 0 },
+          ond_zm_beheer: { dividend: 40000, loon: 0 }
+        },
         box3: 38000
       },
       "2024": {
-        perOnd: { ond_zm_trading: { loon: 123000, bijtelling: 9800, dividend: 0 }, ond_zm_beheer: { dividend: 40000 } },
+        perOnd: {
+          ond_zm_trading: { loon: 123000, bijtelling: 9800, dividend: 0 },
+          ond_zm_beheer: { dividend: 40000, loon: 0 }
+        },
         box3: 41000
       },
       "2025": {
-        perOnd: { ond_zm_trading: { loon: 129000, bijtelling: 9800, dividend: 0 }, ond_zm_beheer: { dividend: 50000 } },
+        perOnd: {
+          ond_zm_trading: { loon: 129000, bijtelling: 9800, dividend: 0 },
+          ond_zm_beheer: { dividend: 50000, loon: 0 }
+        },
         box3: 47000
       },
-      "2026": { perOnd: { ond_zm_trading: { loon: 135000, bijtelling: 9800 }, ond_zm_beheer: { dividend: 50000 } } }
+      "2026": { perOnd: { ond_zm_trading: { loon: 135000, bijtelling: 9800 }, ond_zm_beheer: { dividend: 50000, loon: 0 } } }
     },
     organogram: {
       knopen: [
@@ -3460,7 +3490,7 @@ const DOSSIERS = [
     beleidsinvoer: { LLOYDS: { sector: "toegestaan" } },
     weergave: "viiz",
     notities: {
-      algemeen: "Fictief voorbeeld: boekjaar 1 juli t/m 30 juni; visgroothandel met een Belgische en een Deense dochter (80%, negatief vermogen).\n\nStructuur\nM.A. Zeeman\n    > 100% Zeeman Beheer B.V.\n        > 100% Noordzee Seafood Trading B.V. (geconsolideerde jaarrekening)\n            > 100% Noordzee Seafood Belgium BV (België, geconsolideerd)\n            > 80% Noordzee Seafood Danmark ApS (Denemarken, geconsolideerd; 20% bij L. Mortensen)\nBoekjaar van alle vennootschappen: 1 juli t/m 30 juni.\n\nWaar let je op?\n- Alle vennootschappen hebben een boekjaar van 1 juli tot en met 30 juni. In ZIB hoort een boekjaar bij het jaar waarin het eindigt, met de echte begin- en einddatum ingevuld: jaar 2025 is het boekjaar 2024/2025 (1 juli 2024 tot en met 30 juni 2025). Het boekjaar 2025/2026 is al definitief en dient als controlejaar. Vraag de rekenexpert welke periode daarna nog met tussentijdse cijfers moet worden onderbouwd.\n- Het DGA-salaris gaat elk jaar per 1 juli omhoog. Daardoor wijkt het loon in de jaarrekening af van het loon in de IB-aangifte: in de jaarrekening 2024/2025 staat € 126.000, in de IB-aangifte 2025 € 129.000 (een half jaar € 126.000 en een half jaar € 132.000 per jaar).\n- Noordzee Seafood Danmark heeft sinds 2022/2023 een negatief eigen vermogen (-€ 187.589 op 30 juni 2025). Noordzee Seafood Trading heeft een achtergestelde lening van € 300.000 verstrekt en een steunverklaring afgegeven. Zij neemt het hele negatieve vermogen voor haar rekening, ook het deel van de bedrijfsleider (20%): in haar eigen balans staat een voorziening van € 187.589 onder de overige voorzieningen. In de geconsolideerde balans is het aandeel derden daarom nul (op 30 juni 2022 nog € 4.800).\n- Noordzee Seafood Trading staat in ZIB met de geconsolideerde cijfers (omzet 2024/2025 € 29.180.000); de Belgische en de Deense dochter staan op \"geconsolideerd\". De leveringen aan de dochters (€ 4.950.000), de rekening-courantposities en de lening aan Denemarken vallen weg. Bij de buitenlandse dochters staan land en belastingplichtig ingevuld: België rekent 20% vennootschapsbelasting over de eerste € 100.000 en 25% daarboven (2024/2025: € 41.300 over € 185.200), Denemarken 22%. De Deense verliezen zijn in Denemarken verrekenbaar, niet in Nederland. Onder NHG keurt ZIB de buitenlandse vennootschappen af (Buitenland: niet akkoord).\n- Lloyds hanteert voor deze productroute een maximum van vier geregistreerde ondernemingen, inclusief dochters. Dit dossier telt er vier. Bij deze groepsstructuur bepaalt een door Lloyds geaccepteerde rekenexpert het inkomen met een inkomensverklaring. In het dossier ontbreekt die verklaring. De uitkomst bij Lloyds blijft daarom open. De expert moet het kalenderjaarloon uit de IB-aangifte aansluiten op de gebroken boekjaren en de positie van de buitenlandse dochters beoordelen.",
+      algemeen: "Fictief voorbeeld: boekjaar 1 juli t/m 30 juni; visgroothandel met een Belgische en een Deense dochter (80%, negatief vermogen).\n\nStructuur\nM.A. Zeeman\n    > 100% Zeeman Beheer B.V.\n        > 100% Noordzee Seafood Trading B.V. (geconsolideerde jaarrekening)\n            > 100% Noordzee Seafood Belgium BV (België, geconsolideerd)\n            > 80% Noordzee Seafood Danmark ApS (Denemarken, geconsolideerd; 20% bij L. Mortensen)\nBoekjaar van alle vennootschappen: 1 juli t/m 30 juni.\n\nWaar let je op?\n- Alle vennootschappen hebben een boekjaar van 1 juli tot en met 30 juni. In ZIB hoort een boekjaar bij het jaar waarin het eindigt, met de echte begin- en einddatum ingevuld: jaar 2025 is het boekjaar 2024/2025 (1 juli 2024 tot en met 30 juni 2025). Het boekjaar 2025/2026 is al definitief en dient als controlejaar. Vraag de rekenexpert welke periode daarna nog met tussentijdse cijfers moet worden onderbouwd.\n- Het DGA-salaris gaat elk jaar per 1 juli omhoog. Daardoor wijkt het loon in de jaarrekening af van het loon in de IB-aangifte: in de jaarrekening 2024/2025 staat € 126.000, in de IB-aangifte 2025 € 129.000 (een half jaar € 126.000 en een half jaar € 132.000 per jaar).\n- Noordzee Seafood Danmark heeft sinds 2022/2023 een negatief eigen vermogen (-€ 187.589 op 30 juni 2025). Noordzee Seafood Trading heeft een achtergestelde lening van € 300.000 verstrekt en een steunverklaring afgegeven. Zij neemt het hele negatieve vermogen voor haar rekening, ook het deel van de bedrijfsleider (20%): in haar eigen balans staat een voorziening van € 187.589 onder de overige voorzieningen. In de geconsolideerde balans is het aandeel derden daarom nul (op 30 juni 2022 nog € 4.800).\n- Noordzee Seafood Trading staat in ZIB met de geconsolideerde cijfers (omzet 2024/2025 € 29.180.000); de Belgische en de Deense dochter staan op \"geconsolideerd\". De leveringen aan de dochters (€ 4.950.000), de rekening-courantposities en de lening aan Denemarken vallen weg. Bij de buitenlandse dochters staan land en belastingplichtig ingevuld: België rekent 20% vennootschapsbelasting over de eerste € 100.000 en 25% daarboven (2024/2025: € 41.300 over € 185.200), Denemarken 22%. De Deense verliezen zijn in Denemarken verrekenbaar, niet in Nederland. Onder NHG keurt ZIB de buitenlandse vennootschappen af (Buitenland: niet akkoord).\n- Lloyds hanteert voor deze productroute een maximum van vier geregistreerde ondernemingen, inclusief dochters. Dit dossier telt er vier. De inkomensanalyse geeft op basis van de zakelijke jaarinkomens een ZIB-indicatie van € 123.000. Voor de aanvraag sluit een door Lloyds geaccepteerde rekenexpert het kalenderjaarloon uit de IB-aangifte aan op de gebroken boekjaren en beoordeelt deze de positie van de buitenlandse dochters.",
       controles: { google: "Ja", kvk: "Ja", boekhouder: "Ja", aflos: "Ja", ubo: "Ja", big: "N.v.t.", lrk: "N.v.t." },
       boekhouder: { optie: "1", lijst: [{ naam: "Pierkade Accountants", kvk: "00009541", raAa: true }] }
     },
@@ -3769,18 +3799,29 @@ const DOSSIERS = [
     ],
     ib: {
       "2023": {
-        perOnd: { ond_hs_praktijk: { loon: 155000, bijtelling: 8900, dividend: 0 }, ond_hs_holding: { dividend: 40000 } },
+        perOnd: {
+          ond_hs_praktijk: { loon: 155000, bijtelling: 8900, dividend: 0 },
+          ond_hs_holding: { dividend: 40000, loon: 0 }
+        },
         box3: 85000
       },
       "2024": {
-        perOnd: { ond_hs_praktijk: { loon: 160000, bijtelling: 9200, dividend: 0 }, ond_hs_holding: { dividend: 50000 } },
+        perOnd: {
+          ond_hs_praktijk: { loon: 160000, bijtelling: 9200, dividend: 0 },
+          ond_hs_holding: { dividend: 50000, loon: 0 }
+        },
         box3: 92000
       },
       "2025": {
-        perOnd: { ond_hs_praktijk: { loon: 165000, bijtelling: 9500, dividend: 0 }, ond_hs_holding: { dividend: 60000 } },
+        perOnd: {
+          ond_hs_praktijk: { loon: 165000, bijtelling: 9500, dividend: 0 },
+          ond_hs_holding: { dividend: 60000, loon: 0 }
+        },
         box3: 98000
       },
-      "2026": { perOnd: { ond_hs_praktijk: { loon: 127500, bijtelling: 7300 }, ond_hs_holding: { dividend: 60000 } } }
+      "2026": {
+        perOnd: { ond_hs_praktijk: { loon: 127500, bijtelling: 7300 }, ond_hs_holding: { dividend: 60000, loon: 0 } }
+      }
     },
     organogram: {
       knopen: [

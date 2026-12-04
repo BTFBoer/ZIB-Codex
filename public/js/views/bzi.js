@@ -5,6 +5,7 @@
 import { esc, fmt, naamAanvrager, num, isIngevuld, getPath } from '../util.js';
 import { lijst } from '../state.js';
 import { bepaalJaren } from '../engine/index.js';
+import { geldExact, rekenbedragLabel } from './uitkomst.js';
 import { dividendVolgensBelang } from '../engine/aandelenwijziging.js';
 import { RECHTSVORMEN, soortOndernemer, BEROEPSGROEPEN, SOORTEN, kaderLabel } from '../engine/kaders.js';
 import { DOSSIER_STATUSSEN, JAAR_STATUSSEN } from '../schema/fields.js';
@@ -79,7 +80,7 @@ function navKnoppen(d, stap, ondId) {
 // ---------------------------------------------------------------------------
 // Schil
 // ---------------------------------------------------------------------------
-export function bziKop(d, r) {
+export function bziKop(d, r, rekenscherm = false) {
   if (r.inkomensanalyse) {
     return `<div class="bzi-kop" id="dossierkop">
       <div class="bzi-kop-naam"><b>${esc(naamAanvrager(d.aanvrager))}</b>
@@ -95,7 +96,11 @@ export function bziKop(d, r) {
   let bedragTekst = isNul ? '€ 0' : fmt.eur(r.vastgesteld);
   let sub = '';
   if (isNul) { label = '0-verklaring'; sub = r.nul?.maandlastCorrectie ? `${r.nul.risicoOpen ? 'Voorlopige maandlastcorrectie' : 'Maandlastcorrectie'} € ${fmt.getal(r.nul.maandlastCorrectie)} per maand` : ''; }
-  else if (r.bron === 'open') {
+  else if (rekenscherm && Number.isFinite(r.rekenuitkomst?.bedrag)) {
+    label = 'Berekend toetsinkomen';
+    bedragTekst = geldExact(r.rekenuitkomst.bedrag);
+    sub = rekenbedragLabel(r);
+  } else if (r.bron === 'open') {
     label = 'Toetsinkomen'; bedragTekst = 'Nog niet vastgesteld';
     sub = r.bronpunten?.[0]?.tekst || r.bedrijfsverloop?.[0]?.tekst || 'Controleer de onderbouwing in Fiattering.';
   }
@@ -193,7 +198,7 @@ export function renderBZI(d, stap, ondId, r, gedeeld = {}) {
     default: inhoud = stapAlgemeen(d, r);
   }
   const toonNotities = !ui.notitiesVerborgen && !['notities', 'berekening', 'samenvatting', 'rapport', 'fiat'].includes(s);
-  return `${bziKop(d, r)}
+  return `${bziKop(d, r, ['berekening', 'samenvatting'].includes(s))}
     <div class="bzi${toonNotities ? '' : ' zonder-notities'}">
       ${zijbalk(d, s, id, r, gedeeld.ontbrekend || 0)}
       <section class="bzi-inhoud" id="tabinhoud">${dossierWerkbalk(dossierTabs[s] || 'Dossier', { toonTitel: false })}${inhoud}${dossierTabs[s] ? '' : navKnoppen(d, s, id)}</section>

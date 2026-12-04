@@ -125,6 +125,9 @@ export function voorbeeldGetijwerk() {
     id:id('licenties'), naam:'Weidekroon Licenties B.V.', rechtsvorm:'BV', kvk:'00005714', startdatum:'2024-07-01',
     activiteit:'Exploitatie van ontwerpsoftware via licenties aan externe machinebouwers', sbi:'58.29 Uitgeverijen van software',
     adres:'Oefenhof 3, 0000 ZZ Oefenhaven', perioden:rechtenPerioden, aandeelhouders:prive,
+    ibKalender: {
+      2024: { loon: 0, dividend: 0 }, 2025: { loon: 0, dividend: 0 }, 2026: { loon: 0, dividend: 6000 },
+    },
     opening:{liquide:15000,ev:{evKapitaal:15000}},
     jaren: {
       2025: {
@@ -169,7 +172,7 @@ export function voorbeeldGetijwerk() {
       'De € 9.000 voorbeloning zit in het ROW-totaal van de aanvrager over 2024. De vermelding bij de ontwerp-B.V. specificeert dezelfde vergoeding. Het DGA-loon van € 5.400 betreft de drie volgende maanden.',
       `De jaarrekening 2025 van Getijwerk Beheer bevat ${euro(model.ond.get(TOP).res[2025].fr.dnVerkoopResultaat)} verkoopresultaat. Onderscheid dit incidentele resultaat van de terugkerende dividendstroom. In 2024 is het belang in Planning 100%, in 2025 40%.`,
       'Vergelijk de facturen voor managementdiensten tussen de twee divisieholdings en hun dochters. De tegenposten verdwijnen in de consolidatie binnen de subgroep. Het belang van externe aandeelhouders in Getijwerk Keuring bedraagt 20%.',
-      `De uitkomst bij opening van de ABN AMRO-berekening luidt ‘${hoofduitkomst(zib).tekst}’. Gebruik de administratieve specificatie van Weidekroon Licenties B.V. voor de uitsplitsing van de jaarrekening 2024/2025. De zes maanden in 2024 en de twaalf maanden in 2025 hebben elk een eigen winst-en-verliesrekening en eindbalans. Controleer daarna het effect op de inkomensanalyse.`,
+      `De ABN AMRO-berekening geeft een voorlopig toetsinkomen van ${hoofduitkomst(zib, { berekend: true }).tekst}. Gebruik de administratieve specificatie van Weidekroon Licenties B.V. voor de uitsplitsing van de jaarrekening 2024/2025. De zes maanden in 2024 en de twaalf maanden in 2025 hebben elk een eigen winst-en-verliesrekening en eindbalans. Controleer daarna het effect op de inkomensanalyse.`,
     ],
   };
 }

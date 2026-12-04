@@ -11,9 +11,11 @@ import { documentOverzicht } from '../schema/documenten.js';
 import { kernPunten, toelichtingRijen } from '../toelichting.js';
 import { pil, STATUS_TEKST, icoon } from './ui.js';
 import { renderTrace } from './trace-view.js';
-import { inkomensTabel, kengetallenTabel, methodenTabel, ondernemingenMatrix, weergaveOpties, stip } from './dossier.js';
-import { analyseBedragVoorDossier } from './rekenwerkruimte.js';
-import { geldExact, hoofduitkomst } from './uitkomst.js';
+import { kengetallenTabel, ondernemingenMatrix, weergaveOpties, stip } from './dossier.js';
+import { analyseBedragVoorDossier, analyseUitkomst } from './rekenwerkruimte.js';
+import { renderInkomenTabel } from './rekenuitkomst.js';
+import { beleidUitkomst } from './beleid.js';
+import { geldExact, hoofduitkomst, rekenbedragLabel } from './uitkomst.js';
 import { geldverstrekkerNaam } from '../dossierbeleid.js';
 import { CONTROLES } from './formats.js';
 import { ui, ordeJarenOverzicht, ingeklapt } from './uistate.js';
@@ -25,6 +27,40 @@ import { overwinstBlok } from './overwinst.js';
 const kv = (paren) => `<dl class="kv">${paren.filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
 const pre = (t) => (t ? `<pre class="notitie">${esc(t)}</pre>` : '<p class="dempen">Niet ingevuld.</p>');
 const gevuld = (t) => String(t ?? '').trim() !== '';
+
+const analyseDisclaimer = [
+  'De berekende toetsinkomens zijn indicaties van mogelijk door de geldverstrekkers te hanteren zakelijke inkomens. Geldverstrekkers stellen bij een aanvraag altijd het inkomen zelf vast en kunnen - zelfs substantieel - afwijken van de berekende toetsinkomens. Voorwaarden, beoordelingsrichtlijnen en acceptatiekaders van geldverstrekkers zijn voortdurend aan veranderingen onderhevig, welke (nog) niet bekend kunnen zijn of nog niet in de systemen zijn doorgevoerd bij het maken van de berekeningen. Er is geen informatie- of documentencontrole uitgevoerd. De Inkomensanalyse wordt opgesteld op basis van de door Opdrachtgever aangeleverde informatie en documenten. Opdrachtnemer is nimmer aansprakelijk voor afwijkingen, fouten of onvolledigheden bij de berekende inkomens of de gevolgen daarvan.',
+  'De berekende inkomens en overige informatie zijn indicatief en als richtlijn bedoeld en er kunnen geen rechten aan worden ontleend.',
+];
+
+function analyseRapport(d) {
+  const uitkomsten = vergelijkKaders(d);
+  const geld = (waarde) => Number.isFinite(waarde) ? esc(geldExact(waarde)) : '—';
+  const rijen = uitkomsten.map((x) => {
+    const [waarde, toelichting] = analyseUitkomst(d, x);
+    const berekend = Number.isFinite(waarde);
+    const bedrag = berekend ? geld(waarde) : esc(waarde);
+    const weging = x.perRekenwijze?.rijen.find((w) => w.toegepast);
+    return `<tr data-analysekader="${esc(x.id)}"><th scope="row">${esc(x.kort)}${weging ? `<small>Weging ${esc(weging.label)}</small>` : ''}</th>
+      <td class="num" data-kop="Box 1">${geld(x.rekenuitkomst?.box1)}</td><td class="num" data-kop="Box 2">${geld(x.rekenuitkomst?.box2)}</td>
+      <td class="num" data-kop="Jaarinkomen"><strong>${berekend && x.status === 'niet_akkoord' ? `<del>${bedrag}</del>` : bedrag}</strong></td>
+      <td>${x.fout ? 'Rekenfout' : esc(STATUS_TEKST[x.status] || '')}${toelichting ? `<small>${esc(toelichting)}</small>` : ''}</td></tr>`;
+  }).join('');
+  const onderbouwing = uitkomsten.map((x) => {
+    const uitleg = x.fout ? [x.fout] : [...new Set([...(x.nok || []), ...(x.toelichtingen || []), ...(x.stappen || [])])];
+    const alternatieven = (x.perRekenwijze?.rijen || []).filter((w) => !w.toegepast && w.aangeboden && Number.isFinite(w.bedrag));
+    const basis = [x.versie, x.rekenuitkomst?.boxBron].filter(Boolean).join(' · ');
+    const uitlegVerdeling = [x.rekenuitkomst?.verdeling, x.rekenuitkomst?.toelichting].filter(Boolean).join(' ');
+    const bank = x.beleid?.bewijs ? `<p>Inkomensverklaring · ${geld(x.beleid.bewijsBedrag)}${x.beleid.bedrag !== x.beleid.bewijsBedrag ? ` · na toetsing ${geld(x.beleid.bedrag)}` : ''}</p>` : '';
+    return `<section class="rapport-kaderuitleg"><h3>${esc(x.kort)}</h3>${basis ? `<p class="dempen klein">${esc(basis)}</p>` : ''}${uitlegVerdeling ? `<p>${esc(uitlegVerdeling)}</p>` : ''}${bank}
+      ${alternatieven.length ? `<ul>${alternatieven.map((w) => `<li>Alternatieve weging ${esc(w.label)} · ${geld(w.bedrag)}</li>`).join('')}</ul>` : ''}
+      ${uitleg.length ? `<ul>${uitleg.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</section>`;
+  }).join('');
+  const overzicht = `<div class="scroll" data-inkomensanalyse><table class="tabel rapport-analysetabel" aria-label="Indicatief toetsinkomen per geldverstrekker">
+    <thead><tr><th scope="col">Toetskader</th><th scope="col" class="num">Box 1</th><th scope="col" class="num">Box 2</th><th scope="col" class="num">Jaarinkomen</th><th scope="col">Oordeel</th></tr></thead>
+    <tbody>${rijen}</tbody></table></div>`;
+  return { overzicht, onderbouwing };
+}
 
 function financieleTabel(ond, r, soort) {
   const jaren = ordeJarenOverzicht(r.C ? [...r.T, r.C] : [...r.T]);
@@ -120,6 +156,15 @@ function inkomensVerloop(d, r) {
 
 /** De kern bovenaan: de uitkomst, de belangrijkste gegevens en de aandachtspunten. */
 function beleidsconclusie(r) {
+  const resultaat = r.rekenuitkomst;
+  if (Number.isFinite(resultaat?.bedrag)) {
+    const regels = [`${rekenbedragLabel(r)} · ${geldExact(resultaat.bedrag)}.`];
+    if (r.status === 'niet_akkoord') regels.push('Buiten het kader. Voorwaarden niet akkoord.');
+    if (r.beleid?.bewijs) regels.push(`Geregistreerde inkomensverklaring · ${geldExact(r.beleid.bewijs.bedrag)}${r.beleid.bedrag !== r.beleid.bewijs.bedrag ? ` · na toetsing ${geldExact(r.beleid.bedrag)}` : ''}.`);
+    else if (r.bron === 'afwijkend' && Number.isFinite(r.vastgesteld)) regels.push(`Afwijkende vaststelling · ${geldExact(r.vastgesteld)}.`);
+    else if (r.bron === 'open') regels.push('De afgifte staat open.');
+    return regels.join(' ');
+  }
   const u = hoofduitkomst(r);
   if (u.soort === 'bewijs') return `Uitkomst op basis van bewijsstuk: ${u.tekst}. Ter beoordeling door de geldverstrekker.`;
   if (u.soort === 'indicatie') return `${u.label}: ${u.tekst}. Het definitieve toetsinkomen volgt uit de beoordeling.`;
@@ -130,36 +175,14 @@ function kernBlok(d, r, kader) {
   const isNul = d.soort === 'NUL';
   const a = d.aanvrager || {};
   const f = d.fiat || {};
-  const ink = r.inkomen || {};
-  let label = r.status === 'akkoord' ? 'Vastgesteld zakelijk inkomen' : 'Voorlopige inkomensuitkomst';
-  let zin = '';
-  if (isNul) {
-    label = '0-verklaring';
-    zin = r.nul?.conclusie || '';
-  } else if (hoofduitkomst(r).soort === 'open') {
-    label = 'Toetsinkomen nog te bepalen';
-    zin = hoofduitkomst(r).label + '.';
-  } else if (r.beleid && r.bron === 'geen') {
-    label = 'Buiten het toetskader';
-    zin = 'De aanvraag voldoet niet aan de voorwaarden van deze route.';
-  } else if (r.beleid) {
-    label = r.beleid.bewijs ? 'Uitkomst op basis van bewijsstuk' : 'Voorlopige rekenindicatie';
-    zin = `${hoofduitkomst(r).label}. Ter beoordeling volgens de route van de geldverstrekker.`;
-  } else if (r.bron === 'geen') {
-    zin = `Er kan geen zakelijk inkomen worden afgegeven (${hoofduitkomst(r).label.toLowerCase()}).`;
-  } else if (r.familie === 'ABN' && hoofduitkomst(r).soort === 'abn-model') {
-    const model = r.inkomen.abnVaststelling;
-    const verticaal = model.methode === 'verticaal';
-    const ander = verticaal ? model.horizontaal : model.verticaal;
-    zin = `Vastgesteld met de ${verticaal ? 'verticale' : 'horizontale'} methode van ABN AMRO. Toetsinkomen Woonbeleid ${fmt.eur(r.toetsinkomen)}; ${verticaal ? 'horizontaal' : 'verticaal'} ${Number.isFinite(ander) ? geldExact(ander) : 'niet te berekenen'}.`;
-  } else if (r.bron === 'afwijkend') {
-    label = r.status === 'akkoord' ? 'Afwijkend inkomen (gemotiveerd)' : 'Voorgesteld afwijkend inkomen';
-    zin = `Berekend inkomen ${fmt.eur(r.berekend)}; afgegeven wordt het gemotiveerde afwijkende inkomen.`;
-  } else if (r.familie === 'ABN' && r.toetsinkomen !== r.berekend) {
-    zin = `Berekend inkomen (BZI). Toetsinkomen Woonbeleid ${fmt.eur(r.toetsinkomen)}.`;
-  } else if (num(ink.box2) > 0) {
-    zin = `Box 1 ${fmt.eur(ink.box1)} en box 2 ${fmt.eur(ink.box2)}.`;
-  }
+  const resultaat = r.rekenuitkomst;
+  const indicatie = !isNul && Number.isFinite(resultaat?.bedrag);
+  const uitkomst = hoofduitkomst(r);
+  const label = indicatie ? rekenbedragLabel(r) : uitkomst.label;
+  const zin = isNul ? r.nul?.conclusie : [resultaat?.boxBron, resultaat?.verdeling, resultaat?.toelichting].filter(Boolean).join(' · ');
+  const bewijs = r.beleid?.bewijs && Number.isFinite(r.beleid.bedrag);
+  const afwijkend = r.bron === 'afwijkend' && Number.isFinite(r.vastgesteld);
+  const berekendBedrag = esc(indicatie ? geldExact(resultaat.bedrag) : uitkomst.tekst);
   const punten = kernPunten(d, r);
   const zichtbaar = punten.slice(0, PUNT_MAX);
   const rest = punten.length - zichtbaar.length;
@@ -169,7 +192,9 @@ function kernBlok(d, r, kader) {
   return `<section class="kern" id="rap-kern" aria-label="Kern van het rapport" data-beoordelingskader="${esc(r.kader)}">
     <div class="kern-uitkomst ${esc(r.status)}">
       <div class="kern-label">${esc(label)}</div>
-      <div class="bedrag-groot">${esc(hoofduitkomst(r).tekst)}</div>
+      <div class="bedrag-groot">${indicatie && r.status === 'niet_akkoord' ? `<del>${berekendBedrag}</del>` : berekendBedrag}</div>
+      ${indicatie && Number.isFinite(resultaat.box1) && Number.isFinite(resultaat.box2) ? `<p class="rapport-boxen"><span>Box 1 <b>${esc(geldExact(resultaat.box1))}</b></span> <span>Box 2 <b>${esc(geldExact(resultaat.box2))}</b></span></p>` : ''}
+      ${indicatie && (bewijs || afwijkend) ? `<p>${bewijs ? 'Geregistreerde inkomensverklaring' : 'Afwijkende vaststelling'} <strong>${esc(geldExact(bewijs ? r.beleid.bewijs.bedrag : r.vastgesteld))}</strong>${bewijs && r.beleid.bedrag !== r.beleid.bewijs.bedrag ? ` · na toetsing ${esc(geldExact(r.beleid.bedrag))}` : ''}</p>` : ''}
       <div class="kern-oordeel">${pil(r.status, r.beleid && r.status === 'akkoord' ? 'Ter beoordeling' : undefined)} <span class="rapport-fiatstatus">${esc(status)}</span></div>
       ${zin ? `<p>${esc(zin)}</p>` : ''}
       ${r.beleid ? '' : `<p class="dempen klein">Geldig voor bindende offertes uitgebracht tot en met ${esc(fmt.datumLang(r.geldigTot))}.</p>`}
@@ -210,9 +235,13 @@ function bouwRapport(d, r, modus) {
       ['Conclusie', n.conclusie],
       ['Bijlagen', n.bijlagen],
     ].filter(([, waarde]) => gevuld(waarde));
-    const hoofdstukken = [{ key: 'inkomen', nr: '1', titel: 'Uitkomsten per toetskader', html: methodenTabel(d, r, { kop: false }) }];
+    const { overzicht, onderbouwing } = analyseRapport(d);
+    const hoofdstukken = [
+      { key: 'inkomen', nr: '1', titel: 'Uitkomsten per toetskader', html: overzicht },
+      { key: 'kaders', nr: '2', titel: 'Onderbouwing per toetskader', html: onderbouwing },
+    ];
     if (toelichting.length) hoofdstukken.push({
-      key: 'toelichting', nr: '2', titel: 'Toelichting',
+      key: 'toelichting', nr: '3', titel: 'Toelichting',
       html: toelichting.map(([label, waarde]) => `<h3>${esc(label)}</h3>${pre(waarde)}`).join(''),
     });
     return {
@@ -266,7 +295,7 @@ function bouwRapport(d, r, modus) {
       && (kader.box2?.model === 'NHG' ? ['route2', 'combinatie'].includes(d.instellingen?.box2Route) : x.box2.overwinstMeenemen))
       .map((x) => `<h3>Overwinst en dubbele balanstoets: ${esc(x.naam)}</h3>${overwinstBlok(d, r, x, { bewerken: false })}`).join('');
     const geldstromen = uitgebreid && r.inkomen?.geldstromen?.length ? geldstromenTabel(r, r.inkomen.geldstromen) : '';
-    voeg('inkomen', 'Inkomensvaststelling', `${inkomensVerloop(d, r)}${inkomensTabel(d, r)}
+    voeg('inkomen', 'Inkomensvaststelling', `${inkomensVerloop(d, r)}${renderInkomenTabel(d, r, { links: false })}${r.beleid ? beleidUitkomst(d, r) : ''}
       ${toelichtingTabel(r)}
       ${r.inkomen?.stappen?.length ? `<ul class="rapport-stappen">${r.inkomen.stappen.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
       <h3>Uitgangspunten van de berekening</h3>
@@ -345,7 +374,7 @@ function bouwRapport(d, r, modus) {
   // ---- 6. Conclusie en beoordeling ------------------------------------------------------------
   const zakelijk = isNul
     ? `<p><b>${esc(r.nul.conclusie)}</b></p>`
-    : r.beleid ? `<p>${esc(beleidsconclusie(r))}</p>`
+    : r.beleid || Number.isFinite(r.rekenuitkomst?.bedrag) ? `<p>${esc(beleidsconclusie(r))}</p>`
     : r.bron === 'geen'
       ? '<p><b>Er kan géén zakelijk inkomen worden afgegeven.</b></p>'
       : r.bron === 'open' ? '<p>Het toetsinkomen staat open. Bekijk de onderbouwing bij Fiattering.</p>'
@@ -362,7 +391,7 @@ function bouwRapport(d, r, modus) {
       ['Eerste fiatteur', esc(f.eerste?.naam || d.behandelaar || '')],
       r.beleid ? null : ['Geldig tot', esc(fmt.datum(r.geldigTot))],
       ['KYC', n.kyc ? 'Ja' : 'Nee'],
-      r.beleid ? null : [isNul ? '0-inkomen' : `Berekend inkomen${kader.nhg ? ' (NHG)' : ' (zonder NHG)'}`, esc(isNul ? '€ 0' : fmt.eur(r.berekend))],
+      isNul ? ['0-inkomen', '€ 0'] : Number.isFinite(r.rekenuitkomst?.bedrag) ? ['Berekend toetsinkomen', esc(geldExact(r.rekenuitkomst.bedrag))] : null,
       !isNul && afw.actief ? ['Afwijkend inkomen', esc(fmt.eur(num(afw.bedrag)))] : null,
       r.rc?.maandlast ? ['Maandlast R/C directie', esc(fmt.eur(r.rc.maandlast))] : null,
     ])}
@@ -443,6 +472,7 @@ export function renderRapport(d, r, modus = ui.rapportModus, gebouwd = bouwRappo
     </header>
     ${kern}
     ${hoofdstukken.map(hoofdstukHTML).join('')}
+    ${r.inkomensanalyse ? `<footer class="rapport-disclaimer" aria-labelledby="rap-disclaimer"><h2 id="rap-disclaimer">Disclaimer</h2>${analyseDisclaimer.map((p) => `<p>${esc(p)}</p>`).join('')}</footer>` : ''}
   </article>`;
 }
 
@@ -484,7 +514,8 @@ export function dossierNotitiesTekst(d, r) {
   const regels = [];
   if (r.inkomensanalyse) {
     regels.push('Inkomensanalyse', `Aanvrager\t${naamAanvrager(d.aanvrager)}`, '', 'Uitkomsten per toetskader');
-    for (const x of vergelijkKaders(d)) regels.push(`${x.kort}\t${analyseBedragVoorDossier(d, x)}\t${STATUS_TEKST[x.status] || ''}`);
+    regels.push('Toetskader\tBox 1\tBox 2\tJaarinkomen\tOordeel');
+    for (const x of vergelijkKaders(d)) regels.push([x.kort, geldExact(x.rekenuitkomst?.box1), geldExact(x.rekenuitkomst?.box2), analyseBedragVoorDossier(d, x), STATUS_TEKST[x.status] || ''].join('\t'));
     if (n.algemeen) regels.push('', 'Toelichting', n.algemeen);
     if (n.conclusie) regels.push('', 'Conclusie', n.conclusie);
     return regels.join('\n');
@@ -533,7 +564,7 @@ export function dossierNotitiesTekst(d, r) {
     regels.push(!r.beleid && d.afwijkend?.actief ? `Afwijkend inkomen ${fmt.eur(num(d.afwijkend.bedrag))}: ${d.afwijkend.motivatie || ''}` : 'Geen handmatige wijzigingen.');
     regels.push('');
     regels.push('Zakelijk inkomen');
-    regels.push(r.beleid ? beleidsconclusie(r)
+    regels.push(r.beleid || Number.isFinite(r.rekenuitkomst?.bedrag) ? beleidsconclusie(r)
       : r.bron === 'geen' ? 'Er kan géén zakelijk inkomen worden afgegeven.' : r.bron === 'open' ? 'Het toetsinkomen staat open.' : `Het zakelijk inkomen bedraagt ${fmt.eur(r.vastgesteld, 2)}`);
   }
   if (n.priveTekst) { regels.push('', 'Financiële informatie ondernemer in privé', n.priveTekst); }

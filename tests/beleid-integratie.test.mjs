@@ -13,7 +13,7 @@ test('Beleid: dezelfde fictieve cijfers leveren verschillende herleidbare bedrag
   assert.equal(v.beleid.indicatie, 91900);
   assert.equal(i.beleid.indicatie, 95500);
   assert.ok(v.trace.secties.some((s) => s.groep === 'inkomen' && s.titel.includes('Venn')));
-  assert.match(renderDossier(voorbeeld('VENN'), 'rapport', '', v), /Voorlopige rekenindicatie/);
+  assert.match(renderDossier(voorbeeld('VENN'), 'rapport', '', v), /Indicatie volgens toetskader[\s\S]*91\.900/);
   assert.match(renderToetskaders(), /data-beleid-zoek/);
 });
 
@@ -28,7 +28,9 @@ test('Beleid: Rabobank-indicatie blijft apart van een ontbrekende of geregistree
   assert.equal(r.bron, 'verklaring');
   assert.equal(r.beleid.bedrag, 91000);
   assert.equal(r.beleid.indicatie, 91050);
-  assert.match(renderDossier(d, 'rapport', '', r), /Eigen rekenindicatie<\/b> € 91\.050/);
+  const rapport = renderDossier(d, 'rapport', '', r);
+  assert.match(rapport, /Indicatie volgens toetskader[\s\S]*91\.050/);
+  assert.match(rapport, /Geregistreerde verklaring · € 91\.000/);
   d.beleidsinvoer.RABO.ikvDatum = '2026-11-31';
   assert.equal(bereken(d).beleid.bedrag, null);
 });

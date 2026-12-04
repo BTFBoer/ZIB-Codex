@@ -157,10 +157,11 @@ export function vergelijkAbnBronmodel(d, ctx, analyses, st, dga, zeggenschap, ov
   const verticaal = ibOndernemingen.length ? null : rond2(Math.min(verticaalGemiddeld, verticaalLaatste));
   const horizontaal = rond2(dga.toetsinkomen + overigeInkomsten + uitgekeerd + nietUitgekeerd);
   const verdeling = (totaal, box1) => ({ box1: rond2(box1), box2: rond2(totaal - rond2(box1)) });
-  const uniekeKolom = verticaalGemiddeld !== verticaalLaatste || rond2(box1Gemiddeld) === rond2(box1Laatste);
+  const gelijkeKolommen = verticaalGemiddeld === verticaalLaatste && rond2(box1Gemiddeld) !== rond2(box1Laatste);
   const boxen = {
     horizontaal: verdeling(horizontaal, dga.toetsinkomen + overigeInkomsten),
-    verticaal: verticaal !== null && uniekeKolom ? verdeling(verticaal, verticaalGemiddeld <= verticaalLaatste ? box1Gemiddeld : box1Laatste) : null,
+    verticaal: verticaal === null ? null : { ...verdeling(verticaal, verticaalGemiddeld <= verticaalLaatste ? box1Gemiddeld : box1Laatste),
+      ...(gelijkeKolommen ? { verdeling: 'Beide bronkolommen hebben hetzelfde totaal. De boxverdeling volgt het gemiddelde van de toetsjaren.' } : {}) },
   };
   return { perJaar, open: [], boxen, dga: dga.toetsinkomen, overigeInkomsten, uitgekeerd: rond2(uitgekeerd), nietUitgekeerd: rond2(nietUitgekeerd),
     winstplafond: rond2(winstplafond), uitkeringsruimte: l.uitkeringsruimte, horizontaal,
@@ -171,7 +172,7 @@ export function vergelijkAbnBronmodel(d, ctx, analyses, st, dga, zeggenschap, ov
 export function abnToetsboxen(inkomen, methode = inkomen?.abnVaststelling) {
   if (Number.isFinite(methode?.bedrag)) {
     const boxen = inkomen.abnBronVergelijking?.boxen?.[methode.methode];
-    return { box1: boxen?.box1 ?? null, box2: boxen?.box2 ?? null, boxBron: `Groepsmodel · ${methode.methode}` };
+    return { box1: boxen?.box1 ?? null, box2: boxen?.box2 ?? null, boxBron: `Groepsmodel · ${methode.methode}`, ...(boxen?.verdeling ? { verdeling: boxen.verdeling } : {}) };
   }
   if (!Number.isFinite(inkomen?.toetsinkomen)) return { box1: null, box2: null, boxBron: 'Woonbeleid' };
   const box2 = (inkomen.perHoofdbedrijf || []).reduce((som, o) => som + (o.nul ? 0 : o.box2), 0);

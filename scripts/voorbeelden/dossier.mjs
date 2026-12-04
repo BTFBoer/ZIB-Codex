@@ -110,7 +110,11 @@ function ibRecord(v, model) {
     const perOnd = {};
     for (const c of model.ond.values()) {
       const r = c.res[y];
-      if (!r) continue;
+      const kalenderIb = c.ibKalender?.[y];
+      if (!r) {
+        if (!leeg(kalenderIb)) perOnd[c.id] = { ...kalenderIb };
+        continue;
+      }
       const d = c.jaren?.[y] || {};
       const e = {};
       if (c.rechtsvorm === 'EZ') {
@@ -126,9 +130,15 @@ function ibRecord(v, model) {
         const div = som(r.geld.dividendExtern.filter((x) => x.dga).map((x) => x.bedrag));
         // Ook in het controlejaar: het dividend dat de holding in 2026 uitkeerde, heeft de DGA ontvangen (box 2).
         if (div || (y < 2026 && c.loonAanvrager && e.loon)) e.dividend = div;
+        const periode = c.perioden.find((p) => p.sleutel === y);
+        const eigenKalenderperiode = periode?.van.startsWith(String(y)) && periode.tot.startsWith(String(y));
+        if (eigenKalenderperiode && houdersVan(c, y).some((h) => h.dga && h.pct > 0)) {
+          e.loon = c.loonAanvrager ? (d.vw?.salarisDGA || 0) : 0;
+          e.dividend = div;
+        }
       }
       // Afwijkende IB-gegevens per kalenderjaar (bijv. bij een gebroken boekjaar: loon en bijtelling volgens de aangifte).
-      Object.assign(e, c.ibKalender?.[y] || {});
+      Object.assign(e, kalenderIb || {});
       if (!leeg(e)) perOnd[c.id] = e;
     }
     ib[y] = { perOnd, ...(v.box3?.[y] ? { box3: v.box3[y] } : {}), ...(v.persoonlijkRow?.[y] !== undefined ? { row: v.persoonlijkRow[y] } : {}) };

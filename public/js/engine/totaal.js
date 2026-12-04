@@ -7,7 +7,8 @@ import * as P from './periods.js';
 import { starterFactor } from './kaders.js';
 import { handmatigeStartersmethode, maandenInJaar, overigVoorStarters, startersAfwijking, startersKeuze, startersStap, traceStartersmethode } from './startersmethode.js';
 import { cel, g, p, lijstF, laagsteF } from './trace.js';
-import { num, rond, gemiddelde, isIngevuld } from '../util.js';
+import { num, rond, rond2, gemiddelde, isIngevuld } from '../util.js';
+import { begrensBoxen } from './toetsinkomen.js';
 
 const pctT = (x) => `${Math.round(x * 1000) / 10}%`.replace('.', ',');
 
@@ -87,8 +88,27 @@ export function gewogen123(w, maxBoven111, gewichten) {
   const capA = maxBoven111 === null || maxBoven111 === undefined ? null : A * (1 + maxBoven111);
   const uit = Math.min(W, capA ?? Infinity, w[2]);
   const term = (f, x) => (f === 1 ? g(x) : `${getalT(f)} × ${g(x)}`);
-  return { W: rond(W), A: rond(A), capA: capA === null ? null : rond(capA), uit: rond(uit), gewichten: gw, som,
+  const gemiddeldeGrens = (capA ?? Infinity) < W;
+  const laatsteGrens = w[2] < Math.min(W, capA ?? Infinity);
+  return { W: rond(W), A: rond(A), capA: capA === null ? null : rond(capA), uit: rond(uit), gewichten: gw, som, gemiddeldeGrens, laatsteGrens,
     fW: `(${term(gw[0], w[0])} + ${term(gw[1], w[1])} + ${term(gw[2], w[2])}) / ${getalT(som)} =` };
+}
+
+/** Box 2 uit dezelfde bronjaren als de bindende grondslag van het gewogen totaal. */
+function box2BijWeging(weging, reeks, opslag, laatsteJaarBegrenst = true) {
+  if (laatsteJaarBegrenst && weging.laatsteGrens) return reeks[2];
+  if (weging.gemiddeldeGrens) return gemiddelde(reeks) * (1 + opslag);
+  return reeks.reduce((som, v, i) => som + v * weging.gewichten[i], 0) / weging.som;
+}
+
+function box2BijStarter(uit, perJaar, lopend, laatsteTotaal, basis) {
+  const laatste = uit.jaren.at(-1);
+  const deel = uit.jaren.reduce((som, jaar) => som + num(perJaar[jaar]), 0);
+  const bruto = uit.handmatig ? (deel + (uit.metLopend ? lopend : 0)) * 12 / uit.maanden * uit.factor
+    : deel / Math.max(1, uit.jaren.length) * uit.factor;
+  const ongekapt = uit.handmatig ? uit.bedrag : rond(uit.gemiddelde * uit.factor);
+  if (laatsteTotaal < ongekapt && laatsteTotaal > 0) return num(perJaar[laatste]) * Math.min(1, basis / laatsteTotaal);
+  return ongekapt > 0 ? bruto * Math.min(1, basis / ongekapt) : 0;
 }
 
 /** Dalende trend (Knab B.1.2.1): > 40% van oudste naar laatste én > 20% van middelste naar laatste jaar. */
@@ -138,6 +158,7 @@ function beletVervangen(TOT, T, C, cj, inst, kader, starter) {
     if (!buren.length) { uit.fout = 'Geen omliggend jaar beschikbaar.'; return uit; }
     const laagste = buren.reduce((x, z) => (z[1] < x[1] ? z : x));
     nieuw = laagste[1];
+    uit.bronjaar = typeof laagste[0] === 'number' ? laagste[0] : C;
     uit.bron = `laagste omliggende jaar (${laagste[0]})`;
     uit.maxNa = C && cj?.heeft ? cj.cExtr : (i < T.length - 1 ? TOT[T[i + 1]] : null);
   }
@@ -147,9 +168,14 @@ function beletVervangen(TOT, T, C, cj, inst, kader, starter) {
   return uit;
 }
 
-function rijPerOnderneming(s, mee, jaren, C, veld = 'totaal') {
+export function bedrijfsinkomenVoorJaar(a, jaar, controlejaar, veld = 'totaal') {
+  const j = a.jaren[jaar];
+  return jaar === controlejaar || j?.meegeteld !== false ? num(j?.inkomen?.[veld]) : 0;
+}
+
+export function rijPerOnderneming(s, mee, jaren, C, veld = 'totaal') {
   mee.forEach((a) => {
-    s.rij(`Box 1 inkomen ${a.naam}`, Object.fromEntries(jaren.map((y) => [y, cel(rond(a.jaren[y]?.inkomen[veld] ?? 0))])));
+    s.rij(`Box 1 inkomen ${a.naam}`, Object.fromEntries(jaren.map((y) => [y, cel(rond(bedrijfsinkomenVoorJaar(a, y, C, veld)))])));
   });
 }
 
@@ -163,9 +189,9 @@ function persRijen(s, pers, jaren) {
   persRij('Resultaat uit overige werkzaamheden', 'row');
 }
 
-function perOndernemingUit(mee, T, C) {
+export function perOndernemingUit(mee, T, C) {
   return mee.map((a) => {
-    const w = T.map((y) => rond(a.jaren[y]?.inkomen.totaal ?? 0));
+    const w = T.map((y) => rond(bedrijfsinkomenVoorJaar(a, y, C)));
     const gemO = rond(gemiddelde(w));
     return { id: a.id, naam: a.naam, jaren: Object.fromEntries(T.map((y, i) => [y, w[i]])),
       controleReal: C ? rond(a.jaren[C]?.inkomen.totaal ?? 0) : null,
@@ -213,7 +239,7 @@ export function totaalASN(dossier, analyses, ctx, trace) {
   const jaren = C ? [...T, C] : [...T];
   const relevant = inst.relevantDienstverband === true;
   const pers = persoonlijkInkomen(dossier, jaren, kader, { voorStart: relevant });
-  const ondJaar = (y, veld = 'totaal') => mee.reduce((s, a) => s + num(a.jaren[y]?.inkomen[veld]), 0);
+  const ondJaar = (y, veld = 'totaal') => mee.reduce((s, a) => s + bedrijfsinkomenVoorJaar(a, y, C, veld), 0);
   const TOT = {};
   T.forEach((y) => { TOT[y] = rond(ondJaar(y) + pers[y].totaal); });
   const cj = C ? controlejaarCijfers(mee, C, pers, T3, ondJaar) : null;
@@ -365,15 +391,20 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
   const jaren = C ? [...T, C] : [...T];
   const relevant = inst.relevantDienstverband === true;
   const pers = persoonlijkInkomen(dossier, jaren, kader, { voorStart: relevant });
-  const ondJaar = (y, veld = 'totaal') => mee.reduce((s, a) => s + num(a.jaren[y]?.inkomen[veld]), 0);
+  const ondJaar = (y, veld = 'totaal') => mee.reduce((s, a) => s + bedrijfsinkomenVoorJaar(a, y, C, veld), 0);
   // B.4.1: dividend telt per jaar mee in het totaalinkomen, maximaal de winst vóór belasting × belang van dat jaar.
-  const divDeel = (a, y) => Math.max(0, Math.min(num(a.jaren[y]?.ibOnd?.dividend), rond(Math.max(0, a.jaren[y]?.winst.RVBcor ?? 0) * (a.jaren[y]?.aandeel ?? a.aandeel))));
+  const divDeel = (a, y) => a.jaren[y]?.meegeteld === false ? 0
+    : Math.max(0, Math.min(num(a.jaren[y]?.ibOnd?.dividend), rond(Math.max(0, a.jaren[y]?.winst.RVBcor ?? 0) * (a.jaren[y]?.aandeel ?? a.aandeel))));
   const divJaar = (y) => mee.reduce((s, a) => s + (a.box2?.dividendInTotaal ? divDeel(a, y) : 0), 0);
   const TOT = {};
   T.forEach((y) => { TOT[y] = rond(ondJaar(y) + pers[y].totaal + divJaar(y)); });
   const cj0 = C ? controlejaarCijfers(mee, C, pers, T3, ondJaar) : null;
   // Dividend wordt niet geëxtrapoleerd: voor de toets op het lopende jaar telt het gemiddelde dividend mee.
-  const divGem = rond(gemiddelde(T.map(divJaar)));
+  const historischDividend = gemiddelde(T.map(divJaar));
+  const divGem = rond(historischDividend);
+  const dividendReal = cj0 ? rond(cj0.cReal + divGem / (cj0.factor || 1)) - cj0.cReal : 0;
+  // Bepaal de bindende grondslag op dossierniveau en pas die daarna op iedere BV toe.
+  let dividendVolgensGrondslag = () => 0;
   const cj = cj0 && divGem ? { ...cj0, cExtr: cj0.cExtr + divGem, cReal: rond(cj0.cReal + divGem / (cj0.factor || 1)), metDividend: divGem } : cj0;
   const stappen = [];
   const meldingen = [];
@@ -382,7 +413,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
   const keuzeStarter = startersKeuze(inst);
   const starter = keuzeStarter.toepassen === 'auto' ? st.beschikbaar && !relevant : keuzeStarter.toepassen === 'ja';
   const handStarter = st.maanden >= 12 ? handmatigeStartersmethode(kader, inst, { T, start: st.start, perJaar: TOT, cj,
-    overig: overigVoorStarters(pers, T, { cjPers: cj ? cj.cReal - ondJaar(C) : 0 }) }) : null;
+    overig: overigVoorStarters(pers, T, { cjPers: cj0 ? cj0.cReal - ondJaar(C) : 0 }) }) : null;
   const afwijkingStarter = startersAfwijking(keuzeStarter, st.beschikbaar && !relevant, 'Knab');
   if (afwijkingStarter) meldingen.push(afwijkingStarter);
 
@@ -452,6 +483,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
     if (prognose === null) meldingen.push({ niveau: 'attentie', tekst: `Knab B.2.3: vraag een prognose op (NBA-standaard 3400) over ${st.maanden < 24 ? 'het lopende en het komende jaar' : 'het lopende jaar'}.` });
   } else {
     const m = gewogen123(T.map((y) => TOT[y]), kader.methode123.maxBoven111, gw);
+    dividendVolgensGrondslag = (jaren) => box2BijWeging(m, T.map(y => jaren[y]), kader.methode123.maxBoven111);
     gem = m.A;
     basis = m.uit;
     s.rij(`Gewogen inkomen ${wl}`, { [T3]: cel(m.W, m.fW) });
@@ -460,7 +492,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
     res = basis;
     if (cj?.heeft && !vervanging) {
       s.rij('Geëxtrapoleerd inkomen lopend jaar (EI)', { [C]: cel(cj.cExtr, cj.metDividend ? `${g(cj0.cReal)} × ${String(cj.factor).replace('.', ',')} + gemiddeld dividend ${g(cj.metDividend)} =` : `${g(cj.cReal)} × ${String(cj.factor).replace('.', ',')} =`) });
-      if (cj.cExtr < basis) { res = cj.cExtr; stappen.push('Het geëxtrapoleerde inkomen in het lopende jaar is lager: het inkomen wordt naar beneden bijgesteld (B.1.3.3).'); }
+      if (cj.cExtr < basis) { res = cj.cExtr; dividendVolgensGrondslag = (_jaren, gemiddelde) => gemiddelde; stappen.push('Het geëxtrapoleerde inkomen in het lopende jaar is lager: het inkomen wordt naar beneden bijgesteld (B.1.3.3).'); }
       s.rij('Inkomen na toets lopend jaar', { [C]: cel(res, laagsteF([basis, cj.cExtr])) }, { stijl: 'resultaat' });
     }
     if (vervanging && cj?.heeft) {
@@ -473,6 +505,10 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
       if (last > B) s1 = B;
       const d = cj.cExtr < B ? cj.cExtr : B;
       res = Math.min(a, s1, d);
+      if (res === B) dividendVolgensGrondslag = (jaren, _gem, lopend) => box2BijWeging(mv, [jaren[T[1]], jaren[T3], lopend], kader.methode123.maxBoven111, false);
+      else if (res === cj.cReal) dividendVolgensGrondslag = (_jaren, _gem, lopend) => lopend;
+      else if (res === cj.cExtr) dividendVolgensGrondslag = (_jaren, gem) => gem;
+      else dividendVolgensGrondslag = (jaren) => jaren[T3];
       vergelijking = { zonder: Math.min(basis, cj.cExtr), met: res };
       s.rij(`Vervanging: (${getalT(gw[0])} × ${T[1]} + ${getalT(gw[1])} × ${T3} + ${getalT(gw[2])} × ${C} gerealiseerd) / ${somW}, max. 1-1-1 + ${pctT(kader.methode123.maxBoven111)}`, { [T3]: cel(rond(B), `${mv.fW} ${g(mv.W)}; ${laagsteF([mv.W, mv.capA ?? mv.W])}`) });
       s.rij('Inkomen na vervanging (stappen a, b en d conform NHG)', { [T3]: cel(res, laagsteF([a, s1, d])) }, { stijl: 'resultaat' });
@@ -482,33 +518,47 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
   if (belet && !belet.fout && belet.maxNa !== null && belet.maxNa !== undefined && res > belet.maxNa) {
     s.rij('Maximaal het inkomen na het belet', { [T3]: cel(belet.maxNa) }, { stijl: 'resultaat' });
     res = belet.maxNa;
+    dividendVolgensGrondslag = (jaren, gem) => cj?.heeft ? gem : jaren[belet.jaar + 1];
   }
+  if (starterUit) dividendVolgensGrondslag = (jaren, _gem, lopend) => box2BijStarter(handStarter || starterUit, jaren, lopend, TOT[T3], res);
 
   // Box 2: overwinst (route 2) per onderneming; bij de combinatieroute samen met het dividend maximaal 75% van de gemiddelde winst.
-  let box2 = 0;
   const perOnd = perOndernemingUit(mee, T, C);
   const bijdragen = new Map(perOnd.map((o) => [o.id, o]));
-  mee.filter((a) => a.box2).forEach((a) => {
-    let b2 = num(a.box2.totaal);
-    if (b2 && a.box2.dividendInTotaal) {
-      const gemDiv = rond(gemiddelde(T.map((y) => divDeel(a, y))));
-      const ruimte = Math.max(0, num(a.box2.capCombinatie) - gemDiv);
-      if (b2 > ruimte) { stappen.push(`${a.naam}: dividend en overwinst samen maximaal 75% van de gemiddelde winst (${g(a.box2.capCombinatie)}).`); b2 = ruimte; }
-    }
+  const metDividend = mee.filter(a => a.box2?.dividendInTotaal);
+  for (const a of metDividend) {
     const bijdrage = bijdragen.get(a.id);
-    bijdrage.box2 = b2;
-    if (a.box2.dividendInTotaal) {
-      bijdrage.dividendPerJaar = Object.fromEntries(T.map((y) => [y, divDeel(a, y)]));
-      // Zelfde bedrijfsvergelijking als bij box 1. De gewogen toets gebeurt over het gehele dossier.
-      const jaarbasis = T.map((y) => bijdrage.jaren[y] + bijdrage.dividendPerJaar[y]);
-      bijdrage.basisMetDividend = Math.min(rond(gemiddelde(jaarbasis)), jaarbasis[2]);
+    bijdrage.dividendPerJaar = Object.fromEntries(T.map(y => [y, divDeel(a, y)]));
+    const jarenVoorWeging = { ...bijdrage.dividendPerJaar };
+    const fractie = historischDividend > 0 ? gemiddelde(Object.values(jarenVoorWeging)) / historischDividend : 0;
+    if (belet?.nieuw > belet?.oud) {
+      jarenVoorWeging[belet.jaar] = belet.bronjaar === C ? divGem * fractie : jarenVoorWeging[belet.bronjaar];
     }
-    box2 += b2;
-  });
-  let box1 = Math.max(0, rond(res));
-  s.rij('Box 1 inkomen (incl. dividend per jaar)', { [T3]: cel(box1) }, { stijl: 'som' });
-  if (mee.some((a) => a.soort === 'VPB')) s.rij('Box 2: overwinst na dubbele balanstoets', { [T3]: cel(box2) });
-  let totaal = box1 + box2;
+    bijdrage.dividendGewogen = dividendVolgensGrondslag(jarenVoorWeging, divGem * fractie, dividendReal * fractie);
+  }
+  const basisMetDividend = Math.max(0, rond(res));
+  const gewogenDividend = perOnd.reduce((som, o) => som + num(o.dividendGewogen), 0);
+  const dividendInBasis = Math.min(basisMetDividend, gewogenDividend);
+  const box1 = basisMetDividend - dividendInBasis;
+  let dividend = 0;
+  for (const a of metDividend) {
+    const p = bijdragen.get(a.id);
+    p.dividendToets = gewogenDividend ? p.dividendGewogen * (dividendInBasis / gewogenDividend) : 0;
+    if (a.box2.route === 'combinatie') {
+      const maximum = a.box2.capCombinatie;
+      p.dividendToets = Math.min(p.dividendToets, maximum);
+      p.box2 = Math.min(p.box2, maximum - p.dividendToets);
+      stappen.push(`${a.naam}: meegewogen dividend ${g(p.dividendToets)} en aanvullende overwinst ${g(p.box2)}, samen maximaal ${g(maximum)}.`);
+      s.rij(`Dividend en overwinst na het combinatieplafond van ${a.naam}`, { [T3]: cel(p.dividendToets + p.box2, `${g(p.dividendToets)} + ${g(p.box2)}, maximaal ${g(maximum)}`) });
+    }
+    dividend += p.dividendToets;
+    p.basisMetDividend = p.gemiddelde + p.dividendToets;
+  }
+  const overwinst = perOnd.reduce((som, o) => som + o.box2, 0);
+  s.rij('Inkomen inclusief meegewogen dividend', { [T3]: cel(basisMetDividend) }, { stijl: 'som' });
+  if (dividend < dividendInBasis - 0.005) s.rij('Meegewogen dividend boven het combinatieplafond', { [T3]: cel(dividendInBasis - dividend) });
+  if (mee.some((a) => a.soort === 'VPB')) s.rij('Box 2: aanvullende overwinst na dubbele balanstoets', { [T3]: cel(overwinst) });
+  let totaal = box1 + dividend + overwinst;
   // B.1.1.0 geldt voor het totale inkomen, inclusief overwinst. B.2.2.2 is uitgezonderd.
   const nhg = ctx.nhgReferentie;
   if (!starter && st.maanden >= 12 && nhg != null && kader.methode123.maxBovenNHG != null) {
@@ -521,8 +571,9 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
   }
   const d30 = dertigProcent(ld, kader, pers, T, totaal, s, stappen);
   totaal = Math.max(0, rond(d30.bedrag));
-  box2 = Math.min(totaal, box2);
-  box1 = Math.max(0, totaal - box2);
+  const boxen = begrensBoxen(totaal, box1, dividend + overwinst);
+  s.rij('Box 1 na weging en begrenzing', { [T3]: cel(boxen.box1) });
+  s.rij('Box 2 inclusief meegewogen dividend en aanvullende overwinst', { [T3]: cel(boxen.box2) });
   s.rij('Totaal berekend inkomen', { [T3]: cel(totaal) }, { stijl: 'totaal' });
 
   const trend = !starter ? trendSignaal(T.map((y) => TOT[y]), kader) : null;
@@ -539,7 +590,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
   }
   return {
     perJaar: TOT, gemiddelde: gem, basis, controleReal: cj?.cReal ?? null, controleExtr: cj?.cExtr ?? null, factor: cj?.factor ?? 1,
-    vergelijking, box1, box2, berekend: totaal, toetsinkomen: totaal, stappen, toets30: d30.toets30, meldingen,
+    vergelijking, ...boxen, berekend: totaal, toetsinkomen: totaal, stappen, toets30: d30.toets30, meldingen,
     perOnderneming: perOnd, persoonlijk: pers, starter: starterUit, belet, nhgReferentie: ctx.nhgReferentie ?? null,
     knabMaanden: st.maanden,
   };
@@ -564,7 +615,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   const jaren = C ? [...T, C] : [...T];
   const relevant = inst.relevantDienstverband === true;
   const pers = persoonlijkInkomen(dossier, jaren, kader, { voorStart: relevant });
-  const ondJaar = (y, veld = 'totaal') => mee.reduce((s, a) => s + num(a.jaren[y]?.inkomen[veld]), 0);
+  const ondJaar = (y, veld = 'totaal') => mee.reduce((s, a) => s + bedrijfsinkomenVoorJaar(a, y, C, veld), 0);
   const cj = C ? controlejaarCijfers(mee, C, pers, T3, ondJaar) : null;
   const stappen = [];
   const meldingen = [];
@@ -603,6 +654,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   s.rij('Economisch inkomen per jaar', eRij, { stijl: 'som' });
 
   const belet = beletVervangen(E, T, C, cj ? { ...cj, cExtr: EC } : null, inst, kader, starter);
+  const controleWinst = look.reduce((som, a) => som + num(a.box2.P[C]), 0);
   if (belet && !belet.fout) {
     s.rij(`Beletperiode ${belet.jaar} vervangen`, { [belet.jaar]: cel(belet.nieuw, `${g(belet.oud)} → ${belet.bron}`) }, { stijl: 'resultaat' });
     stappen.push(`Beletperiode ${belet.jaar} (${belet.oorzaak || 'oorzaak niet vastgelegd'}) vervangen door het ${belet.bron}.`);
@@ -611,9 +663,10 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   const w = T.map((y) => E[y]);
   // Startersmethode op keuze: het economisch inkomen over de gekozen periode; het lopende jaar met het gerealiseerde winstaandeel.
   let handStarterOptCache;
+  let gewogenMethode = null;
   const handStarterOpt = () => {
     if (handStarterOptCache !== undefined) return handStarterOptCache;
-    const cjE = cj?.heeft ? { ...cj, cReal: rond(cj.cReal + look.reduce((x, a) => x + num(a.box2.P[C]), 0) / (cj.factor || 1)) } : null;
+    const cjE = cj?.heeft ? { ...cj, cReal: rond(cj.cReal + controleWinst / (cj.factor || 1)) } : null;
     handStarterOptCache = st.maanden >= 12 ? handmatigeStartersmethode(kader, inst, { T, start: st.start, perJaar: E, cj: cjE, factor: relevant ? 1 : undefined,
       overig: overigVoorStarters(pers, T, { cjPers: cj?.heeft ? cj.cReal - ondJaar(C) : 0 }) }) : null;
     return handStarterOptCache;
@@ -650,6 +703,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
     if (prognose === null) meldingen.push({ niveau: 'attentie', tekst: 'Optimaal: een starter heeft een prognose nodig (RA/AA of NBA 3400), opgebouwd uit werkvoorraad, contracten en toezeggingen.' });
   } else {
     const m = gewogen123(w, kader.methode123?.maxBoven111 ?? 0.10, kader.methode123?.gewichten);
+    gewogenMethode = m;
     const wlO = wegingLabel(m.gewichten);
     gem = m.A;
     basis = m.uit;
@@ -670,11 +724,21 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   }
 
   // Ingehouden winst alleen voor zover uitkeerbaar
+  function bijdrageNaWeging(perJaar, gerealiseerd, extrapolatie) {
+    const bron = { ...perJaar };
+    if (belet && !belet.fout && belet.nieuw > belet.oud) {
+      bron[belet.jaar] = belet.bronjaar === C ? extrapolatie : num(bron[belet.bronjaar]);
+    }
+    let deel = 0;
+    if (gewogenMethode) deel = box2BijWeging(gewogenMethode, T.map(y => num(bron[y])), kader.methode123?.maxBoven111 ?? 0.10);
+    else if (starterUit) deel = box2BijStarter(handStarterOptCache || starterUit, bron, gerealiseerd, E[T3], basis);
+    return rond2(deel + (wegingC || 0) * (extrapolatie - deel));
+  }
   let reductie = 0;
   const uitkeerbaar = [];
   look.forEach((a) => {
-    const reeks = T.map((y) => num(a.box2.P[y]));
-    const wP = starter ? rond(gemiddelde(reeks)) : gewogen123(reeks, kader.methode123?.maxBoven111 ?? 0.10, kader.methode123?.gewichten).uit;
+    const lopend = C ? num(a.box2.P[C]) : 0;
+    const wP = bijdrageNaWeging(a.box2.P, lopend / (cj?.factor || 1), lopend);
     const over = Math.max(0, wP - a.box2.capaciteit);
     uitkeerbaar.push({ id: a.id, naam: a.naam, gewogen: wP, capaciteit: a.box2.capaciteit, over });
     if (over > 0) {
@@ -683,8 +747,19 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
       stappen.push(`${a.naam}: ${g(over)} ingehouden winst kan niet worden uitgekeerd zonder de normen te raken (dubbele balanstoets / vrije reserves) en telt niet mee.`);
     }
   });
-  let naDbt = Math.max(0, rond(naC - reductie));
-  if (reductie) s.rij('Na begrenzing op de uitkeerbare ruimte', { [T3]: cel(naDbt) }, { stijl: 'resultaat' });
+  const dividendPerOnd = new Map();
+  for (const m of minderheid) {
+    const gewogen = Math.max(0, bijdrageNaWeging(m.perJaar, 0, m.gemiddelde));
+    const dividend = Math.min(gewogen, m.perJaar[T3]);
+    dividendPerOnd.set(m.id, { dividend, perJaar: m.perJaar });
+    if (gewogen > dividend) {
+      reductie += gewogen - dividend;
+      s.rij(`${m.naam}: dividend boven het laatste toetsjaar`, { [T3]: cel(dividend - gewogen, `${g(dividend)} − ${g(gewogen)}`) });
+      stappen.push(`${m.naam}: het meegewogen dividend uit het minderheidsbelang is begrensd op het dividend in ${T3} (${g(dividend)}).`);
+    }
+  }
+  const naDbt = Math.max(0, rond(naC - reductie));
+  if (reductie) s.rij('Na begrenzing van uitkeerbare winst en minderheidsdividend', { [T3]: cel(naDbt) }, { stijl: 'resultaat' });
 
   // Beweeglijkheid
   const vol = kader.volatiliteit || { drempel: 0.2, factor: 0.5, max: 0.25 };
@@ -711,19 +786,22 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   // Uitsplitsing voor de overzichten
   const perOnd = perOndernemingUit(mee, T, C);
   const winstPerOnd = new Map(uitkeerbaar.map((u) => [u.id, u]));
-  const dividendPerOnd = new Map(minderheid.filter((m) => m.trackrecord).map((m) => [m.id, m]));
-  let box2Gewogen = 0;
+  let box2NaDbt = 0;
   for (const o of perOnd) {
     const u = winstPerOnd.get(o.id);
     const m = dividendPerOnd.get(o.id);
     if (u) o.box2 = Math.max(0, Math.min(u.gewogen, u.capaciteit));
     else if (m) {
-      o.box2 = Math.max(0, Math.min(m.gemiddelde, num(m.perJaar[T3])));
+      o.box2 = m.dividend;
       o.dividendPerJaar = m.perJaar;
     } else o.box2 = 0;
-    box2Gewogen += o.box2;
+    // Een verlies uit een meerderheidsbelang verlaagt het gezamenlijke economische inkomen.
+    box2NaDbt += u ? Math.min(u.gewogen, u.capaciteit) : o.box2;
   }
-  const box2 = Math.min(totaal, rond(box2Gewogen));
+  box2NaDbt = Math.max(0, Math.min(naDbt, box2NaDbt));
+  const boxen = begrensBoxen(totaal, naDbt - box2NaDbt, box2NaDbt);
+  s.rij('Box 1 na weging en begrenzing', { [T3]: cel(boxen.box1) });
+  s.rij('Box 2 na weging en begrenzing', { [T3]: cel(boxen.box2) });
   const ingehouden = look.reduce((x, a) => {
     const u = uitkeerbaar.find((z) => z.id === a.id);
     return x + Math.max(0, Math.min(u.gewogen, u.capaciteit) - num(a.box2.gemD));
@@ -738,7 +816,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   }
   return {
     perJaar: E, gemiddelde: gem, basis, controleReal: cj?.cReal ?? null, controleExtr: EC, factor: cj?.factor ?? 1, vergelijking: null,
-    box1: Math.max(0, totaal - box2), box2, berekend: totaal, toetsinkomen: totaal, stappen, toets30: d30.toets30, meldingen,
+    ...boxen, berekend: totaal, toetsinkomen: totaal, stappen, toets30: d30.toets30, meldingen,
     perOnderneming: perOnd,
     persoonlijk: pers, starter: starterUit, belet,
     optimaal: { box1PerJaar: B1, lookPerJaar: PL, minderheidPerJaar: MD, wegingC, reductie, uitkeerbaar, cv, afslagV, naC, naDbt },

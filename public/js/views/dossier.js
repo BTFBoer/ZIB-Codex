@@ -40,7 +40,7 @@ import { renderAnalyseTabel, renderRekenwerkruimte, renderOndernemingBerekening,
 import { dossierWerkbalk } from './dossierwerkbalk.js';
 import { renderFiatBeoordeling } from './fiatbeoordeling.js';
 import { renderBroncontrole } from './broncontrole.js';
-import { hoofduitkomst } from './uitkomst.js';
+import { geldExact, hoofduitkomst, rekenbedragLabel } from './uitkomst.js';
 import { REKENWIJZEN, effectieveRekenwijze, rekenwijzenVoor } from '../engine/rekenwijze.js';
 
 export const TABS = [
@@ -75,9 +75,11 @@ export const NAAR_VIIZ = { algemeen: 'klant', bedrijven: 'klant', bedrijf: 'bala
 // ---------------------------------------------------------------------------
 // Kop en tabbladen
 // ---------------------------------------------------------------------------
-export function dossierKop(d, r) {
+export function dossierKop(d, r, rekenscherm = false) {
   const adv = get(d.advieskantoorId);
   const isNul = d.soort === 'NUL';
+  const toonBerekening = !isNul && !r.inkomensanalyse && Number.isFinite(r.rekenuitkomst?.bedrag)
+    && (rekenscherm || (r.beleid && !r.beleid.bewijs));
   let label = 'Vastgesteld zakelijk inkomen';
   let toelichting = `Geldig voor bindende offertes t/m ${fmt.datum(r.geldigTot)}`;
   if (r.inkomensanalyse) {
@@ -86,6 +88,9 @@ export function dossierKop(d, r) {
   } else if (isNul) {
     label = '0-verklaring';
     toelichting = r.nul?.maandlastCorrectie ? `${r.nul.risicoOpen ? 'Voorlopige maandlastcorrectie' : 'Maandlastcorrectie'} € ${fmt.getal(r.nul.maandlastCorrectie)} per maand` : r.nul ? STATUS_TEKST[r.nul.status] : '';
+  } else if (toonBerekening) {
+    label = 'Berekend toetsinkomen';
+    toelichting = rekenbedragLabel(r) + ' · ' + r.kaderCfg.kort;
   } else if (hoofduitkomst(r).soort === 'open') {
     label = 'Toetsinkomen';
     toelichting = hoofduitkomst(r).label + '.';
@@ -120,7 +125,7 @@ export function dossierKop(d, r) {
     </div>
     <div class="toetsinkomen">
       <div class="label">${esc(label)} ${r.inkomensanalyse ? '' : pil(r.status, r.beleid && r.status === 'akkoord' ? 'Ter beoordeling' : undefined)}</div>
-      ${r.inkomensanalyse ? '' : `<div class="bedrag">${esc(hoofduitkomst(r).tekst)}</div>`}
+      ${r.inkomensanalyse ? '' : `<div class="bedrag">${toonBerekening && r.status === 'niet_akkoord' ? `<del>${esc(geldExact(r.rekenuitkomst.bedrag))}</del>` : esc(toonBerekening ? geldExact(r.rekenuitkomst.bedrag) : hoofduitkomst(r).tekst)}</div>`}
       <div class="toelichting">${esc(toelichting)}</div>
     </div>
   </div>`;
@@ -132,8 +137,8 @@ export function weergaveDossier(d) {
   return weergaveVan(d, state.profiel?.weergaveABN || 'viiz');
 }
 
-export function kopVoor(d, r) {
-  return weergaveDossier(d) === 'bzi' ? bziKop(d, r) : dossierKop(d, r);
+export function kopVoor(d, r, rekenscherm = false) {
+  return weergaveDossier(d) === 'bzi' ? bziKop(d, r, rekenscherm) : dossierKop(d, r, rekenscherm);
 }
 
 const dossierDocs = (d) => lijst('document').filter((x) => x.dossierId === d.id);
@@ -246,7 +251,7 @@ export function renderDossier(d, tab, ondId, r, { documenten, berekend = false }
   const tabGeldig = TABS.some(([k]) => k === t) ? t : 'klant';
   const contextId = PER_ONDERNEMING.includes(t) || t === 'invoer' ? ond?.id : ondId;
   const keuzeOnd = PER_ONDERNEMING.includes(t) ? ondernemingKeuze(d, t, ond?.id) : '';
-  return `${dossierKop(d, r)}<div class="dossier-schil">${tabsHTML(d, tabGeldig, contextId, r, docs)}<div class="dossier-werkblad">
+  return `${dossierKop(d, r, t === 'berekening')}<div class="dossier-schil">${tabsHTML(d, tabGeldig, contextId, r, docs)}<div class="dossier-werkblad">
     ${dossierWerkbalk(TAB_LABEL[tabGeldig], { toonTitel: t !== 'rapport' })}
     ${keuzeOnd}
     <div id="tabinhoud">${inhoud}</div>${stapNav(d, tabGeldig, ond?.id)}</div></div>`;

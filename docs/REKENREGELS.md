@@ -12,6 +12,10 @@ Inhoud: [Gemeenschappelijk](#gemeenschappelijk) · [Overwinst en dubbele balanst
 
 ## Gemeenschappelijk
 
+De berekening, inkomensanalyse en het rapport gebruiken voor elk toetskader dezelfde uitkomst na weging en begrenzing. Bij Knab blijft het meegewogen dividend onderdeel van box 2. Bij de combinatieroute begrenst ZIB per BV eerst dat dividend en vervolgens de aanvullende overwinst op de resterende ruimte binnen het gezamenlijke winstplafond. Bij Optimaal volgt het winstaandeel van iedere vennootschap de periode en weging die het gezamenlijke inkomen bepalen. Daarna geldt de uitkeerbare ruimte van die vennootschap. Voor een minderheidsbelang begrenst ZIB het meegewogen dividend bovendien op het daadwerkelijk meegetelde dividend van het laatste toetsjaar, vóór de afslag voor beweeglijkheid op dossierniveau.
+
+ZIB past correcties met een benoemde bestemming eerst toe op de betreffende box. Wanneer daarna een gezamenlijk plafond of een afslag geldt waarvoor het kader geen boxverdeling voorschrijft, verdeelt ZIB het resterende bedrag naar verhouding van de gewogen bijdragen. De toelichting bij de uitkomst vermeldt deze rekenkeuze. Beide bijdragen sluiten in centen aan op het toetsinkomen. Bij gelijke verticale kolomtotalen in het ABN-groepsmodel volgt de uitsplitsing de gemiddelde kolom.
+
 ### Toetsjaren, controlejaar en meetellen
 
 - Laatste toetsjaar (TJr-1) standaard: het vorige kalenderjaar vanaf de datum waarop definitieve cijfers verplicht zijn (NHG 1 mei, ABN AMRO 1 juli), anders het jaar daarvoor. Handmatig te overschrijven.

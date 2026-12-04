@@ -49,6 +49,18 @@ test('Rabobank ROW telt een verlies mee en begrenst op het laatste kalenderjaar'
   assert.equal(berekenRow([undefined, 60000, 10000]).bedrag, null);
 });
 
+test('Rabobank behoudt in de NHG-route de berekende basis en het afzonderlijke afwijzende oordeel', () => {
+  const bron = { ...nhg, status: 'niet_akkoord', berekendToetsinkomen: 58333 };
+  const args = { dossier, analyses: [analyse], ctx, nhg: bron, invoer: { nhg: true } };
+  const r = rabo.bereken(args);
+  assert.equal(r.bedrag, null);
+  assert.equal(r.berekendToetsinkomen, 58333);
+  assert.ok(r.checks.some((c) => c.status === 'niet_akkoord'));
+  const zonderInvoer = rabo.bereken({ ...args, nhg: { ...bron, berekendToetsinkomen: null } });
+  assert.equal(zonderInvoer.bedrag, null);
+  assert.ok(!Number.isFinite(zonderInvoer.berekendToetsinkomen));
+});
+
 test('NIBC reproduceert de twee officiële voorbeelden voor 1-2-3 en aangepaste autobijtelling', () => {
   const uit = (nibcMethode, refs = nhg, overig = {}) => nibc.bereken({
     dossier, analyses: [analyse], ctx, nhg: refs, invoer: { nibcMethode, ...overig },
@@ -62,6 +74,9 @@ test('NIBC reproduceert de twee officiële voorbeelden voor 1-2-3 en aangepaste 
   const begrensd = uit('gewogen', { ...nhg, toetsinkomen: 40000 });
   assert.equal(begrensd.bedrag, 48000);
   assert.ok(begrensd.checks.some(({ tekst }) => tekst.includes('meer dan 20%')));
+  const afgewezen = uit('gewogen', { ...nhg, toetsinkomen: 40000, status: 'niet_akkoord' });
+  assert.equal(afgewezen.bedrag, null);
+  assert.equal(afgewezen.berekendToetsinkomen, 48000);
 });
 
 test('NIBC 1-2-3 vervangt het oudste jaar niet en gebruikt het gerealiseerde YTD-plafond uit het bronvoorbeeld', () => {

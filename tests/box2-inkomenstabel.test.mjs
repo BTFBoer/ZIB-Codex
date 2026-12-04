@@ -70,10 +70,12 @@ test('Knab weegt dividend binnen de jaarbasis en Optimaal rekent het dividend bi
   let html = renderInkomenTabel(d, bereken(d));
   const [div] = componenten(html, beheer);
   assert.deepEqual(div.cellen.slice(0, 3), bedragen(39900, 42000, 45800));
-  assert.equal(div.cellen.at(-1), '—');
+  const gewogenDividend = 45567 * ((39900 + 42000 + 45800) / 3) / ((39900 + 42000 + 45800) / 3 + 3000);
+  assert.equal(div.cellen.at(-1), fmt.eur(gewogenDividend, 2));
   const hoofd = regel(html, 'Getijwerk Beheer B.V.');
-  assert.ok(hoofd.includes('Incl. jaarlijks dividend'));
-  assert.ok(regel(html, 'Box 2 aanvullende overwinst').includes(fmt.eur(0)));
+  assert.ok(hoofd.includes(`Dividend ${fmt.eur(gewogenDividend, 2)}`));
+  assert.ok(regel(html, 'Box 1 inkomen · na dossiertoets').includes(fmt.eur(122666)));
+  assert.ok(regel(html, 'Box 2 inkomen · na dossiertoets').includes(fmt.eur(45567)));
   d = getijwerk('OPT');
   html = renderInkomenTabel(d, bereken(d));
   const [m] = componenten(html, 'ond_weide_planning');
@@ -82,7 +84,7 @@ test('Knab weegt dividend binnen de jaarbasis en Optimaal rekent het dividend bi
   assert.equal(m.cellen.at(-1), fmt.eur(22360));
   const [w] = componenten(html, 'ond_weide_montage');
   assert.deepEqual(w.cellen.slice(0, 3), bedragen(111131, 121691, 135490));
-  assert.equal(w.cellen.at(-1), fmt.eur(126831));
+  assert.equal(w.cellen.at(-1), fmt.eur(126830.5, 2));
   assert.doesNotMatch(html, /<th scope="row">Dividend minderheidsbelangen</);
 });
 
@@ -92,7 +94,7 @@ test('ABN splitst het Woonbeleid uit op dezelfde basis als de hoofdregel', () =>
   const html = renderInkomenTabel(d, r);
   assert.ok(regel(html, 'Box 1 inkomen · na dossiertoets').includes(fmt.eur(106667)));
   assert.ok(regel(html, 'Box 2 inkomen · na dossiertoets').includes(fmt.eur(45567)));
-  assert.ok(regel(html, 'Toetsinkomen volgens Woonbeleid').includes(fmt.eur(152234)));
+  assert.ok(regel(html, 'Toetsinkomen totaal').includes(fmt.eur(152234)));
   assert.notEqual(r.inkomen.box1, 106667);
 });
 
@@ -114,8 +116,8 @@ test('Venn, Lloyds en ING onderscheiden berekende box 2 en de geregistreerde ink
     assert.equal(r.beleid.bedrag, 120000, kader);
     assert.equal(r.beleid.indicatie, indicatie, kader);
     assert.ok(regel(html, 'Box 2 inkomen · berekende indicatie').includes(fmt.eur(box2)), kader);
-    assert.ok(regel(html, 'Toetsinkomen totaal').includes(fmt.eur(120000)), kader);
-    assert.ok(regel(html, 'Berekende indicatie</th>').includes(fmt.eur(indicatie)), kader);
+    assert.ok(regel(html, 'Toetsinkomen totaal').includes(fmt.eur(indicatie)), kader);
+    assert.ok(regel(html, 'Bedrag op de inkomensverklaring').includes(fmt.eur(120000)), kader);
     const posten = componenten(html, beheer);
     if (kader === 'ING') assert.equal(posten[0].cellen.at(-1), fmt.eur(8888));
     else {
@@ -153,6 +155,6 @@ test('Vergelijkingsrij en rekendetail tonen dezelfde boxen als de gekozen method
     assert.ok(Math.abs(u.berekendToetsinkomen - u.box1 - u.box2) < 0.001);
     html = renderAnalyseTabel(d, [u]);
     assert.ok(html.includes('data-kop="Box 1">' + fmt.eur(76222) + '<small>Groepsmodel · ' + methode));
-    assert.ok(regel(renderInkomenTabel(d, bereken(d)), 'Box 2 · groepsmodel ' + methode).includes(fmt.eur(box2, Number.isInteger(box2) ? 0 : 2)));
+    assert.ok(regel(renderInkomenTabel(d, bereken(d)), 'Box 2 inkomen · na dossiertoets').includes(fmt.eur(box2, Number.isInteger(box2) ? 0 : 2)));
   }
 });

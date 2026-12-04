@@ -2364,21 +2364,23 @@ const DOSSIERS = [
         perOnd: {
           ond_weide_beheer: { loon: 88000, bijtelling: 6000, dividend: 42000 },
           ond_weide_ontwerp_ez: { sfw: 48200 },
-          ond_weide_ontwerp_bv: { loon: 5400, dividend: 0, voorbeloning: 9000 }
+          ond_weide_ontwerp_bv: { loon: 5400, dividend: 0, voorbeloning: 9000 },
+          ond_weide_licenties: { loon: 0, dividend: 0 }
         },
         row: 9000
       },
       "2025": {
         perOnd: {
           ond_weide_beheer: { loon: 95900, bijtelling: 6000, dividend: 45800 },
-          ond_weide_ontwerp_bv: { loon: 23500, dividend: 9000 }
+          ond_weide_ontwerp_bv: { loon: 23500, dividend: 9000 },
+          ond_weide_licenties: { loon: 0, dividend: 0 }
         }
       },
       "2026": {
         perOnd: {
           ond_weide_beheer: { loon: 73900, bijtelling: 4500, dividend: 47000 },
           ond_weide_ontwerp_bv: { loon: 18100, dividend: 9000 },
-          ond_weide_licenties: { dividend: 6000 }
+          ond_weide_licenties: { dividend: 6000, loon: 0 }
         }
       }
     },
@@ -2419,7 +2421,7 @@ const DOSSIERS = [
     },
     weergave: "viiz",
     notities: {
-      algemeen: "Fictief voorbeeld: Industrieel serviceconcern met deelverkoop en omzetting van het ontwerpbureau.\n\nStructuur\nM. Weidekroon\n    > 100% Getijwerk Beheer B.V.\n        > 100% Getijwerk Systemen B.V.\n            > 100% Getijwerk Montage B.V.\n            > 100% Getijwerk Werkplaats B.V.\n            > 80% Getijwerk Keuring B.V.\n        > 100% Getijwerk Servicegroep B.V.\n            > 100% Getijwerk Veldservice B.V.\n            > 75% Getijwerk Onderhoud B.V.\n            > 60% Getijwerk Kadeservice B.V.\n        > 40% Getijwerk Planning B.V. (tot en met 2024 100%)\n        > 30% Getijwerk Meetdata B.V.\n    > Weidekroon Ontwerpbureau (eenmanszaak tot en met 30 juni 2024)\n    > 100% Weidekroon Ontwerp B.V. (vanaf 1 juli 2024 voor rekening van de B.V.)\n    > 100% Weidekroon Licenties B.V. (zelfstandig sinds 1 juli 2024)\n\nWaar let je op?\n- De openingsinbreng in Weidekroon Ontwerp B.V. bedraagt € 173.800. Vergelijk eigen vermogen, kas en machines met de slotbalans van de eenmanszaak. In 2024 rapporteert elke rechtsvorm zes maanden.\n- De € 9.000 voorbeloning zit in het ROW-totaal van de aanvrager over 2024. De vermelding bij de ontwerp-B.V. specificeert dezelfde vergoeding. Het DGA-loon van € 5.400 betreft de drie volgende maanden.\n- De jaarrekening 2025 van Getijwerk Beheer bevat € 6.451 verkoopresultaat. Onderscheid dit incidentele resultaat van de terugkerende dividendstroom. In 2024 is het belang in Planning 100%, in 2025 40%.\n- Vergelijk de facturen voor managementdiensten tussen de twee divisieholdings en hun dochters. De tegenposten verdwijnen in de consolidatie binnen de subgroep. Het belang van externe aandeelhouders in Getijwerk Keuring bedraagt 20%.\n- De uitkomst bij opening van de ABN AMRO-berekening luidt ‘Nog te bepalen’. Gebruik de administratieve specificatie van Weidekroon Licenties B.V. voor de uitsplitsing van de jaarrekening 2024/2025. De zes maanden in 2024 en de twaalf maanden in 2025 hebben elk een eigen winst-en-verliesrekening en eindbalans. Controleer daarna het effect op de inkomensanalyse.",
+      algemeen: "Fictief voorbeeld: Industrieel serviceconcern met deelverkoop en omzetting van het ontwerpbureau.\n\nStructuur\nM. Weidekroon\n    > 100% Getijwerk Beheer B.V.\n        > 100% Getijwerk Systemen B.V.\n            > 100% Getijwerk Montage B.V.\n            > 100% Getijwerk Werkplaats B.V.\n            > 80% Getijwerk Keuring B.V.\n        > 100% Getijwerk Servicegroep B.V.\n            > 100% Getijwerk Veldservice B.V.\n            > 75% Getijwerk Onderhoud B.V.\n            > 60% Getijwerk Kadeservice B.V.\n        > 40% Getijwerk Planning B.V. (tot en met 2024 100%)\n        > 30% Getijwerk Meetdata B.V.\n    > Weidekroon Ontwerpbureau (eenmanszaak tot en met 30 juni 2024)\n    > 100% Weidekroon Ontwerp B.V. (vanaf 1 juli 2024 voor rekening van de B.V.)\n    > 100% Weidekroon Licenties B.V. (zelfstandig sinds 1 juli 2024)\n\nWaar let je op?\n- De openingsinbreng in Weidekroon Ontwerp B.V. bedraagt € 173.800. Vergelijk eigen vermogen, kas en machines met de slotbalans van de eenmanszaak. In 2024 rapporteert elke rechtsvorm zes maanden.\n- De € 9.000 voorbeloning zit in het ROW-totaal van de aanvrager over 2024. De vermelding bij de ontwerp-B.V. specificeert dezelfde vergoeding. Het DGA-loon van € 5.400 betreft de drie volgende maanden.\n- De jaarrekening 2025 van Getijwerk Beheer bevat € 6.451 verkoopresultaat. Onderscheid dit incidentele resultaat van de terugkerende dividendstroom. In 2024 is het belang in Planning 100%, in 2025 40%.\n- Vergelijk de facturen voor managementdiensten tussen de twee divisieholdings en hun dochters. De tegenposten verdwijnen in de consolidatie binnen de subgroep. Het belang van externe aandeelhouders in Getijwerk Keuring bedraagt 20%.\n- De ABN AMRO-berekening geeft een voorlopig toetsinkomen van € 152.234. Gebruik de administratieve specificatie van Weidekroon Licenties B.V. voor de uitsplitsing van de jaarrekening 2024/2025. De zes maanden in 2024 en de twaalf maanden in 2025 hebben elk een eigen winst-en-verliesrekening en eindbalans. Controleer daarna het effect op de inkomensanalyse.",
       controles: { google: "Ja", kvk: "Ja", boekhouder: "Ja", aflos: "Ja", ubo: "Ja", big: "N.v.t.", lrk: "N.v.t." },
       boekhouder: { optie: "1", lijst: [{ naam: "Fictief Oefenkantoor Getij B.V.", kvk: "00005957", raAa: true }] }
     },

@@ -5,6 +5,7 @@ import { addMonthsISO, geldigTot } from './periods.js';
 import { heeftBedrag, nhgInkomenBeschikbaar } from './financieel.js';
 import { fmt, isIngevuld, num, rond, rond2 } from '../util.js';
 import { beleidsinvoerMetRekenwijze } from './rekenwijze.js';
+import { begrensBoxen } from './toetsinkomen.js';
 
 export const BELEIDSPROFIELEN = [...VENN_ING, ...RABO_NIBC, ...EXTRA_PROFIELEN];
 export const BELEID_PER_ID = Object.fromEntries(BELEIDSPROFIELEN.map((p) => [p.id, p]));
@@ -55,13 +56,17 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
   let bewijs = null;
   let indicatie = bedrag;
   const maximum = Number.isFinite(grondslag.maximumOndernemersinkomen) ? Math.max(0, grondslag.maximumOndernemersinkomen) : null;
-  const referentie = indicatie === null && !grondslag.geenReferentie && !['open', 'geen'].includes(nhg?.bron)
-    && nhgInkomenBeschikbaar(nhg) && !checks.some((c) => c.status === 'niet_akkoord');
+  // Alleen routes waarvoor de bank de berekening aan de expert laat, kunnen een
+  // afzonderlijk gelabelde ZIB-vergelijking gebruiken. Een ontbrekend loon of
+  // onbekende periode in een concrete bankformule vraagt om die broninvoer.
+  const nhgBedrag = nhg && 'berekendToetsinkomen' in nhg ? nhg.berekendToetsinkomen : nhg?.toetsinkomen;
+  const referentie = indicatie === null && !Number.isFinite(grondslag.berekendToetsinkomen)
+    && grondslag.vergelijkOpNhg === true && !grondslag.geenReferentie && Number.isFinite(nhgBedrag) && nhgInkomenBeschikbaar(nhg);
   if (referentie) {
-    indicatie = Math.max(0, nhg.toetsinkomen);
-    stappen.push({ label: 'NHG-referentie', formule: 'Afzonderlijke berekening op dezelfde dossiergegevens volgens het NHG-toetskader.', waarde: indicatie });
+    indicatie = Math.max(0, nhgBedrag);
+    stappen.push({ label: 'ZIB-vergelijkingsindicatie op NHG-grondslag', formule: 'Berekening op dezelfde broninvoer. De geldverstrekker beoordeelt deze situatie afzonderlijk.', waarde: indicatie });
   }
-  if (!referentie && maximum !== null && indicatie !== null && indicatie > maximum) {
+  if (maximum !== null && indicatie !== null && indicatie > maximum) {
     indicatie = maximum;
     if (bedrag !== null) bedrag = Math.min(bedrag, maximum);
     stappen.push({ label: 'Begrenzing volgens de geldverstrekker', formule: `Maximaal ${fmt.eur(maximum)}`, waarde: indicatie });
@@ -123,19 +128,41 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
     meld('attentie', 'Voor deze situatie is nog geen toetsinkomen onderbouwd.');
   }
   const alleenIB = actief.length > 0 && actief.every((a) => a.soort === 'IB');
-  const zelfdeNhgBedrag = referentie && indicatie === nhg.toetsinkomen;
-  const box1 = zelfdeNhgBedrag ? nhg.inkomen?.box1 : alleenIB && Number.isFinite(indicatie) ? indicatie : undefined;
-  const box2 = zelfdeNhgBedrag ? nhg.inkomen?.box2 : alleenIB && Number.isFinite(indicatie) ? 0 : undefined;
+  const berekendeBasis = indicatie ?? grondslag.berekendToetsinkomen;
+  const berekendToetsinkomen = Number.isFinite(berekendeBasis) ? Math.min(berekendeBasis, maximum ?? Infinity) : null;
+  if (Number.isFinite(berekendToetsinkomen) && berekendeBasis > berekendToetsinkomen) {
+    stappen.push({ label: 'Begrenzing volgens de geldverstrekker', formule: `Maximaal ${fmt.eur(maximum)}`, waarde: berekendToetsinkomen });
+  }
+  const nhgBedragen = referentie || grondslag.balansgrondslag === 'NHG' || grondslag.methode === 'nhg';
+  const basis = nhg?.rekenuitkomst ?? nhg?.inkomen;
+  const bronBox1 = grondslag.box1 ?? (nhgBedragen ? basis?.box1 : alleenIB ? berekendToetsinkomen : null);
+  const bronBox2 = grondslag.box2 ?? (nhgBedragen ? basis?.box2 : alleenIB ? 0 : null);
+  const boxen = begrensBoxen(berekendToetsinkomen, bronBox1, bronBox2);
+  if (boxen.verdeling) stappen.push({ label: 'Verdeling van het eindbedrag over de boxen', formule: boxen.verdeling, waarde: berekendToetsinkomen });
+  let box2Posten = referentie ? [] : grondslag.box2Posten || [];
+  if (Number.isFinite(boxen.box2) && bronBox2 > 0 && boxen.box2 < bronBox2 && box2Posten.length
+    && Math.abs(box2Posten.reduce((s, p) => s + p.bedrag, 0) - bronBox2) < 0.01) {
+    let cumulatief = 0;
+    let verdeeld = 0;
+    box2Posten = box2Posten.map((p) => {
+      cumulatief += p.bedrag;
+      const begrensd = rond2(cumulatief * boxen.box2 / bronBox2);
+      const post = { ...p, voorBegrenzing: p.bedrag, bedrag: rond2(begrensd - verdeeld) };
+      verdeeld = begrensd;
+      return post;
+    });
+  }
   const perJaarGrondslag = grondslag.perJaar && Object.keys(grondslag.perJaar).length ? grondslag.perJaar : null;
   return {
     methode: extern ? 'extern' : grondslag.methode || (profiel.methode === 'extern' ? 'eigen' : profiel.methode),
-    berekendToetsinkomen: (!referentie && indicatie !== null) ? indicatie : grondslag.berekendToetsinkomen ?? null,
-    bedrag, indicatie, indicatieBron: indicatie === null ? null : referentie ? 'nhg-referentie' : 'kader',
+    berekendToetsinkomen, rekenBron: berekendToetsinkomen === null ? null : referentie ? 'nhg-referentie' : grondslag.rekenBron || 'kader',
+    rekenToelichting: referentie ? 'ZIB berekent deze vergelijking op NHG-grondslag. De geldverstrekker of rekenexpert beoordeelt de specifieke aanvraag.' : grondslag.rekenToelichting || null,
+    bedrag, indicatie, indicatieBron: indicatie === null ? null : referentie ? 'nhg-referentie' : grondslag.rekenBron || 'kader',
     balansgrondslag: !grondslag.geenReferentie && !afwijzing &&
       (referentie || grondslag.balansgrondslag === 'NHG' || grondslag.methode === 'nhg' || profiel.methode === 'nhg') ? 'NHG' : null,
     stappen, checks, bewijs, bewijsOpstellerFout, bewijsVoorwaardeFout, bewijsDatumFout,
-    box1: grondslag.box1 ?? box1, box2: grondslag.box2 ?? box2,
-    box2Posten: !referentie ? grondslag.box2Posten || [] : [],
+    ...boxen,
+    box2Posten,
     rc: grondslag.rc,
     ...(grondslag.vervanging ? { vervanging: grondslag.vervanging } : {}),
     versie: grondslag.versie || profiel.versie,

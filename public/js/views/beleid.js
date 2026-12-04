@@ -1,5 +1,5 @@
 import { METHODE_LABEL } from '../engine/beleid.js';
-import { geldExact } from './uitkomst.js';
+import { geldExact, rekenbedragLabel } from './uitkomst.js';
 import { esc, fmt } from '../util.js';
 import { bedrag, keuze, veld, vink, pil } from './ui.js';
 
@@ -26,14 +26,14 @@ export function beleidInvoer(d, r, { analyse = false } = {}) {
   return `<section ${analyse ? 'data-analyse-invoer' : 'id="beleid-invoer"'} class="paneel beleid-invoer">
     <div class="paginakop"><div><h2>${esc(p.kort)} · beleid en bewijs</h2><p class="dempen">${esc(r.beleid?.versie || p.versie)} · ${esc(METHODE_LABEL[r.beleid?.methode || p.methode])}</p></div>${bronnenLink(r.beleid?.bronUrl || p.bronUrl)}</div>
     ${extra ? `<div class="raster-3">${extra}</div>` : ''}
-    ${bewijs ? `<h3>Inkomensverklaring of bankbeoordeling${r.beleid?.methode === 'extern' ? '' : ' (optioneel)'}</h3>
+    ${bewijs ? `${analyse ? '<details class="stappen"><summary>Inkomensverklaring vergelijken (optioneel)</summary>' : `<h3>Inkomensverklaring of bankbeoordeling${r.beleid?.methode === 'extern' ? '' : ' (optioneel)'}</h3>`}
     <div class="raster-3">
       <label class="veld"><span>Toetsinkomen op het bewijsstuk</span>${bedrag(`${pad}.ikvBedrag`, invoer.ikvBedrag, { ...render, label: 'Toetsinkomen op het bewijsstuk' })}</label>
       ${veld('Datum bewijsstuk', `${pad}.ikvDatum`, invoer.ikvDatum, { ...render, type: 'datum' })}
       ${veld('Opsteller van het bewijsstuk', `${pad}.ikvOpsteller`, invoer.ikvOpsteller, render)}
       ${veld('Geldig t/m volgens bewijsstuk', `${pad}.ikvGeldigTot`, invoer.ikvGeldigTot, { ...render, type: 'datum', hint: 'Neem de einddatum over als die op de verklaring staat.' })}
-      ${datumveld}
-    </div>` : p.id === 'RABO' && invoer.raboRoute === 'minderheid' && d.soort !== 'NUL' ? `<div class="raster-3">${datumveld}</div>` : ''}
+      ${analyse ? '' : datumveld}
+    </div>${analyse ? `</details><div class="raster-3">${datumveld}</div>` : ''}` : p.id === 'RABO' && invoer.raboRoute === 'minderheid' && d.soort !== 'NUL' ? `<div class="raster-3">${datumveld}</div>` : ''}
     <p class="klein dempen beleid-hint">Een geregistreerd bedrag bewijst op zichzelf niet dat de geldverstrekker de aanvraag accepteert.</p>
   </section>`;
 }
@@ -41,14 +41,14 @@ export function beleidInvoer(d, r, { analyse = false } = {}) {
 export function beleidUitkomst(d, r) {
   const p = r.beleid;
   if (!p) return '';
-  const extern = p.methode === 'extern';
-  const bedragLabel = p.bewijs ? 'Uitkomst op basis van bewijsstuk' : extern ? 'Inkomensverklaring of bankbeoordeling' : 'Voorlopige rekenindicatie';
-  const uitkomst = r.bron === 'geen' ? 'Buiten het kader' : p.bedrag === null ? (extern ? 'Bewijsstuk nodig' : 'Invoer aanvullen') : geldExact(p.bedrag);
+  const bedragLabel = rekenbedragLabel(r);
+  const bedrag = r.rekenuitkomst?.bedrag;
+  const uitkomst = Number.isFinite(bedrag) ? geldExact(bedrag) : r.status === 'niet_akkoord' ? 'Buiten het kader' : 'Invoer aanvullen';
   return `<div class="beleid-resultaat">
-    <div class="beleid-resultaat-kop"><div><div class="dempen klein">${esc(bedragLabel)}</div><strong>${esc(uitkomst)}</strong></div>
+    <div class="beleid-resultaat-kop"><div><div class="dempen klein">${esc(bedragLabel)}</div><strong>${Number.isFinite(bedrag) && r.status === 'niet_akkoord' ? `<del>${esc(uitkomst)}</del>` : esc(uitkomst)}</strong></div>
     <div>${pil(r.status, r.status === 'akkoord' ? 'Ter beoordeling' : undefined)} <span class="dempen klein">${esc(METHODE_LABEL[p.methode])}</span></div></div>
-    ${extern && p.indicatie !== null ? `<p><b>${p.indicatieBron === 'nhg-referentie' ? 'NHG-referentie' : 'Eigen rekenindicatie'}</b> ${esc(geldExact(p.indicatie))}. De verklaring of bankbeoordeling bepaalt het te gebruiken bedrag.</p>` : ''}
-    ${p.bewijs ? `<p><b>Bewijsstuk:</b> ${esc(p.bewijs.opsteller)} · ${esc(fmt.datum(p.bewijs.datum))}${p.bewijs.geldigTot ? ` · geldig t/m ${esc(fmt.datum(p.bewijs.geldigTot))}` : ''}</p>` : ''}
+    ${r.rekenuitkomst?.toelichting ? `<p>${esc(r.rekenuitkomst.toelichting)}</p>` : ''}
+    ${p.bewijs ? `<p><b>Geregistreerde verklaring · ${esc(geldExact(p.bewijs.bedrag))}</b>${p.bedrag !== p.bewijs.bedrag ? ` · na toetsing ${esc(geldExact(p.bedrag))}` : ''} · ${esc(p.bewijs.opsteller)} · ${esc(fmt.datum(p.bewijs.datum))}${p.bewijs.geldigTot ? ` · geldig t/m ${esc(fmt.datum(p.bewijs.geldigTot))}` : ''}</p>` : ''}
     <p class="dempen klein">Bron: ${esc(r.kaderCfg.bron)} · ${esc(p.versie)}. ${bronnenLink(p.bronUrl)}</p>
     ${p.checks.length ? `<ul class="beleid-checks">${p.checks.map((c) => `<li>${pil(c.status)} <span>${esc(c.tekst)}</span></li>`).join('')}</ul>` : ''}
     ${p.stappen.length ? `<details class="stappen geen-print"><summary>Bekijk ${p.stappen.length} reken- en bewijsstappen</summary><div class="inhoud scroll">

@@ -56,8 +56,14 @@ test('Venn onderscheidt historisch overwinstpercentage van de huidige dubbele ba
   assert.match(historisch.versie, /Oktober 2025/);
   fixture.analyses[0].jaren[2025].aggVW = true;
   const zonderVpb = venn.bereken(fixture);
-  assert.equal(zonderVpb.bedrag, 60000);
+  assert.equal(zonderVpb.bedrag, null, 'het totaal blijft open zolang het dividendplafond en de gekozen overwinst niet zijn uit te rekenen');
+  assert.equal(zonderVpb.stappen.find((s) => s.label === 'Box 1 na plafond laatste jaar').waarde, 60000);
   assert.match(zonderVpb.checks.find((m) => m.tekst.includes('vennootschapsbelasting')).tekst, /vóór belasting/);
+  fixture.analyses[0].jaren[2025].aggVW = false;
+  delete fixture.analyses[0].jaren[2025].ibOnd.dividend;
+  assert.equal(venn.bereken(fixture).berekendToetsinkomen, null);
+  fixture.analyses[0].jaren[2025].ibOnd.dividend = 0;
+  assert.ok(Number.isFinite(venn.bereken(fixture).berekendToetsinkomen));
 });
 
 test('Venn gebruikt gerealiseerde tussentijdse winst bij de optionele augustusvariant', () => {

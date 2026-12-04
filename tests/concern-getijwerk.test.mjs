@@ -18,6 +18,14 @@ const r = bereken(d);
 const stukken = documentenLijst(model);
 const bedrijf = (suffix) => d.ondernemingen.find((o) => o.id === 'ond_weide_' + suffix);
 
+test('De privéaangifte voor Licenties volgt kalenderjaren tijdens het verlengde eerste boekjaar', () => {
+  const bv = bedrijf('licenties');
+  assert.equal(bv.jaren[2024], undefined);
+  for (const [jaar, dividend] of [[2024, 0], [2025, 0], [2026, 6000]]) {
+    assert.deepEqual(d.ib[jaar].perOnd[bv.id], { loon: 0, dividend });
+  }
+});
+
 test('Het concern bevat alle afzonderlijke bedrijf-jaarperioden en leidt de totalen uit de detailposten af', () => {
   assert.deepEqual(d, JSON.parse(JSON.stringify(bron.dossier)));
   assert.equal(demoRecords().filter((o) => o.id === d.id || o.nummer === d.nummer).length, 1);

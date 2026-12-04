@@ -49,7 +49,7 @@ export function maakOverzicht(model, documenten) {
       onder: 'De personen, ondernemingen en cijfers zijn fictief. De rekenuitkomsten horen bij de gekozen instellingen en de berekeningsdatum van elk oefendossier.' });
     body += inhoudsopgave(inhoud, toc);
     for (const [i, { v, dossier, resultaat, vergelijking, stukken }] of hoofdstukken.entries()) {
-      const uitkomst = hoofduitkomst(resultaat);
+      const uitkomst = hoofduitkomst(resultaat, { berekend: true });
       const kenmerk = stukken[0].map;
       const deel = `<p class="deel">${esc(kenmerk)}</p>`;
       body += `<section class="nieuw">${deel}${kop(1, i + 1, v.titel[0].toUpperCase() + v.titel.slice(1), toc)}

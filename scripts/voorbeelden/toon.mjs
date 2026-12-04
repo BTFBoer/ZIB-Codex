@@ -26,8 +26,8 @@ for (const cons of consolidaties) {
   }
 }
 if (model.meldingen.length) console.log(`\nMeldingen: ${model.meldingen.join('; ')}`);
-const u = hoofduitkomst(zib);
-console.log(`\nZIB ${dossier.kader}: ${u.tekst} (${u.label}); status ${zib.status}; perJaar ${JSON.stringify(zib.inkomen?.perJaar)}; box1 ${zib.inkomen?.box1} box2 ${zib.inkomen?.box2}`);
+const u = hoofduitkomst(zib, { berekend: true });
+console.log(`\nZIB ${dossier.kader}: ${u.tekst} (${u.label}); status ${zib.status}; perJaar ${JSON.stringify(zib.inkomen?.perJaar)}; box1 ${zib.rekenuitkomst?.box1} box2 ${zib.rekenuitkomst?.box2}`);
 for (const m of zib.meldingen || []) console.log(`  [${m.niveau}] ${m.tekst}`);
 for (const a of zib.ondernemingen || []) for (const c of a.checks || []) if (c.status !== 'akkoord') console.log(`  ${a.naam}: [${c.status}] ${c.label}: ${c.tekst}`);
 if (process.argv.includes('--zib')) {

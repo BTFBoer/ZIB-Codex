@@ -164,7 +164,7 @@ function controleerDossier({ v, model, consolidaties, dossier }) {
     fout(`${t}: bereken() faalt: ${e.stack}`);
     return null;
   }
-  const u = hoofduitkomst(r);
+  const u = hoofduitkomst(r, { berekend: true });
   if (!u.tekst || u.soort === 'leeg') fout(`${t}: geen uitkomst (${u.label})`);
   for (const gs of r.inkomen?.geldstromen || []) {
     for (const [y, x] of Object.entries(gs.perJaar || {})) {

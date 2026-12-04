@@ -12,12 +12,17 @@ import { documentOverzicht, documentSecties } from '../schema/documenten.js';
 import { deadlineKlasse, deadlineTekst, kolomFilterPast } from '../lijsten.js';
 import { datumKort } from './layout.js';
 import { pil, statusPil, icoon, STATUS_TEKST } from './ui.js';
-import { hoofduitkomst } from './uitkomst.js';
+import { geldExact, hoofduitkomst } from './uitkomst.js';
 import { ui } from './uistate.js';
 
 export const filters = { zoek: '', kader: '', soort: '', status: '', mijn: false, spoed: false };
 
 const cache = new Map();
+
+function lijstInkomen(r) {
+  if (r.beleid) return r.beleid.bewijs ? r.beleid.bedrag : r.rekenuitkomst?.bedrag;
+  return r.uitkomst?.bedrag ?? r.vastgesteld;
+}
 export function samenvatting(d) {
   const sleutel = `${d.id}|${d.gewijzigd}|${d.version}`;
   const c = cache.get(d.id);
@@ -25,7 +30,7 @@ export function samenvatting(d) {
   let r;
   try {
     const res = bereken(d);
-    r = { status: res.status, vastgesteld: res.vastgesteld, soort: res.soort, bron: res.bron, berekend: res.berekend, beleid: res.beleid, uitkomst: hoofduitkomst(res),
+    r = { status: res.status, vastgesteld: res.vastgesteld, soort: res.soort, bron: res.bron, berekend: res.berekend, beleid: res.beleid, rekenuitkomst: res.rekenuitkomst, uitkomst: hoofduitkomst(res),
       docSecties: documentSecties(d, res) };
   } catch (e) {
     r = { status: 'attentie', vastgesteld: 0, fout: e.message };
@@ -105,7 +110,7 @@ const KOLOMMEN = [
   { k: 'via', label: 'Via', filter: 'tekst', w: (d) => d.via || '', tekst: (d) => d.via || '' },
   { k: 'opdrachtnemer', label: 'Geld-<br>verstrekker', lang: 'Geldverstrekker', filter: 'tekst', w: (d) => geldverstrekkerNaam(d), tekst: (d) => geldverstrekkerNaam(d) },
   { k: 'uitkomst', label: 'Uitkomst', std: true, stdAfg: true, filter: 'keuze', w: (d) => ['akkoord', 'attentie', 'niet_akkoord'].indexOf(samenvatting(d).status), tekst: (d) => STATUS_TEKST[samenvatting(d).status] || '' },
-  { k: 'inkomen', label: 'Zakelijk<br>inkomen', lang: 'Zakelijk inkomen', std: true, stdAfg: true, w: (d) => samenvatting(d).uitkomst?.bedrag ?? samenvatting(d).vastgesteld ?? 0, num: true },
+  { k: 'inkomen', label: 'Zakelijk<br>inkomen', lang: 'Zakelijk inkomen', std: true, stdAfg: true, w: (d) => lijstInkomen(samenvatting(d)) ?? 0, num: true },
 ];
 const KOLOM = Object.fromEntries(KOLOMMEN.map((k) => [k.k, k]));
 export const KOLOM_KEUZES = KOLOMMEN.filter((k) => !k.vast).map((k) => [k.k, k.lang || k.label.replace(/<br>/g, ' ')]);
@@ -235,9 +240,8 @@ function cel(d, k) {
       if (d.soort === 'NUL') return '€ 0';
       const r = s();
       if (r.beleid) {
-        const waarde = r.beleid.bedrag ?? r.beleid.indicatie;
-        return waarde === null ? (r.beleid.methode === 'extern' ? 'Bewijsstuk nodig' : 'Invoer aanvullen')
-          : `${esc(fmt.eur(waarde))} <span class="dempen klein">${r.beleid.bewijs ? 'bewijsstuk' : 'indicatief'}</span>`;
+        const waarde = lijstInkomen(r);
+        return Number.isFinite(waarde) ? `${esc(geldExact(waarde))} <span class="dempen klein">${r.beleid.bewijs ? 'verklaring' : 'indicatief'}</span>` : 'Invoer aanvullen';
       }
       return esc(r.uitkomst?.tekst || fmt.eur(r.vastgesteld));
     }

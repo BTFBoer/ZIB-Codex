@@ -26,7 +26,8 @@ test('Bronbedrag met centen en gedrukte laatste geldigheidsdag volgen het binden
   assert.equal(r.vastgesteld, 81000.47);
   assert.match(hoofduitkomst(r).tekst, /81\.000,47/);
   const [regel] = vergelijkKaders(d, ['RABO']);
-  assert.match(analyseBedragVoorDossier(d, regel), /81\.000,47.*bewijsstuk/);
+  assert.equal(analyseBedragVoorDossier(d, regel), '€ 91.050 · Indicatie volgens toetskader');
+  assert.equal(regel.beleid.bedrag, 81000.47);
   d.datumBindendAanbod = '2026-12-01';
   const verlopen = bereken(d);
   assert.equal(verlopen.beleid.bewijs, null);

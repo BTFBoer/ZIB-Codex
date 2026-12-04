@@ -6,7 +6,7 @@ import { KADER_VOLGORDE, KADERS } from '../engine/kaders.js';
 import { REKENWIJZEN, effectieveRekenwijze } from '../engine/rekenwijze.js';
 import { esc, fmt, gemiddelde, isIngevuld, num } from '../util.js';
 import { bedrijfsinkomen, inkomensPosten } from './rekenuitkomst.js';
-import { hoofduitkomst } from './uitkomst.js';
+import { geldExact, rekenbedragLabel } from './uitkomst.js';
 
 const LEEG = '—';
 const geld = (v) => (Number.isFinite(v) ? fmt.eur(v) : LEEG);
@@ -111,7 +111,7 @@ function box2Stappen(a, p) {
     return uit;
   }
   if (Number.isFinite(b.route1) || Number.isFinite(b.route2)) {
-    if (b.dividendInTotaal) uit.push(stap('Dividend', 'Het dividend telt per jaar mee in het totaalinkomen van het dossier.', null));
+    if (b.dividendInTotaal) uit.push(stap('Meegewogen dividend', 'Dividend uit dezelfde jaren en met dezelfde weging als het begrensde dossierinkomen.', p.dividendGewogen));
     else uit.push(stap('Route 1: uitgekeerd dividend', 'Gemiddeld dividend, maximaal het laatste jaar en maximaal de gemiddelde winst vóór belasting × belang', b.route1));
     const ow = b.overwinst;
     if (ow) {
@@ -119,7 +119,13 @@ function box2Stappen(a, p) {
       uit.push(stap('Route 2: overwinst × belang × (1 − afslag)', `${g(ow.naDbt)} × ${fmt.pct(ow.aandeel)} × ${fmt.pct(1 - (ow.afslag || 0), 0)}${ow.toegestaan ? '' : '; voorwaarden niet akkoord, dus € 0'}`, b.route2));
     }
     if (b.route === 'combinatie' && Number.isFinite(b.capCombinatie)) uit.push(stap('Maximum bij combinatie', '75% van de gemiddelde winst vóór belasting, maximaal het laatste jaar', b.capCombinatie));
-    uit.push(stap(`Box 2 inkomen (${ROUTE[b.route] || b.route || 'route'})`, '', p.box2, 'som'));
+    if (b.dividendInTotaal) {
+      if (b.route === 'combinatie') {
+        uit.push(stap('Dividend binnen het combinatieplafond', 'Het meegewogen dividend tot het maximum bij combinatie.', p.dividendToets));
+        uit.push(stap('Aanvullende overwinst', 'Overwinst die past in de resterende ruimte na dividend.', p.box2));
+      }
+      uit.push(stap('Box 2 inkomen vóór dossierbrede begrenzing', 'Meegewogen dividend en aanvullende overwinst uit deze onderneming.', p.dividendToets + p.box2, 'som'));
+    } else uit.push(stap(`Box 2 inkomen (${ROUTE[b.route] || b.route || 'route'})`, '', p.box2, 'som'));
     (b.redenen || []).forEach((t) => uit.push(stap('Voorwaarde', t, null)));
     return uit;
   }
@@ -160,9 +166,9 @@ function vaststellingStandaard(d, r, a) {
   const st = r.inkomen?.starter;
   if (st) uit.push(stap('Startersregel', `${Math.floor(num(st.maanden))} maanden ondernemer${Number.isFinite(st.factor) ? `, factor ${fmt.pct(st.factor, 0)}` : ''}. De regel geldt voor het dossier als geheel.`, null));
   if (Number.isFinite(p.basisMetDividend) && T.some((y) => p.dividendPerJaar[y] > 0)) {
-    uit.push(stap('Bedrijfsinkomen inclusief dividend', 'Gemiddelde van het loon en het begrensde dividend per jaar, maximaal het laatste jaar. Knab weegt vervolgens het hele dossier.', p.basisMetDividend));
+    uit.push(stap('Bedrijfsinkomen inclusief dividend', 'Bedrijfsgrondslag van box 1 plus het dividend uit de dossierweging na toepassing van het eventuele combinatieplafond.', p.basisMetDividend));
   }
-  if (!a.box2 && p.dividendPerJaar) uit.push(stap('Dividend minderheidsbelang', 'Gemiddeld dividend met trackrecord, maximaal het laatste jaar', p.box2, 'som'));
+  if (!a.box2 && p.dividendPerJaar) uit.push(stap('Dividend minderheidsbelang', 'Meegewogen dividend met drie jaar trackrecord, maximaal het dividend van deze onderneming in het laatste toetsjaar.', p.box2, 'som'));
   uit.push(...box2Stappen(a, p));
   if (a.isDeelneming && Number.isFinite(a.belangInkomen ?? a.belangEconomisch)) {
     uit.push(stap('Belang van de aanvrager door de keten', `${fmt.pct(a.belangInkomen ?? a.belangEconomisch, 1)}; zeggenschap via de keten: ${a.zeggenschap ? 'ja' : 'nee'}`, null));
@@ -218,8 +224,7 @@ function vaststellingBeleid(d, r, a) {
     uit.push(stap(`${r.kaderCfg.kort} stelt het inkomen vast voor het dossier als geheel`, 'De stappen hieronder gelden voor alle ondernemingen samen.', null));
   }
   (r.beleid?.stappen || []).forEach((s) => uit.push(stap(s.label || 'Stap', s.formule || '', Number.isFinite(s.waarde) ? s.waarde : null)));
-  const u = hoofduitkomst(r);
-  uit.push(stap(enkel ? 'Inkomen uit deze onderneming' : 'Uitkomst voor het dossier', u.label, u.bedrag, 'totaal'));
+  uit.push(stap(enkel ? 'Inkomen uit deze onderneming' : 'Uitkomst voor het dossier', rekenbedragLabel(r), r.rekenuitkomst?.bedrag, 'totaal'));
   return uit;
 }
 
@@ -255,7 +260,7 @@ function analyseLijst(d, a) {
       const p = (rk.inkomen?.perOnderneming || []).find((x) => x.id === a.id);
       const bedrag = bedrijfsinkomen(rk, ak, p, inkomensPosten(d, rk, ak, p));
       const dossierniveau = !!rk.beleid && (rk.ondernemingen || []).length > 1;
-      return { id, kort: rk.kaderCfg.kort, rk, ak, bedrag, dossierniveau, uitkomst: hoofduitkomst(rk) };
+      return { id, kort: rk.kaderCfg.kort, rk, ak, bedrag, dossierniveau };
     } catch (e) {
       return { id, kort: KADERS[id]?.kort || id, fout: e.message };
     }
@@ -263,7 +268,7 @@ function analyseLijst(d, a) {
   return `<div class="reken-ink-analyse">${rijen.map((x) => {
     if (x.fout) return `<details class="stappen reken-uitklap"><summary>${esc(x.kort)} <span class="reken-neutraal">Niet te berekenen</span></summary><p>${esc(x.fout)}</p></details>`;
     const bedrag = x.dossierniveau
-      ? `${esc(x.uitkomst.tekst || LEEG)} <small>voor het dossier</small>`
+      ? `${esc(geldExact(x.rk.rekenuitkomst?.bedrag) || LEEG)} <small>voor het dossier</small>`
       : `${esc(geld(x.bedrag))}`;
     return `<details class="stappen reken-uitklap" data-analysekader="${esc(x.id)}"><summary>${esc(x.kort)} <span class="reken-ink-bedrag">${bedrag}</span></summary>
       <div class="reken-uitklap-inhoud">${stappenTabel(vaststelling(d, x.rk, x.ak), `Vaststelling volgens ${x.kort}`)}${regels(x.rk.kaderCfg)}</div></details>`;

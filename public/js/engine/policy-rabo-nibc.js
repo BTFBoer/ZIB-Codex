@@ -2,10 +2,12 @@ import { addMonthsISO, days360, eindeBoekjaren, parseISO } from './periods.js';
 import { fmt, gemiddelde, isIngevuld, num, rond } from '../util.js';
 import { metOpstellers, nhgOpstellers, opstellersPerRoute } from './policy-opstellers.js';
 import { nhgInkomenBeschikbaar } from './financieel.js';
+import { ondernemersduur } from './ondernemersduur.js';
 
 const RABO_BELEID = 'https://media.rabobank.com/asset/8459b3ed-b9e7-4823-8025-b64fcb3f2a56/Acceptatiebeleid-Rabobank-november-2026.pdf';
 const RABO_FEBRUARI = 'https://hypotheekcompany.nl/wp-content/uploads/2026/02/Rabobank-acceptatie-feb-2026.pdf';
 const RABO_INDICATIE = 'https://www.rabobank.nl/bedrijven/intermediairs/hypotheek/ondernemer-in-prive/indicatieve-inkomenstool/gebruik-indicatieve-inkomenstool';
+const RABO_ZZP = 'https://www.rabobank.nl/particulieren/hypotheek/hypotheek-voor-ondernemers/zzp';
 const NIBC_GIDS = 'https://nibc.nl/media/zzqnjuq1/hypotheekgids-2026.pdf';
 const NIBC_WERKINSTRUCTIE = 'https://nibc.nl/media/pidhezud/werkinstructie_toetsinkomen_ondernemers-202601.pdf';
 const IKV_RABO = { categorie: 'ikv', naam: 'Inkomensverklaring of nulverklaring', wanneer: 'Rabobank of een geaccepteerde rekenexpert volgens het aanvraagkanaal', geldigheid: '6 maanden' };
@@ -20,12 +22,9 @@ const gemiddeldeFormule = (reeks) => `(${reeks.map(euro).join(' + ')}) / ${reeks
 const gewogenFormule = (reeks) => `(${euro(reeks[0])} + 2 × ${euro(reeks[1])} + 3 × ${euro(reeks[2])}) / 6`;
 const gewogen = (reeks) => (reeks[0] + 2 * reeks[1] + 3 * reeks[2]) / 6;
 
-function volledigeJaren(a, jaren) {
-  return jaren.length === 3 && jaren.every((jaar) => {
-    const j = a.jaren[jaar];
-    return j?.actief && j.status === 'definitief' && j.tot === eindeBoekjaren(j.van) && j.heeftResultaatinvoer;
-  });
-}
+const volledigJaar = (j) => j?.actief && j.meegeteld !== false && j.status === 'definitief'
+  && j.tot === eindeBoekjaren(j.van) && j.heeftResultaatinvoer;
+const volledigeJaren = (a, jaren) => jaren.length === 3 && jaren.every((jaar) => volledigJaar(a.jaren[jaar]));
 
 function meegenomen(analyses, dossier) {
   const inactief = new Set((dossier.ondernemingen || []).filter((o) => o.actief === false).map((o) => o.id));
@@ -83,7 +82,7 @@ function berekenRabo({ dossier, analyses, ctx, nhg, invoer }) {
     const bedrag = Math.max(0, rond(Math.min(gemiddeld, reeks[2])));
     stappen.push(stap('Gemiddeld resultaat uit overige werkzaamheden', gemiddeldeFormule(reeks), rond(gemiddeld)));
     stappen.push(stap('ROW, maximaal het laatste kalenderjaar', laagste([gemiddeld, reeks[2]]), bedrag));
-    return { ...resultaat, bedrag, perJaar: Object.fromEntries(jaren.map((jaar, i) => [jaar, reeks[i]])) };
+    return { ...resultaat, bedrag, box1: bedrag, box2: 0, perJaar: Object.fromEntries(jaren.map((jaar, i) => [jaar, reeks[i]])) };
   }
 
   if (invoer.raboRoute === 'minderheid') {
@@ -143,17 +142,50 @@ function berekenRabo({ dossier, analyses, ctx, nhg, invoer }) {
     }
     const bedrag = rond(Number(loon) + dividend);
     stappen.push(stap('Totaal volgens de loondienstroute', `${euro(Number(loon))} + ${euro(dividend)}`, bedrag));
-    return { ...resultaat, bedrag, perJaar };
+    return { ...resultaat, bedrag, box1: bedrag - dividend, box2: dividend,
+      box2Posten: perJaar ? [{ id: bedrijven[0].id, label: 'Dividend', perJaar, bedrag: dividend }] : [] };
   }
 
   if (invoer.nhg === true) {
-    if (nhgInkomenBeschikbaar(nhg) && nhg.status !== 'niet_akkoord') {
-      stappen.push(stap('Inkomen volgens NHG-basis', 'NHG Toetskaders IKV', nhg.toetsinkomen));
-      return { ...resultaat, balansgrondslag: 'NHG', bedrag: nhg.toetsinkomen, perJaar: nhg.inkomen?.perJaar };
-    }
-    return resultaat;
+    const bedrag = nhg && 'berekendToetsinkomen' in nhg ? nhg.berekendToetsinkomen : nhg?.toetsinkomen;
+    const afgewezen = nhg?.status === 'niet_akkoord';
+    if (afgewezen) checks.push(melding('De aanvraag voldoet niet aan de voorwaarden van de geselecteerde NHG-route.', 'niet_akkoord'));
+    if (!nhgInkomenBeschikbaar(nhg) || !Number.isFinite(bedrag)) return resultaat;
+    stappen.push(stap('Inkomen volgens NHG-basis', 'NHG Toetskaders IKV', bedrag));
+    return { ...resultaat, balansgrondslag: 'NHG', bedrag: afgewezen ? null : bedrag, berekendToetsinkomen: bedrag, perJaar: nhg.inkomen?.perJaar };
   }
-  if (!bedrijven.length || bedrijven.some((a) => !['EZ', 'VOF', 'MTS', 'CV'].includes(a.rechtsvorm) || !volledigeJaren(a, T))) return resultaat;
+  if (!bedrijven.length) return resultaat;
+  if (bedrijven.some((a) => !['EZ', 'VOF', 'MTS', 'CV'].includes(a.rechtsvorm))) return { ...resultaat, vergelijkOpNhg: true };
+  if (bedrijven.some((a) => !volledigeJaren(a, T))) {
+    const duur = ctx.persoonlijkeDuur || ondernemersduur(ctx.dossierMetHistorie || dossier, ctx.datum);
+    const starter = duur.beschikbaar && duur.start > `${T[0]}-01-01`;
+    for (const a of bedrijven) {
+      const ontbrekend = T.filter((y) => {
+        const j = a.jaren[y];
+        if (!starter) return !volledigJaar(j);
+        if (`${y}-12-31` < duur.start) return false;
+        // Een correct vastgelegd kort eerste jaar hoort bij de starter. Een
+        // ontbrekend, voorlopig of bewust uitgesloten jaar is geen korte historie.
+        return !volledigJaar(j) && !(y === duur.startY && j?.van === duur.start && j.actief
+          && j.meegeteld !== false && j.status === 'definitief' && j.heeftResultaatinvoer);
+      });
+      if (ontbrekend.length) checks.push({ ...melding(`${a.naam}: vul de definitieve, meegetelde jaarresultaten en juiste boekjaarperioden in voor ${ontbrekend.join(', ')}.`), rekeninvoer: true });
+    }
+    if (!starter || checks.some((c) => c.rekeninvoer)) return resultaat;
+    const [a] = bedrijven;
+    const bron = dossier.ondernemingen?.find((o) => o.id === a.id);
+    const zzp = bedrijven.length === 1 && a.rechtsvorm === 'EZ' && geldigBedrag(bron?.medewerkers) && Number(bron.medewerkers) === 0;
+    const aantal = duur.maanden > 24 ? 2 : 1;
+    const jaren = T.slice(-aantal);
+    if (zzp && duur.maanden > 12 && jaren.every((y) => volledigJaar(a.jaren[y]))) {
+      const reeks = jaren.map((y) => a.jaren[y].inkomen.totaal);
+      const bedrag = Math.max(0, rond(Math.min(gemiddelde(reeks), reeks.at(-1))));
+      stappen.push(stap('Rabobank · starter zonder personeel', aantal === 1 ? `Eén volledig boekjaar (${jaren[0]})` : `${gemiddeldeFormule(reeks)}, maximaal het laatste boekjaar`, bedrag));
+      return { ...resultaat, bedrag, box1: bedrag, box2: 0, perJaar: Object.fromEntries(jaren.map((y, i) => [y, reeks[i]])) };
+    }
+    checks.push(melding('Rabobank beoordeelt de kortere ondernemershistorie, eventuele eerdere arbeid in loondienst en tussentijdse cijfers individueel.', 'info'));
+    return { ...resultaat, vergelijkOpNhg: true };
+  }
   const reeks = T.map((jaar) => bedrijven.reduce((som, a) => som + num(a.jaren[jaar].inkomen.totaal), 0));
   const bedrag = Math.max(0, rond(gemiddelde(reeks)));
   stappen.push(stap('Indicatief IB-inkomen', gemiddeldeFormule(reeks), bedrag));
@@ -269,11 +301,10 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
     checks.push(melding('Controleer de ondernemersduur op de datum van het bindend aanbod voor de startersafslag.'));
   }
   const methode = invoer.nibcMethode || 'standaard';
-  if (methode !== 'ratios' && nhg?.status === 'niet_akkoord') {
+  const nhgAfgekeurd = nhg?.status === 'niet_akkoord';
+  if (methode !== 'ratios' && nhgAfgekeurd) {
     checks.push(melding('De NHG-basis voldoet op één of meer onderdelen niet. Controleer de voorwaarden met de rekenexpert.'));
-    const berekendToetsinkomen = methode === 'standaard' && Number.isFinite(basis.bedrag)
-      ? Math.min(basis.bedrag, basis.maximumOndernemersinkomen ?? Infinity) : null;
-    return { ...basis, bedrag: null, berekendToetsinkomen };
+    if (methode === 'standaard') return { ...basis, bedrag: null, berekendToetsinkomen: basis.bedrag };
   }
   if (nhg?.status === 'attentie') checks.push(melding('De NHG-basis heeft open aandachtspunten. Controleer de voorwaarden met de rekenexpert.'));
   if (methode === 'standaard') return basis;
@@ -328,6 +359,15 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
   if (methode !== 'gewogen' && methode !== 'bijtelling') return basis;
 
   const gewichten = methode === 'gewogen';
+  if (gewichten) {
+    for (const a of bedrijven.filter((a) => !a.isDeelneming && a.soort === 'VPB' && a.box2?.toegestaan && ['route1', 'combinatie'].includes(a.box2.route))) {
+      const ontbrekend = T.filter((y) => !geldigBedrag(a.jaren[y]?.ibOnd?.dividend));
+      if (ontbrekend.length) {
+        checks.push({ ...melding(`Vul bij IB-aangifte het persoonlijk ontvangen dividend van ${a.naam} in voor ${ontbrekend.join(', ')}. Vul € 0 in bij een aangetoonde nul.`), rekeninvoer: true });
+        return { ...basis, bedrag: null, geenReferentie: true };
+      }
+    }
+  }
   const complexeBox2 = gewichten && bedrijven.some((a) => a.soort === 'VPB' && a.box2?.toegestaan && a.box2.route !== 'geen'
     && (a.box2.route !== 'route1' || T.some((y) => num(a.jaren[y]?.ibOnd?.dividend) > 0))
     && (a.isDeelneming || T.some((y) => a.jaren[y]?.aandelenwijziging || a.jaren[y]?.aandeel !== a.aandeel)));
@@ -387,7 +427,7 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
   if (gewichten && C && grensBox1 > winstLaatste) {
     checks.push(melding('Bevestig het hogere gerealiseerde controlejaarbedrag met de rekenexpert. De NIBC-werkinstructie gebruikt dit plafond in het rekenvoorbeeld.'));
   }
-  return { ...basis, bedrag, perJaar };
+  return { ...basis, bedrag: nhgAfgekeurd ? null : bedrag, berekendToetsinkomen: bedrag, perJaar, box1: rond(voorPlafond) - box2, box2 };
 }
 
 export const RABO_NIBC = [
@@ -398,7 +438,7 @@ export const RABO_NIBC = [
     bron: 'Acceptatiebeleid Rabobank §§3.2–3.3 en documentenlijst. Bijlage februari 2026 vergeleken met de actuele gids.',
     bronUrl: RABO_BELEID,
     bronStatus: 'De bank of een geaccepteerde rekenexpert bepaalt het inkomen op de inkomensverklaring.',
-    bronnen: [{ label: 'Rabobank Indicatieve Inkomenstool', url: RABO_INDICATIE }],
+    bronnen: [{ label: 'Rabobank Indicatieve Inkomenstool', url: RABO_INDICATIE }, { label: 'Rabobank, hypotheek voor zzp’ers', url: RABO_ZZP }],
     basis: 'NHG',
     methode: 'eigen',
     definitiefVanaf: { m: 7, d: 1 },
@@ -407,6 +447,7 @@ export const RABO_NIBC = [
     regels: [
       'IB en VPB met meer dan 25% aandelenbelang of zeggenschap samen met de partner gebruiken een inkomensverklaring of nulverklaring.',
       'Voor IB met drie volledige boekjaren zonder NHG toont ZIB een indicatie met drie gelijk gewogen jaren.',
+      'Bij een zzp’er met meer dan één jaar historie gebruikt Rabobank één volledig boekjaar; bij meer dan twee jaar het gemiddelde van twee volledige boekjaren, maximaal het laatste jaar. Kortere verslagperioden en eerdere loondienst vragen een individuele beoordeling.',
       'Bij ten hoogste 25% aandelenbelang en zeggenschap geldt de werkgeversverklaring. Bruto dividend telt voor het laagste jaarbedrag mee als het in alle drie de jaren bij de huidige werkgever is ontvangen.',
       'Netto resultaat uit overige werkzaamheden wordt gemiddeld over drie kalenderjaren, tot maximaal het laatste jaar.',
     ],
@@ -449,4 +490,3 @@ export const RABO_NIBC = [
     bereken: metOpstellers(berekenNIBC, opstellersPerRoute),
   },
 ];
-import { ondernemersduur } from './ondernemersduur.js';

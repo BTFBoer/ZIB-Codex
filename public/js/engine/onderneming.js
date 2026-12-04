@@ -847,6 +847,7 @@ export function berekenOverwinst(res, ond, ctx, keuzes = {}, groep = {}) {
   const o = dbtOpties(kader, keuzes);
   const belang = belangAanvrager(res);
   const winst = (y) => {
+    if (y !== C && J[y]?.meegeteld === false && kader.familie !== 'ABN') return 0;
     const basis = (opRVB ? J[y]?.winst.RVBcor : J[y]?.winst.NWcor) ?? 0;
     // Vermogensmutatiemethode: het resultaat deelnemingen telt bij de bron, alleen het ontvangen dividend blijft staan.
     const deelnemingen = groep.heeftDeelnemingen ? num(J[y]?.vwRuw?.resultaatDeelnemingen) : 0;
@@ -1019,8 +1020,8 @@ export function box2NHG(res, ond, ctx, groep = {}) {
     out.toegestaan = false;
     out.redenen.push(`Korter dan ${kader.box2.minMaanden} maanden actief: geen overwinst of box 2 inkomen.`);
   }
-  const div = T.map((y) => num(J[y]?.ibOnd?.dividend));
-  const rvb = T.map((y) => J[y]?.winst.RVBcor ?? 0);
+  const div = T.map((y) => J[y]?.meegeteld === false ? 0 : num(J[y]?.ibOnd?.dividend));
+  const rvb = T.map((y) => J[y]?.meegeteld === false ? 0 : J[y]?.winst.RVBcor ?? 0);
   tr.rij('Ontvangen dividend (IB-aangifte, bruto)', Object.fromEntries(T.map((y, i) => [y, cel(div[i])])));
   tr.rij('Winst vóór belasting na correcties (incl. deelnemingen)', Object.fromEntries(T.map((y, i) => [y, cel(rvb[i])])));
 
@@ -1159,8 +1160,8 @@ export function box2ASN(res, ond, ctx) {
       ? 'Risk Policy §3.2: bij meer dan 50% zeggenschap tellen de gemiddelde winst na Vpb en het gemiddeld uitgekeerde dividend mee (dividend per jaar maximaal de winst na Vpb), mits na onttrekking current ratio ≥ 1 en solvabiliteit ≥ 20%. Totaal maximaal loon plus winst na Vpb van het laatste jaar.'
       : 'Risk Policy §3.2: een jaarlijks terugkerend dividend uit één minderheidsdeelneming kan meetellen (expert judgement), maximaal het laatste jaar.',
   });
-  const nw = T.map((y) => rond(J[y]?.winst.NWcor ?? 0));
-  const div = T.map((y) => rond(num(J[y]?.ibOnd?.dividend)));
+  const nw = T.map((y) => J[y]?.meegeteld === false ? 0 : rond(J[y]?.winst.NWcor ?? 0));
+  const div = T.map((y) => J[y]?.meegeteld === false ? 0 : rond(num(J[y]?.ibOnd?.dividend)));
   if (res.maandenOndernemer < kader.box2.minMaanden) {
     out.toegestaan = false;
     out.redenen.push(`Korter dan ${kader.box2.minMaanden} maanden ondernemer: geen box 2 inkomen.`);
@@ -1244,8 +1245,13 @@ export function box2OPT(res, ond, ctx, info) {
     if (!res.isDeelneming && isIngevuld(j.ibOnd?.dividend)) return num(j.ibOnd.dividend);
     return j.resultaatverdeling?.ontvangen ?? j.resultaatverdeling?.dividend?.aandeel ?? num(info.toegerekendDividend?.(y));
   };
-  const trackrecord = T.slice(-(kader.minderheidsdividend?.trackrecordJaren || 3)).every((y) => dividendAandeel(y) > 0);
+  const trackrecord = T.slice(-(kader.minderheidsdividend?.trackrecordJaren || 3)).every((y) => J[y]?.meegeteld !== false && dividendAandeel(y) > 0);
   jaren.forEach((y) => {
+    if (y !== C && J[y]?.meegeteld === false) {
+      P[y] = 0;
+      D[y] = 0;
+      return;
+    }
     const f = y === C ? J[y].factor : 1;
     const v = J[y]?.resultaatverdeling;
     if (v) {

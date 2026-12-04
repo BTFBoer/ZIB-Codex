@@ -10,7 +10,7 @@
 
 ## Wat het getoonde bedrag betekent
 
-Een productindicatie volgt de vastgelegde rekenroute. Bij een externe route kan een afzonderlijke NHG-berekening op hetzelfde dossier als **NHG-referentie** verschijnen. Deze krijgt een eigen label. Een ontbrekend bedrag blijft open. De vergelijking laat alleen een nulbedrag zien als de berekening of het bewijs daar aanleiding toe geeft.
+Berekening, inkomensanalyse en rapport tonen hetzelfde jaarinkomen met de bijbehorende verdeling over box 1 en box 2 na weging en begrenzing. Een productindicatie volgt de vastgelegde rekenroute. Waar de bank een deel van de vaststelling aan een rekenexpert laat, vermeldt ZIB of het bedrag is afgeleid uit de zakelijke jaarinkomens of uit het NHG-referentiekader. Bij ontbrekende rekeninvoer staat welke bron of periode nodig is. Een geregistreerde inkomensverklaring heeft een eigen regel, ook als het bedrag afwijkt van de berekening.
 
 Voor een inkomensverklaring controleert ZIB de geregistreerde opsteller, afgiftedatum, eventuele einddatum op het stuk en de voorwaarden van de gekozen route. De datum van het bindend aanbod bepaalt de geldigheidscontrole als die datum is ingevuld. Anders gebruikt ZIB de berekeningsdatum. De trace bewaart het oorspronkelijke bewijsbedrag naast de eventuele productbegrenzing. Een acceptant controleert het stuk zelf, de herkomst en de toepasselijkheid op de aanvrager.
 

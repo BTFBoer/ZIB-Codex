@@ -1,10 +1,8 @@
-import { abnToetsboxen } from '../engine/abn-bronvergelijking.js';
 import { heeftBalans, heeftBedrag } from '../engine/financieel.js';
-import { rekenInvoerStatus } from '../engine/reken-invoer.js';
 import { esc, fmt, gemiddelde } from '../util.js';
 import { heeftControleperiode, kerninvoerPad } from './kerninvoer.js';
 import { icoon, pil } from './ui.js';
-import { hoofduitkomst } from './uitkomst.js';
+import { rekenbedragLabel } from './uitkomst.js';
 
 const LEEG = '—';
 const geld = (v) => Number.isFinite(v) ? fmt.eur(v, Number.isInteger(v) ? 0 : 2) : LEEG;
@@ -44,7 +42,8 @@ function box2Posten(r, a, p, dividend) {
     if (indicatieBron === 'nhg-referentie' || !Number.isFinite(grondslag)) return [];
     const eigenPosten = (r.beleid.box2Posten || []).filter((x) => x.id === a.id);
     if (eigenPosten.length) return eigenPosten.map((x) => post(`Box 2 · ${x.label.toLowerCase()}`, (y) => x.perJaar[y] ?? null,
-      gem(r.T.map((y) => x.perJaar[y])), x.bedrag, 'Bijdrage aan de berekende indicatie'));
+      gem(r.T.map((y) => x.perJaar[y])), x.bedrag, Number.isFinite(x.voorBegrenzing)
+        ? `Bijdrage na begrenzing (vóór begrenzing ${geld(x.voorBegrenzing)})` : 'Bijdrage aan de berekende indicatie'));
     if (r.ondernemingen.length !== 1 || ![box1, box2].every(Number.isFinite) || !box2 || Math.abs(box1 + box2 - grondslag) >= 0.01) return [];
     return [post(r.kader === 'ING' ? 'Box 2 · uitkeerbare winst' : 'Box 2 · berekende indicatie', () => null, null, box2, 'Bijdrage aan de berekende indicatie')];
   }
@@ -70,8 +69,8 @@ function box2Posten(r, a, p, dividend) {
   const uit = [];
   if ((abn || ['route1', 'combinatie'].includes(b.route)) && (!a.isDeelneming || r.T.some((y) => ontvangen(y) > 0))) {
     const perJaar = p.dividendPerJaar ? (y) => Number.isFinite(ontvangen(y)) ? p.dividendPerJaar[y] ?? null : null : abn ? dividend : ontvangen;
-    uit.push(post('Box 2 · dividend', perJaar, gem(r.T.map(perJaar)), b.dividendInTotaal ? null : nihilOf(abn ? p.uitgekeerdDividend : b.route1),
-      b.dividendInTotaal ? 'Het begrensde dividend is al verwerkt in de jaarlijkse rekenbasis' : 'Uitgekeerd dividend aan de aanvrager'));
+    uit.push(post('Box 2 · dividend', perJaar, gem(r.T.map(perJaar)), b.dividendInTotaal ? p.dividendToets : nihilOf(abn ? p.uitgekeerdDividend : b.route1),
+      b.dividendInTotaal ? 'Meegewogen dividend na het eventuele combinatieplafond' : 'Uitgekeerd dividend aan de aanvrager'));
   }
   if (b.overwinstMeenemen || ['route2', 'combinatie'].includes(b.route)) {
     const ow = b.overwinst;
@@ -80,7 +79,7 @@ function box2Posten(r, a, p, dividend) {
     uit.push({ ...post('Box 2 · overwinst', perJaar, ow?.gem, nihilOf(abn ? p.overwinstMee : r.kader === 'KNAB' ? p.box2 : b.route2),
       'Onuitgekeerde winst van de BV. Het toetsbedrag bevat het aandeel van de aanvrager en de eventuele afslag.'), extrapolatie: ow?.owC });
   }
-  if (uit.length === 2 && uit.every((x) => Number.isFinite(x.gecorrigeerd))) {
+  if (!b.dividendInTotaal && uit.length === 2 && uit.every((x) => Number.isFinite(x.gecorrigeerd))) {
     const verschil = p.box2 - uit.reduce((v, x) => v + x.gecorrigeerd, 0);
     if (verschil < -0.005) uit.push(post('Begrenzing box 2', () => null, null, verschil, 'Gezamenlijk plafond voor dividend en overwinst'));
   }
@@ -129,7 +128,7 @@ export function inkomensPosten(d, r, a, p) {
 
 export function bedrijfsinkomen(r, a, p, gegevens) {
   if (r.inkomensanalyse || r.soort === 'NUL' || a.meenemen === false || a.geconsolideerd) return null;
-  if (r.beleid) return r.ondernemingen.length === 1 ? r.beleid.bedrag ?? r.beleid.indicatie : null;
+  if (r.beleid) return r.ondernemingen.length === 1 ? r.rekenuitkomst?.bedrag : null;
   // Een dochter zonder DGA-loon kan wel box 2 inkomen hebben (overwinst door de keten).
   if (!p || (!r.T.some((y) => Number.isFinite(gegevens.jaarBedrag(y))) && !(p.box2 > 0))) return null;
   if (r.familie === 'ABN') {
@@ -141,25 +140,22 @@ export function bedrijfsinkomen(r, a, p, gegevens) {
   return Number.isFinite(basis) ? Math.max(0, basis) + (p.box2 || 0) : null;
 }
 
-export function renderInkomenTabel(d, r) {
+export function renderInkomenTabel(d, r, { links = true } = {}) {
   const i = r.inkomen;
   const C = r.C;
   const jaren = C ? [...r.T, C] : r.T;
   const analyse = r.inkomensanalyse;
   const analyses = r.ondernemingen || [];
   const perOnd = new Map((i?.perOnderneming || []).map((o) => [o.id, o]));
-  const ontbreekt = rekenInvoerStatus(d, r);
   const bronDga = (jaar) => d.ib?.[jaar]?.dgaGezamenlijk;
   const heeftBronDga = analyse && jaren.some((jaar) => heeftBedrag(bronDga(jaar)?.loon));
   const dga = i?.dgaGezamenlijk;
   const kader = analyse ? 'Ingevoerde bedragen' : r.kaderCfg.kort;
-  // Ontbrekende invoer maakt de uitkomst voorlopig; de bedragen blijven zichtbaar en de open punten staan bij Fiattering.
-  const basisOpen = [...ontbreekt.dossier, ...ontbreekt.ondernemingen.flatMap((o) => o.punten)].some((punt) => punt.blokkeert);
-  const uitkomst = hoofduitkomst(r, { invoerOpen: basisOpen });
+  const uitkomst = r.rekenuitkomst;
   const duurOpen = r.bronpunten?.some(p => p.key === 'persoonlijkeOndernemersduur');
-  const kaderbedrag = r.inkomensanalyse || duurOpen ? null : r.soort === 'NUL' ? 0 : r.beleid ? uitkomst.bedrag : r.toetsinkomen;
-  const kaderlabel = r.beleid || (basisOpen && !r.inkomensanalyse && r.soort !== 'NUL') ? uitkomst.label : '';
-  const indicatie = r.beleid?.indicatie;
+  const kaderbedrag = r.soort === 'NUL' ? 0 : uitkomst?.bedrag;
+  const kaderlabel = !analyse && r.soort !== 'NUL'
+    ? (Number.isFinite(kaderbedrag) ? rekenbedragLabel(r) : r.beleid?.checks.find((c) => c.rekeninvoer)?.tekst) : '';
   const vastgesteld = r.vastgesteld;
   const abnModel = i?.abnVaststelling;
   const voorwaarden = !r.inkomensanalyse && !r.beleid;
@@ -188,13 +184,14 @@ export function renderInkomenTabel(d, r) {
   const bedrijfsbedragCel = (bedrag, p, posten) => {
     if (!posten.delen.length || !Number.isFinite(bedrag) || !Number.isFinite(p?.box2) || r.beleid) return geldcel(bedrag);
     const uitleg = r.kader === 'KNAB' && p.dividendPerJaar
-      ? [r.T.some((y) => p.dividendPerJaar[y] > 0) ? 'Incl. jaarlijks dividend' : '', p.box2 ? `Overwinst ${geld(p.box2)}` : ''].filter(Boolean).join(' · ')
+      ? [p.dividendToets ? `Dividend ${geld(p.dividendToets)}` : '', p.box2 ? `Overwinst ${geld(p.box2)}` : ''].filter(Boolean).join(' · ')
       : `Waarvan box 2 ${geld(p.box2)}`;
     return `<td class="num">${esc(geld(bedrag))}${uitleg ? `<small class="reken-bedrijf-box2">${esc(uitleg)}</small>` : ''}</td>`;
   };
   const rijen = gegevens.map(({ a, p, posten, bedrag }) => {
     const duur = a.start && Number.isFinite(a.maandenOndernemer) ? `${fmt.getal(a.maandenOndernemer)} maanden ondernemer` : '';
-    return `<tr><th scope="row"><a href="${esc(kerninvoerPad(d, 'berekening', a.id))}">${esc(a.naam)}${icoon('rechts')}</a>
+    const naam = links ? `<a href="${esc(kerninvoerPad(d, 'berekening', a.id))}">${esc(a.naam)}${icoon('rechts')}</a>` : esc(a.naam);
+    return `<tr><th scope="row">${naam}
       <small>${esc([a.rechtsvormKort, duur, a.geconsolideerd ? 'Geconsolideerd' : '', a.meenemen === false ? 'Buiten het inkomen' : ''].filter(Boolean).join(' · '))}</small></th>
       ${jaren.map((y) => geldcel(analyse ? invoerBedrag(a, y) : posten.jaarBedrag(y))).join('')}${analyse ? '' : `${geldcel(posten.gemiddeld)}${C ? geldcel(posten.extrapolatie) : ''}${bedrijfsbedragCel(bedrag, p, posten)}${voorwaarden ? `<td>${pil(a.status)}</td>` : ''}`}</tr>${componenten(a, posten)}`;
   }).join('');
@@ -225,41 +222,32 @@ export function renderInkomenTabel(d, r) {
   const somExtr = C && !r.inkomensanalyse
     ? (Number.isFinite(jaartotaal(C)) && Number.isFinite(i?.controleExtr) ? i.controleExtr
       : !r.beleid && r.familie === 'ABN' ? samen(...gegevens.map((x) => x.posten.extrapolatie)) : null) : null;
-  const totaal = r.inkomensanalyse ? LEEG : Number.isFinite(kaderbedrag) ? geld(kaderbedrag) : duurOpen ? 'Ondernemersduur onderbouwen' : 'Geen cijfers';
+  const totaal = r.inkomensanalyse ? LEEG : Number.isFinite(kaderbedrag) ? geld(kaderbedrag) : duurOpen ? 'Ondernemersduur onderbouwen' : 'Invoer aanvullen';
   const aantal = analyse ? jaren.length + 1 : r.T.length + (C ? 2 : 0) + (voorwaarden ? 4 : 3);
   const extraTotaal = (label, v) => `<tr><th scope="row" colspan="${aantal - (voorwaarden ? 2 : 1)}">${esc(label)}</th>${geldcel(v)}${voorwaarden ? '<td></td>' : ''}</tr>`;
-  const gespecificeerd = gegevens.some(({ posten }) => posten.delen.length) || (r.beleid && Number.isFinite(i?.box2) && i.box2 !== 0);
-  // ABN's dossier-boxen horen bij de banktool; deze tabel toont in eerste instantie Woonbeleid.
-  const { box1: box1Totaal, box2: box2Totaal } = r.familie === 'ABN' && !r.beleid ? abnToetsboxen(i, null) : i || {};
-  const bronTotaal = r.beleid ? r.beleid.indicatie ?? r.beleid.berekendToetsinkomen : kaderbedrag;
-  const verrekend = i?.verrekening > 0 ? Math.min(i.verrekening, Math.max(0, box1Totaal + box2Totaal)) : 0;
-  const afronding = [box1Totaal, box2Totaal, bronTotaal].every(Number.isFinite) ? Math.round((bronTotaal - box1Totaal - box2Totaal + verrekend) * 100) / 100 : null;
-  const sluitAan = afronding === 0 || (r.beleid && Number.isFinite(afronding) && Math.abs(afronding) <= 1);
-  const herkomst = r.beleid ? (r.beleid.indicatieBron === 'nhg-referentie' ? ' · NHG-referentie' : ' · berekende indicatie') : verrekend ? ' · vóór verliesverrekening' : ' · na dossiertoets';
-  const uitsplitsing = toonDelen && gespecificeerd && sluitAan
-    ? extraTotaal((r.kader === 'KNAB' ? 'Box 1 inclusief meegewogen dividend' : 'Box 1 inkomen') + herkomst, box1Totaal)
-      + extraTotaal((r.kader === 'KNAB' ? 'Box 2 aanvullende overwinst' : 'Box 2 inkomen') + herkomst, box2Totaal)
-      + (afronding ? extraTotaal('Afronding berekende indicatie', afronding) : '') : '';
+  const herkomst = uitkomst?.indicatieBron === 'nhg-referentie' ? ' · NHG-referentie' : r.beleid ? ' · berekende indicatie' : ' · na dossiertoets';
+  const uitsplitsing = toonDelen && Number.isFinite(kaderbedrag)
+    ? extraTotaal('Box 1 inkomen' + herkomst, uitkomst.box1) + extraTotaal('Box 2 inkomen' + herkomst, uitkomst.box2) : '';
+  const verrekend = i?.verrekening > 0 ? i.verrekening : 0;
   // Aanpassingen op het totaal (beletperiode, incidenteel jaar) als eigen regel: zo sluiten de ondernemingsregels
   // aan op het jaartotaal.
   const vervangen = !analyse && !r.beleid ? [i?.belet, i?.incident].find((x) => x && !x.fout && Number.isFinite(x.nieuw) && Number.isFinite(x.oud) && x.nieuw !== x.oud) : null;
   const vervangRij = vervangen ? `<tr class="reken-aanpassing"><th scope="row">${esc(vervangen === i?.belet ? `Beletperiode ${vervangen.jaar} vervangen` : `Incidenteel jaar ${vervangen.jaar} vervangen`)}<small>${esc(`${geld(vervangen.oud)} → ${geld(vervangen.nieuw)} · ${vervangen.bron || ''}`)}</small></th>
     ${jaren.map((y) => geldcel(y === vervangen.jaar ? vervangen.nieuw - vervangen.oud : null)).join('')}${geldcel(null)}${C ? geldcel(null) : ''}${geldcel(null)}${voorwaarden ? '<td></td>' : ''}</tr>` : '';
-  const modelGelijk = Number.isFinite(abnModel?.bedrag) && vastgesteld === abnModel.bedrag;
-  const groepsboxen = Number.isFinite(abnModel?.bedrag) ? abnToetsboxen(i) : null;
-  const modelLabel = abnModel ? `ABN AMRO · ${abnModel.methode === 'verticaal' ? 'verticaal' : 'horizontaal'} · ${abnModel.bron === 'bronbestand' ? 'bronbedrag' : 'herberekend'}` : '';
-  const langOverzicht = analyses.length >= 5;
+  const vergelijkWoonbeleid = Number.isFinite(abnModel?.bedrag) && Number.isFinite(r.toetsinkomen) && abnModel.bedrag !== r.toetsinkomen;
+  const toonVaststelling = Number.isFinite(vastgesteld) && (r.bron === 'afwijkend' || r.bron === 'verklaring');
+  const totaalTekst = r.status === 'niet_akkoord' && Number.isFinite(kaderbedrag) && r.soort !== 'NUL' ? `<del>${esc(totaal)}</del>` : esc(totaal);
+  const langOverzicht = links && analyses.length >= 5;
   return `<div class="scroll${langOverzicht ? ' reken-inkomen-scroll' : ''}"${langOverzicht ? ' tabindex="0" role="region" aria-label="Inkomenstabel doorbladeren"' : ''}><table class="tabel reken-tabel reken-inkomenstabel uitkomsten-tabel" aria-label="Inkomen per onderneming" data-uitkomstentabel>
     ${toonDelen && gegevens.some(({ posten }) => posten.delen.length) ? `<caption>${r.beleid ? 'De box 2-regels onder de onderneming horen bij de berekende indicatie. Een geregistreerde inkomensverklaring kan een ander bedrag geven.' : 'Bedrijfsregels tonen de jaarlijkse rekenbasis. De ingesprongen box 2-regels tonen de grondslag per jaar en de bijdrage vóór eventuele begrenzing op dossierniveau.'}</caption>` : ''}
     <thead><tr><th scope="col" rowspan="2">Onderneming</th><th scope="colgroup" colspan="${aantal - 1}" class="reken-tabelkop">${esc(kader)}</th></tr><tr>
     ${r.T.map((y) => kolom(y)).join('')}${C ? kolom(C, 'Gerealiseerd') : ''}${analyse ? '' : `${kolom('Gemiddelde', 'Na jaarlijkse correcties')}${C ? kolom(C, 'Geëxtrapoleerd') : ''}${kolom('Jaarinkomen', 'Na toetsing')}${voorwaarden ? kolom('Voorwaarden') : ''}`}</tr></thead>
     <tbody>${dgaRij}${bronDgaRij}${rijen}${persoonRij}${vervangRij}${!analyses.length && !persoonRij && !bronDgaRij ? `<tr><td colspan="${aantal}">Geen ondernemingen opgenomen.</td></tr>` : ''}</tbody>
-    ${analyse ? '' : `<tfoot>${uitsplitsing}${verrekend ? extraTotaal('Ongedekt verlies niet-meegenomen ondernemingen', -verrekend) : ''}<tr class="totaal"><th scope="row">${r.familie === 'ABN' ? 'Toetsinkomen volgens Woonbeleid' : 'Toetsinkomen totaal'}</th>${jaartotalen.map((v) => geldcel(v)).join('')}${geldcel(somGemiddeld)}${C ? geldcel(somExtr) : ''}
-    <td class="num reken-uitkomstbedrag"><strong>${esc(totaal)}</strong>${kaderlabel ? `<small>${esc(kaderlabel)}</small>` : ''}</td>${voorwaarden ? '<td></td>' : ''}</tr>
-    ${Number.isFinite(indicatie) && r.beleid?.bewijs && indicatie !== kaderbedrag ? extraTotaal('Berekende indicatie', indicatie) : ''}
-    ${Number.isFinite(abnModel?.bedrag) && !modelGelijk ? extraTotaal(modelLabel, abnModel.bedrag) : ''}
-    ${Number.isFinite(vastgesteld) && Number.isFinite(kaderbedrag) && vastgesteld !== kaderbedrag && !(r.beleid && !r.beleid.bewijs) ? extraTotaal(modelGelijk ? `Vastgesteld inkomen · ${modelLabel}` : 'Vastgesteld inkomen', vastgesteld) : ''}
-    ${groepsboxen && Number.isFinite(groepsboxen.box1) ? extraTotaal(`Box 1 · groepsmodel ${abnModel.methode}`, groepsboxen.box1) + extraTotaal(`Box 2 · groepsmodel ${abnModel.methode}`, groepsboxen.box2) : ''}
+    ${analyse ? '' : `<tfoot>${verrekend ? extraTotaal('Ongedekt verlies niet-meegenomen ondernemingen', -verrekend) : ''}${uitsplitsing}<tr class="totaal"><th scope="row">Toetsinkomen totaal</th>${jaartotalen.map((v) => geldcel(v)).join('')}${geldcel(somGemiddeld)}${C ? geldcel(somExtr) : ''}
+    <td class="num reken-uitkomstbedrag"><strong>${totaalTekst}</strong>${kaderlabel ? `<small>${esc(kaderlabel)}</small>` : ''}${uitkomst?.verdeling ? `<small>${esc(uitkomst.verdeling)}</small>` : ''}</td>${voorwaarden ? '<td></td>' : ''}</tr>
+    ${vergelijkWoonbeleid ? extraTotaal('Ter vergelijking · Woonbeleid', r.toetsinkomen) : ''}
+    ${r.beleid?.bewijs ? extraTotaal('Bedrag op de inkomensverklaring', r.beleid.bewijs.bedrag) : ''}
+    ${toonVaststelling && vastgesteld !== r.beleid?.bewijs?.bedrag ? extraTotaal(r.bron === 'verklaring' ? 'Verklaring na toetsing' : 'Afwijkend vastgesteld inkomen', vastgesteld) : ''}
     </tfoot>`}</table></div>`;
 }
 

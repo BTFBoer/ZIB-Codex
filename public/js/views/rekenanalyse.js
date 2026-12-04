@@ -53,22 +53,22 @@ function invoerLink(d, punt) {
 
 function uitkomstTabel(r) {
   const u = r.uitkomst;
+  const berekening = u.rekenuitkomst;
   const rijen = [
-    [u.indicatieBron === 'nhg-referentie' ? 'NHG-referentie' : 'Berekende indicatie', u.indicatie],
-    ['Berekend toetsinkomen volgens dit kader', u.berekendToetsinkomen !== u.indicatie ? u.berekendToetsinkomen : null],
-    [u.boxBron ? `Box 1 · ${u.boxBron}` : 'Box 1 in de berekening', u.box1],
-    [u.boxBron ? `Box 2 · ${u.boxBron}` : 'Box 2 in de berekening', u.box2], ['Ongedekt verlies niet-meegenomen ondernemingen', Number.isFinite(u.verrekening) ? -u.verrekening : null], ['Toetsinkomen', u.toetsinkomen],
-    ['Vastgesteld inkomen', u.vastgesteld],
-  ].filter(([label, waarde]) => label === 'Toetsinkomen' || Number.isFinite(waarde));
-  if (Number.isFinite(u.referentie?.bedrag)) {
-    const methode = u.referentie.methode === 'verticaal' ? 'verticaal' : 'horizontaal';
-    rijen.splice(-1, 0, [`Herberekening ABN-bronwerkmap · ${methode}`, u.referentie.bedrag]);
+    [berekening.boxBron ? `Box 1 · ${berekening.boxBron}` : 'Box 1 na toetsing', berekening.box1],
+    [berekening.boxBron ? `Box 2 · ${berekening.boxBron}` : 'Box 2 na toetsing', berekening.box2],
+    ['Berekend toetsinkomen', berekening.bedrag],
+  ];
+  if (u.bewijs) {
+    rijen.push(['Bedrag op de inkomensverklaring', u.bewijs.bedrag]);
+    if (Number.isFinite(u.vastgesteld) && u.vastgesteld !== u.bewijs.bedrag) rijen.push(['Verklaring na toetsing', u.vastgesteld]);
   }
-  return tabel('Bedragen en uitkomst', ['Uitkomst', 'Per jaar'], rijen.map(([label, waarde]) => {
-    const afwijzing = r.status === 'niet_akkoord' && Number.isFinite(waarde) && waarde === u.berekendToetsinkomen && ['Berekende indicatie', 'Berekend toetsinkomen volgens dit kader', 'Toetsinkomen'].includes(label);
+  const overzicht = tabel('Bedragen en uitkomst', ['Uitkomst', 'Per jaar'], rijen.map(([label, waarde]) => {
+    const afwijzing = r.status === 'niet_akkoord' && Number.isFinite(waarde) && label === 'Berekend toetsinkomen';
     const cel = afwijzing ? `<td class="num"><del>${esc(toonWaarde(waarde, 'eur'))}</del><span class="sr"> · Niet akkoord</span></td>` : waardecel(waarde, 'eur');
     return `<tr><th scope="row">${esc(label)}</th>${cel}</tr>`;
   }));
+  return overzicht + [berekening.toelichting, berekening.verdeling].filter(Boolean).map(uitleg).join('');
 }
 
 function groepeer(rijen, sleutel) {
@@ -85,7 +85,7 @@ export function renderRekenAnalyseDetail(d, r, beleid = '') {
   const parameters = r.parameters.map((p) => `<tr><th scope="row">${esc(p.label)}</th>${waardecel(p.waarde, p.type)}<td>${esc(p.toelichting || '')}</td></tr>`);
   const jaren = r.perJaar.map((j) => `<tr><th scope="row">${esc(j.jaar)}${j.controlejaar ? ' · controlejaar' : ''}</th>${waardecel(j.waarde, j.type)}</tr>`);
   const bron = bronLink(r.bron);
-  const ontbreekt = r.ontbreekt.map((x) => `<tr><th scope="row">${esc(x.label)}${x.onderneming ? `<small>${esc(x.onderneming)}</small>` : ''}</th><td>${esc(x.jaren?.join(', ') || LEEG)}</td><td>${esc(x.melding || (x.blokkeert ? 'Nodig voor de uitkomst' : 'Ter controle'))}</td><td>${invoerLink(d, x)}</td></tr>`);
+  const ontbreekt = r.ontbreekt.filter((x) => !/\.ikv(?:Bedrag|Datum|Opsteller|GeldigTot)$/.test(x.bind || '')).map((x) => `<tr><th scope="row">${esc(x.label)}${x.onderneming ? `<small>${esc(x.onderneming)}</small>` : ''}</th><td>${esc(x.jaren?.join(', ') || LEEG)}</td><td>${esc(x.melding || (x.blokkeert ? 'Nodig voor de uitkomst' : 'Ter controle'))}</td><td>${invoerLink(d, x)}</td></tr>`);
   const voorwaarden = (r.voorwaarden || []).map((v) => `<tr><td>${pil(v.status || 'info')}</td><td>${esc(v.tekst || v.label || LEEG)}</td></tr>`);
   const invoer = [...groepeer(r.invoer, (x) => x.onderneming || (x.pad?.startsWith('beleidsinvoer.') ? 'Beleidsinvoer' : 'Aanvragerniveau')).entries()]
     .map(([naam, regels]) => uitklap(naam, tabel(`Invoercellen · ${naam}`, ['Invoercel', 'Jaar', 'Waarde', 'Herkomst'], regels.map((x) => `<tr><th scope="row">${esc(x.label)}</th><td>${esc(x.jaar ?? LEEG)}</td>${waardecel(x.waarde, x.type)}<td>${esc(x.herkomst || LEEG)}</td></tr>`)))).join('');

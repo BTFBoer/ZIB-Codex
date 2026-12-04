@@ -478,7 +478,7 @@ const herberekenDossier = debounce(() => {
   const kop = document.getElementById('dossierkop');
   if (kop) {
     const open = !!kop.querySelector('.dossier-details[open]');
-    kop.outerHTML = kopVoor(d, resultaat);
+    kop.outerHTML = kopVoor(d, resultaat, ['berekening', 'samenvatting'].includes(route.tab));
     if (open) document.querySelector('#dossierkop .dossier-details')?.setAttribute('open', '');
   }
   const tabs = document.getElementById('dossiertabs');

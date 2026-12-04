@@ -29,19 +29,22 @@ test('Bedrijfsdetails tonen ingevoerde nul, maar laten ontbrekende winst en onvo
   assert.match(h, /Trend winstgevendheid.*Omlooptijd crediteuren \(dagen\)/s);
 });
 
-test('De gekozen ABN-bronmethode staat als vastgesteld inkomen onder het toetsinkomen volgens Woonbeleid', () => {
+test('De gekozen ABN-bronmethode staat als toetsinkomen boven de vergelijking met Woonbeleid', () => {
   const d = { ...beleidsvoorbeeldVoor('VENN'), kader: 'ABN' };
   const r = bereken(d);
   r.vastgesteld = 192908.33;
   r.inkomen.abnVaststelling = { methode: 'verticaal', bedrag: 192908.33, bron: 'herberekend', horizontaal: 181250.5, verticaal: 192908.33 };
+  r.rekenuitkomst = { bedrag: 192908.33, box1: 100000, box2: 92908.33, boxBron: 'Groepsmodel · verticaal', indicatieBron: 'kader' };
   const h = renderInkomenTabel(d, r);
-  assert.match(h, /Toetsinkomen volgens Woonbeleid.*Vastgesteld inkomen · ABN AMRO · verticaal · herberekend.*192\.908,33/s);
+  assert.match(h, /Toetsinkomen totaal.*192\.908,33.*Groepsmodel · verticaal.*Ter vergelijking · Woonbeleid/s);
   assert.doesNotMatch(h, /Nog te (beoordelen|bepalen)/);
 
-  // Zonder berekenbaar toetsinkomen blijft de herberekende methode zichtbaar.
+  // Zonder afzonderlijk Woonbeleid-bedrag blijft de geselecteerde modeluitkomst zichtbaar.
   r.toetsinkomen = null;
   r.vastgesteld = null;
-  assert.match(renderInkomenTabel(d, r), /Geen cijfers.*ABN AMRO · verticaal · herberekend.*192\.908,33/s);
+  const enkelModel = renderInkomenTabel(d, r);
+  assert.match(enkelModel, /Toetsinkomen totaal.*192\.908,33/s);
+  assert.doesNotMatch(enkelModel, /Ter vergelijking · Woonbeleid/);
 });
 
 test('Een vervangen beletjaar staat als eigen regel tussen de ondernemingen en het totaal', () => {

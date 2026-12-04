@@ -12,7 +12,7 @@ import { renderInkomenTabel, renderOndernemingInkomen, renderRekenUitkomst } fro
 import { renderInkomensberekeningOnderneming } from './rekeninkomen.js';
 import { renderRekenBronvergelijking, renderRekenkeuzes } from './rekenkeuzes.js';
 import { renderTrace } from './trace-view.js';
-import { geldExact } from './uitkomst.js';
+import { geldExact, rekenbedragLabel } from './uitkomst.js';
 import { ui } from './uistate.js';
 
 const BEDRAG_LEEG = '–';
@@ -23,10 +23,10 @@ function linkNaar(d, tab, tekst, { ondId, bind } = {}) {
   return `<a class="reken-link geen-print" href="${esc(kerninvoerPad(d, tab, ondId, bind))}">${esc(tekst)}${icoon('pijl')}</a>`;
 }
 
-function resultaatOordeel(status, beleid, blokkeert) {
-  if (status === 'niet_akkoord') return pil(status);
-  if (blokkeert) return pil('attentie', beleid?.methode === 'extern' && !beleid.bewijs ? 'Bewijsstuk nodig' : 'Invoer nodig');
-  return pil(status, beleid && status === 'akkoord' ? 'Ter beoordeling' : undefined);
+function resultaatOordeel(x) {
+  if (x.status === 'niet_akkoord') return pil(x.status);
+  if (!Number.isFinite(x.rekenuitkomst?.bedrag) && x.invoerBlokkeert) return pil('attentie', 'Invoer nodig');
+  return pil(x.status, x.beleid && x.status === 'akkoord' ? 'Ter beoordeling' : undefined);
 }
 
 function invoerActie(d, punt, ondId) {
@@ -133,38 +133,16 @@ function heeftJaarcijfers(d) {
 
 function geenBedrag(d, x) {
   if (x.duurOntbreekt) return ['Ondernemersduur onderbouwen', 'Vul de persoonlijke begindatum en onderbouwing in bij de algemene rekenkeuzes'];
-  if (x.status === 'niet_akkoord') return ['Buiten het kader', 'Voorwaarden niet akkoord'];
+  if (x.ontbrekendeRekeninvoer) return ['Invoer aanvullen', x.ontbrekendeRekeninvoer];
   if (!heeftJaarcijfers(d)) return GEEN_CIJFERS;
-  if (x.beleid?.methode === 'extern') return ['Bewijsstuk nodig', 'Inkomensverklaring of bankbeoordeling'];
-  return ['Geen rekenbedrag', 'Vul de ontbrekende gegevens voor deze route aan'];
+  if (x.status === 'niet_akkoord') return ['Buiten het kader', 'Voorwaarden niet akkoord'];
+  return ['Invoer aanvullen', 'Controleer de persoonlijke inkomensgegevens en rekenkeuzes voor dit toetskader'];
 }
 
-function analyseUitkomst(d, x) {
+export function analyseUitkomst(d, x) {
   if (x.fout) return ['Niet te berekenen', ''];
-  const berekend = x.berekendToetsinkomen;
-  const nietAkkoord = x.status === 'niet_akkoord';
-  if (Number.isFinite(berekend) && (x.broncontroleOpen || nietAkkoord)) {
-    const herkomst = nietAkkoord ? 'Berekend toetsinkomen · niet akkoord' : 'Voorlopig · broncontrole open';
-    return [berekend, herkomst];
-  }
-  if (x.beleid) {
-    if (x.bron === 'geen' && x.status === 'niet_akkoord') return ['Buiten het kader', 'Voorwaarden niet akkoord'];
-    if (x.beleid.bewijs && Number.isFinite(x.beleid.bedrag)) return [x.beleid.bedrag, 'Op basis van bewijsstuk'];
-    if (Number.isFinite(x.beleid.indicatie)) {
-      if (x.beleid.indicatieBron === 'nhg-referentie') return [x.beleid.indicatie, 'NHG-referentie · toetsinkomen nog open'];
-      const herkomst = x.beleid.methode === 'extern' ? 'Indicatie · inkomensverklaring vereist'
-        : x.status === 'niet_akkoord' ? 'Indicatie · voorwaarden niet akkoord' : x.invoerBlokkeert ? 'Indicatie · invoer aanvullen' : 'Indicatie volgens beleid';
-      return [x.beleid.indicatie, herkomst];
-    }
-    return geenBedrag(d, x);
-  }
-  if (Number.isFinite(x.abnVaststelling?.bedrag) && x.vastgesteld === x.abnVaststelling.bedrag) {
-    const methode = x.abnVaststelling.methode === 'verticaal' ? 'verticaal' : 'horizontaal';
-    return [x.vastgesteld, `ABN AMRO · ${methode} vastgesteld`];
-  }
-  const uitkomst = berekend;
-  if (!Number.isFinite(uitkomst)) return geenBedrag(d, x);
-  return [uitkomst, x.invoerBlokkeert ? 'Indicatie · invoer aanvullen' : 'Berekend toetsinkomen'];
+  const bedrag = x.rekenuitkomst?.bedrag;
+  return Number.isFinite(bedrag) ? [bedrag, rekenbedragLabel(x)] : geenBedrag(d, x);
 }
 
 export function analyseBedragVoorDossier(d, uitkomst) {
@@ -177,7 +155,7 @@ function analyseRij(d, x, compact, uitklap) {
   const [uitkomst, herkomst] = analyseUitkomst(d, x);
   const waarde = esc(Number.isFinite(uitkomst) ? geldExact(uitkomst) : uitkomst);
   const jaarinkomen = x.status === 'niet_akkoord' && Number.isFinite(uitkomst) ? `<del>${waarde}</del>` : waarde;
-  const oordeel = x.fout ? pil('attentie', 'Rekenfout') : resultaatOordeel(x.status, x.beleid, x.invoerBlokkeert);
+  const oordeel = x.fout ? pil('attentie', 'Rekenfout') : resultaatOordeel(x);
   const details = x.fout ? [x.fout] : [...new Set([...(x.nok || []), ...(x.toelichtingen || []), ...(x.stappen || [])])];
   const kernreden = details[0];
   const overige = details.slice(1);

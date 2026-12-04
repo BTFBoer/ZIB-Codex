@@ -31,6 +31,7 @@ export function voorbeeldInbreng() {
       id: EZ, naam: 'Kuipers Klimaattechniek', rechtsvorm: 'EZ', kvk: '00001501', startdatum: '2015-03-01',
       sbi: '43.22 Loodgieters- en fitterswerk; installatie van sanitair en verwarming', activiteit: 'Warmtepompen, ventilatie en cv-installaties',
       medewerkers: 4, adres: 'Ambachtsweg 7, 7200 AA Zutphen', actief: false,
+      zibExtra: { einddatum: '2024-06-30' },
       perioden: [jaar(2022), jaar(2023), periode(2024, '2024-01-01', '2024-06-30')],
       opening: {
         vaste: { mvaMachines: 18000, mvaOverig: 62000 },
@@ -76,6 +77,8 @@ export function voorbeeldInbreng() {
       medewerkers: 5, adres: 'Ambachtsweg 7, 7200 AA Zutphen', loonAanvrager: true,
       perioden: [periode(2024, '2024-07-01', '2024-12-31'), jaar(2025), periode(2026, '2026-01-01', '2026-09-30', 'tussentijds')],
       inbreng: { soort: 'onderneming', van: EZ, kapitaal: 100, datum: '2024-07-01' },
+      zibExtra: { voortzetting: { soort: 'rechtsvormwijziging', voorgangerId: EZ, datum: '2024-07-01', onderbouwd: true,
+        toelichting: 'De slotbalans van de eenmanszaak per 30 juni sluit aan op de inbrengbalans van de werkmaatschappij per 1 juli 2024.' } },
       aandeelhouders: [{ id: H, naam: 'Kuipers Beheer B.V.', pct: 100 }],
       leningen: [{ id: 'len_kuip_bank', naam: 'Investeringskrediet huisbank (bedrijfswagens, overgenomen bij de inbreng)', key: 'llKrediet', rentePct: 4.2, aflossingPerJaar: 15000 }],
       afschrijving: { mvaMachines: 0.2, mvaOverig: 0.2 },

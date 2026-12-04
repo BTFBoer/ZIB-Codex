@@ -87,6 +87,7 @@ function vennDga(ond, jaren, bronjaren, winst, bedragen, venn2025, invoer, stapp
   if (!venn2025 && herleidbaar && uitgekeerd.some((x) => x > 0) && winstCap === null) {
     checks.push(check('attentie', 'Vul de resultaten vóór belasting over drie jaren in om het uitgekeerde dividend te maximeren. Geef bij BZI-totaalposten de vennootschapsbelasting afzonderlijk op.'));
   }
+  let volledig = herleidbaar && (venn2025 || winstCap !== null || uitgekeerd.every((v) => v === 0));
   const dividend = herleidbaar && (venn2025 || winstCap !== null)
     ? Math.max(0, Math.min(gemiddelde(uitgekeerd), uitgekeerd[2], venn2025 ? Infinity : winstCap)) : 0;
   if (herleidbaar) {
@@ -98,6 +99,7 @@ function vennDga(ond, jaren, bronjaren, winst, bedragen, venn2025, invoer, stapp
     const controle = (ond.belangEconomisch ?? ond.aandeel) > 0.5 || invoer.zeggenschapAangetoond === true;
     if ((!venn2025 && !controle) || !herleidbaar || !heeftWinst || winstAanvrager.slice(1).some((x) => x <= 0)) {
       checks.push(check('attentie', 'Overwinst staat open. Controleer zeggenschap en dividend. Vul het resultaat vóór belasting van alle drie jaren in en toets positieve gecorrigeerde winst in beide laatste jaren.'));
+      if (!heeftWinst || !herleidbaar) volledig = false;
     } else {
       const reserves = winstAanvrager.map((w, i) => w - uitgekeerd[i]);
       if (venn2025) {
@@ -110,7 +112,10 @@ function vennDga(ond, jaren, bronjaren, winst, bedragen, venn2025, invoer, stapp
         overwinst = ruimte * 0.75;
         stappen.push(stap('Overwinst · dubbele balanstoets', `${laagsteF([gemiddelde(reserves), reserves[2], gemiddelde(liquiditeitsruimte), liquiditeitsruimte[2], solvabiliteitsruimte])} ${g(ruimte)} × 75%`, overwinst));
         checks.push(check('attentie', 'Bevestig met de rekenexpert dat de toegerekende, resterende winst na uitgekeerd dividend blijvend kan worden onttrokken.'));
-      } else checks.push(check('attentie', 'Vul de drie balansen volledig in om de gemiddelde liquiditeitsruimte en dubbele balanstoets voor overwinst te bepalen.'));
+      } else {
+        volledig = false;
+        checks.push(check('attentie', 'Vul de drie balansen volledig in om de gemiddelde liquiditeitsruimte en dubbele balanstoets voor overwinst te bepalen.'));
+      }
     }
   }
   const jarenReeks = (reeks) => Object.fromEntries(jaren.map((j, i) => [j.van.slice(0, 4), reeks[i]]));
@@ -119,7 +124,7 @@ function vennDga(ond, jaren, bronjaren, winst, bedragen, venn2025, invoer, stapp
     const reserves = winstAanvrager.map((w, i) => w !== null && uitgekeerd[i] !== null ? w - uitgekeerd[i] : null);
     box2Posten.push({ id: ond.id, label: 'Overwinst', perJaar: jarenReeks(reserves), bedrag: rond(dividend + overwinst) - rond(dividend) });
   }
-  return { bedrag: Math.max(0, bedragen + dividend + overwinst), dividend, overwinst, box2Posten };
+  return { bedrag: volledig ? Math.max(0, bedragen + dividend + overwinst) : null, dividend, overwinst, box2Posten };
 }
 
 /** De Venn-kredietgids die op de berekeningsdatum gold; een versie die in het dossier is gekozen gaat voor. */
@@ -154,7 +159,7 @@ function berekenVenn({ dossier, analyses, ctx, nhg, invoer = {} }) {
     : hoofd.rechtsvorm === 'BV' && (onds.length === 1 || (onds.length === 2 && dochter?.rechtsvorm === 'BV' && !(dochter.extraParents || []).length));
   if (!toegestaneStructuur) {
     checks.push(check('niet_akkoord', 'Venn accepteert één eenmanszaak of vof, of een bv-structuur met maximaal één holding en één werkmaatschappij.'));
-    return resultaat(null);
+    return resultaat(null, { vergelijkOpNhg: true });
   }
   if (onds.some((o) => (o.land && o.land !== 'NL') || (o.belastingplichtig && o.belastingplichtig !== 'NL'))) {
     checks.push(check('niet_akkoord', 'Venn verlangt een Nederlandse vestiging en belastingplicht.'));
@@ -272,11 +277,13 @@ function berekenVenn({ dossier, analyses, ctx, nhg, invoer = {} }) {
   stappen.push(stap('Gewogen inkomen', box1.formule, box1.gemiddelde));
   stappen.push(stap('Box 1 na plafond laatste jaar', 'Laagste van het gewogen gemiddelde en het inkomen van het laatste meegewogen jaar', box1.bedrag));
   const perJaar = Object.fromEntries(T.map((y, i) => [y, reeks[i]]));
-  if (ib || !geconsolideerd) return resultaat(box1.bedrag, { box1: box1.bedrag, perJaar, vervanging });
+  if (ib || !geconsolideerd) return resultaat(box1.bedrag, { box1: box1.bedrag, box2: 0, perJaar, vervanging });
   const duurVastgesteld = hoofdBron.startdatum && addMonthsISO(hoofdBron.startdatum, 36) <= aanvraagDatum
     && (!dochter || (dochter.startdatum && addMonthsISO(dochter.startdatum, 36) <= aanvraagDatum));
   const dga = vennDga(hoofd, jaren, bronjaren, winst, box1.bedrag, venn2025, { ...invoer, overwinst: duurVastgesteld && invoer.overwinst }, stappen, checks);
-  return resultaat(dga.bedrag, { box1: box1.bedrag, box2: rond(dga.dividend + dga.overwinst), box2Posten: dga.box2Posten, perJaar, vervanging });
+  if (dga.bedrag === null) return resultaat(null, { perJaar, vervanging, geenReferentie: true });
+  const box2 = rond(dga.dividend + dga.overwinst);
+  return resultaat(dga.bedrag, { box1: rond(dga.bedrag) - box2, box2, box2Posten: dga.box2Posten, perJaar, vervanging });
 }
 
 function ingRekeningCourant(dossier, invoer, stappen, checks) {
@@ -362,7 +369,8 @@ function berekenIng({ dossier, analyses, ctx, nhg, invoer = {} }) {
     const afgewikkeld = (dossier.ondernemingen || []).some((o) => o.actief === false && ib.some((a) => a.id === o.id));
     if (afgewikkeld && dga.length && ib.some((a) => T.some((jaar) => !aanwezig(a.jaren[jaar]?.ibOnd?.sfw)))) {
       checks.push(check('attentie', 'Het dossier combineert fiscale winst uit een beëindigde IB-onderneming met DGA-inkomen. Leg de aansluitende deeljaren, inbrengbalans en loonstroken voor aan ING of een toegelaten rekenexpert voor de beoordeling van het bestendige inkomen.'));
-      return resultaat(null, { extern: true, geenReferentie: true });
+      const mistFiscaleWinst = ib.some((a) => T.some((jaar) => a.jaren[jaar]?.actief !== false && !aanwezig(a.jaren[jaar]?.ibOnd?.sfw)));
+      return resultaat(null, { extern: true, vergelijkOpNhg: !mistFiscaleWinst });
     }
     const sfw = T.map((y) => ib.map((a) => a.jaren[y]?.ibOnd?.sfw));
     if (sfw.some((j) => j.some((w) => !aanwezig(w)))) {
@@ -414,7 +422,8 @@ function berekenIng({ dossier, analyses, ctx, nhg, invoer = {} }) {
     }
   }
   checks.push(check('attentie', 'ING kan de uitkomst bijstellen op basis van de representativiteit van de winst, bestendigheid en balanspositie. Leg de beoordeling vast.'));
-  return resultaat(rond(box1 + box2), { box1: rond(box1), box2: rond(box2), perJaar });
+  const totaal = rond(box1 + box2);
+  return resultaat(totaal, { box1: totaal - rond(box2), box2: rond(box2), perJaar });
 }
 
 export const VENN_ING = [

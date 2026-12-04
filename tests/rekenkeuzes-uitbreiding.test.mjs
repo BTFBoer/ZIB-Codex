@@ -36,7 +36,16 @@ test('Rekenwijzen: alleen aangeboden wegingen krijgen een bedrag, de gekozen weg
   assert.equal(per('VENN')['111'].aangeboden, false, 'Venn weegt alleen 1-2-3');
   assert.equal(per('KNAB')['123'].bedrag, null);
   assert.ok(per('KNAB')['123'].historisch && per('KNAB')['134'].bedrag > 0);
-  for (const x of analyse) assert.equal(x.perRekenwijze.rijen.filter((r) => r.toegepast).length, 1, x.id);
+  for (const x of analyse) {
+    const toegepast = x.perRekenwijze.rijen.filter((r) => r.toegepast);
+    if (x.rekenuitkomst.indicatieBron === 'nhg-referentie') {
+      assert.equal(toegepast.length, 0, x.id);
+      assert.ok(x.perRekenwijze.rijen.every((r) => r.indicatieBron !== 'nhg-referentie' || r.bedrag === null), x.id);
+    } else {
+      assert.equal(toegepast.length, 1, x.id);
+      assert.equal(toegepast[0].bedrag, x.berekendToetsinkomen, x.id);
+    }
+  }
 
   // Knab: de keuze bij de rekenkeuzes zet de weging van het kader.
   const knab = { ...beleidsvoorbeeldVoor('VENN'), kader: 'KNAB' };

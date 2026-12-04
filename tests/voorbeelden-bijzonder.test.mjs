@@ -51,7 +51,7 @@ test('De leeswijzer koppelt de zes oefendossiers aan hun eigen uitkomst, kaderve
   const hoofdstukken = html.split(/@@S\d+@@/).slice(1);
   assert.equal(hoofdstukken.length, voorbeelden.length);
   for (const [i, hoofdstuk] of hoofdstukken.entries()) {
-    assert.ok(hoofdstuk.includes(hoofduitkomst(alles[i].zib).tekst));
+    assert.ok(hoofdstuk.includes(hoofduitkomst(alles[i].zib, { berekend: true }).tekst));
     assert.ok(hoofdstuk.includes(documenten[i].bestand));
     assert.equal((hoofdstuk.match(/<h1>Vergelijking per toetskader<\/h1>[\s\S]*?<\/table>/)?.[0].match(/<tr class=/g) || []).length, KADER_VOLGORDE.length);
   }
@@ -335,10 +335,10 @@ test('Bijzondere voorbeelden: de uitkomst bij de gekozen geldverstrekker past bi
   const verwacht = {
     inbreng: { status: 'attentie', soort: 'berekend' },
     prioriteit: { status: 'akkoord', soort: 'berekend' },
-    verkoop: { status: 'attentie', soort: 'indicatie', label: 'Indicatie volgens beleid' },
-    'fiscale-eenheid': { status: 'attentie', soort: 'indicatie', label: 'NHG-referentie · toetsinkomen nog open' },
-    'gebroken-boekjaar': { status: 'attentie', soort: 'open', label: 'Inkomensverklaring of bankbeoordeling nodig' },
-    maatschap: { status: 'attentie', soort: 'indicatie', label: 'Indicatie · inkomensverklaring vereist' },
+    verkoop: { status: 'attentie', soort: 'indicatie', label: 'Indicatie volgens toetskader' },
+    'fiscale-eenheid': { status: 'attentie', soort: 'indicatie', label: 'Indicatie op NHG-rekenbasis' },
+    'gebroken-boekjaar': { status: 'attentie', soort: 'indicatie', label: 'ZIB-indicatie · zakelijke jaarinkomens' },
+    maatschap: { status: 'attentie', soort: 'indicatie', label: 'Indicatie volgens toetskader' },
   };
   for (const d of dossiers) {
     const sleutel = d.id.replace('dos_demo_bijzonder_', '');
@@ -348,11 +348,6 @@ test('Bijzondere voorbeelden: de uitkomst bij de gekozen geldverstrekker past bi
     assert.equal(u.soort, verwacht[sleutel].soort, `${d.nummer}: soort uitkomst`);
     if (verwacht[sleutel].label) assert.equal(u.label, verwacht[sleutel].label, `${d.nummer}: label`);
     const leerpunten = d.notities.algemeen.split('Waar let je op?')[1];
-    if (sleutel === 'gebroken-boekjaar') {
-      assert.equal(u.bedrag, null);
-      assert.match(leerpunten, /ontbreekt die verklaring/);
-      continue;
-    }
     assert.ok(u.bedrag > 0, `${d.nummer}: berekend bedrag`);
     assert.ok(leerpunten.includes(euro(u.bedrag)), `${d.nummer}: "Waar let je op?" noemt de uitkomst ${euro(u.bedrag)}`);
   }

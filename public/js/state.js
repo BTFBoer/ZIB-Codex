@@ -1,7 +1,7 @@
 import { kiesAdapter } from './store/index.js';
 import { ConflictError } from './store/api.js';
 import { uid, nowISO } from './util.js';
-import { demoRecords, migreerOefenleerpunten, oefenRecords } from './data/demo.js';
+import { demoRecords, migreerLokaleOefenbronnen, migreerOefenleerpunten, oefenRecords } from './data/demo.js';
 import { migreerDossier } from './schema/fields.js';
 import { priveAlsTekst } from './views/formats.js';
 
@@ -64,7 +64,7 @@ export async function start() {
   state.modus = adapter.naam;
   state.me = me || {};
   const lijst = await adapter.list();
-  lijst.forEach((r) => state.records.set(r.id, migreer(r)));
+  await laadOpgeslagenRecords(lijst);
   if (adapter.naam === 'lokaal' && globalThis.ZIB_LOCAL_PRIVATE !== true && lijst.length === 0 && !lsGet('zib.demo.geladen')) {
     await laadDemo();
   } else if (kanBeleidsvoorbeeldenLaden() && lsGet('zib.demo.geladen') && lsGet(DEMO_VERSIE_SLEUTEL) !== DEMO_VERSIE
@@ -318,9 +318,14 @@ export async function exporteer() {
 export async function importeer(json) {
   const n = await state.adapter.importAll(json);
   state.records.clear();
-  (await state.adapter.list()).forEach((r) => state.records.set(r.id, migreer(r)));
+  await laadOpgeslagenRecords(await state.adapter.list());
   meld('records');
   return n;
+}
+
+async function laadOpgeslagenRecords(records) {
+  if (state.adapter.naam === 'lokaal') await Promise.all(records.map(migreerLokaleOefenbronnen));
+  records.forEach(r => state.records.set(r.id, migreer(r)));
 }
 
 export async function laadDemo() {

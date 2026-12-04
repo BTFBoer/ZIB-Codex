@@ -2,7 +2,7 @@ import { KADERS, KADER_VOLGORDE, kaderVoor } from './kaders.js';
 import * as P from './periods.js';
 import { analyseerOnderneming, box2NHG, box2ABN, box2ASN, box2OPT, slechtste } from './onderneming.js';
 import { toetsjaargrens, vereistenOp } from './vereisten.js';
-import { dertigProcentToets, totaalASN, totaalKNAB, totaalOPT } from './totaal.js';
+import { bedrijfsinkomenVoorJaar, dertigProcentToets, perOndernemingUit, rijPerOnderneming, totaalASN, totaalKNAB, totaalOPT } from './totaal.js';
 import { ondernemersduur } from './ondernemersduur.js';
 import { handmatigeStartersmethode, kiesPeriode, maandenInJaar, overigVoorStarters, startersAfwijking, startersKeuze, startersPeriodes, startersStap, traceStartersmethode } from './startersmethode.js';
 import { beoordeelNul, kaderNul, zkLijst } from './nulverklaring.js';
@@ -16,7 +16,8 @@ import { num, rond, rond2, gemiddelde, isIngevuld, todayISO, naamAanvrager } fro
 import { toetsBeleidsprofiel } from './beleid.js';
 import { rekenInvoerStatus } from './reken-invoer.js';
 import { berekenDgaGezamenlijk, bronDgaGezamenlijk } from './abn-aanvrager.js';
-import { abnToetsboxen, kiesAbnVaststelling, vergelijkAbnBronmodel } from './abn-bronvergelijking.js';
+import { kiesAbnVaststelling, vergelijkAbnBronmodel } from './abn-bronvergelijking.js';
+import { toetsinkomenNaBegrenzing } from './toetsinkomen.js';
 import { kaderMetSurplus, verdeelSurplusWerkkapitaal } from './surplus.js';
 import { bronZonderInzet, ondernemingMetInzet, verdeelBox3 } from './box3.js';
 import { REKENWIJZE_IDS, REKENWIJZEN, effectieveRekenwijze, rekenwijzenVoor } from './rekenwijze.js';
@@ -511,7 +512,7 @@ function totaalNHG(dossier, analyses, ctx, trace) {
       ingevuld: [ib.voorStart, ib.naast, ib.uitkeringen, ib.row].some(isIngevuld) };
   });
 
-  const ondJaar = (y, veld = 'totaal') => mee.reduce((s, a) => s + num(a.jaren[y]?.inkomen[veld]), 0);
+  const ondJaar = (y, veld = 'totaal') => mee.reduce((s, a) => s + bedrijfsinkomenVoorJaar(a, y, C, veld), 0);
   const TOT = {};
   T.forEach((y) => { TOT[y] = rond(ondJaar(y) + pers[y].totaal); });
   let factor = 1;
@@ -533,9 +534,7 @@ function totaalNHG(dossier, analyses, ctx, trace) {
     kolomLabels: Object.fromEntries(jaren.map((y) => [y, y === C ? `${y} (controlejaar)` : String(y)])),
     richtlijn: 'NHG: gemiddelde van de afgelopen 3 jaar met als maximum het laatste jaar; tussentijdse cijfers kunnen het inkomen alleen verlagen.',
   });
-  mee.forEach((a) => {
-    s.rij(`Box 1 inkomen ${a.naam}`, Object.fromEntries(jaren.map((y) => [y, cel(rond(a.jaren[y]?.inkomen.totaal ?? 0))])));
-  });
+  rijPerOnderneming(s, mee, jaren, C);
   const persRij = (label, key) => {
     if (jaren.some((y) => pers[y][key])) s.rij(label, Object.fromEntries(jaren.map((y) => [y, cel(pers[y][key])])));
   };
@@ -647,14 +646,7 @@ function totaalNHG(dossier, analyses, ctx, trace) {
     perJaar: TOT, gemiddelde: gem, basis: BI, controleReal: cReal, controleExtr: cExtr, factor, vergelijking,
     starter: handStarter ? { ...handStarter, periodeMaanden: handStarter.maanden, maanden: stNHG.maanden } : null,
     box1, box2, berekend: box1 + box2, toetsinkomen: box1 + box2, stappen, toets30, meldingen,
-    perOnderneming: mee.map((a) => {
-      const w = T.map((y) => rond(a.jaren[y]?.inkomen.totaal ?? 0));
-      const gemO = rond(gemiddelde(w));
-      return { id: a.id, naam: a.naam, jaren: Object.fromEntries(T.map((y, i) => [y, w[i]])),
-        controleReal: C ? rond(a.jaren[C]?.inkomen.totaal ?? 0) : null,
-        controleExtr: C ? rond(a.jaren[C]?.inkomen.extr ?? 0) : null,
-        gemiddelde: Math.min(gemO, w[2]), box2: num(a.box2?.totaal) };
-    }),
+    perOnderneming: perOndernemingUit(mee, T, C),
     persoonlijk: pers,
   };
 }
@@ -1256,13 +1248,17 @@ export function bereken(dossier, opties = {}) {
       const perJaar = {};
       let relevant = !a.isDeelneming;
       T.forEach((y) => {
+        if (a.jaren[y]?.meegeteld === false) {
+          perJaar[y] = 0;
+          return;
+        }
         let somY = 0;
         if (!a.isDeelneming) somY = num(a.jaren[y]?.ibOnd?.dividend);
         else {
           st.links.filter((l) => l.kind === a.id).forEach((l) => {
             const bo = bel.get(l.ouder);
             const ouder = byA.get(l.ouder);
-            if (!ouder || !bo?.ketenJaar(y) || nietMeeIds.has(l.ouder) || (l.pctJaar(y) <= 0 && (l.extra || !a.jaren[y]?.aandelenwijziging))) return;
+            if (!ouder || ouder.jaren[y]?.meegeteld === false || !bo?.ketenJaar(y) || nietMeeIds.has(l.ouder) || (l.pctJaar(y) <= 0 && (l.extra || !a.jaren[y]?.aandelenwijziging))) return;
             relevant = true;
             const raw = ouder.jaren[y]?.geldstroom.ontvangenDividend?.[a.id];
             const ontv = isIngevuld(raw) ? num(raw) : num(dividendVolgensBelang(a.jaren[y], l.pctJaar(y), !l.extra));
@@ -1289,7 +1285,8 @@ export function bereken(dossier, opties = {}) {
   // Knab: het totaalinkomen mag maximaal 20% boven het NHG-inkomen liggen (B.1.1.0).
   if (soort === 'IKV' && kader.methode123?.maxBovenNHG !== null && kader.methode123?.maxBovenNHG !== undefined && !opties.zonderReferentie) {
     try {
-      ctx.nhgReferentie = bereken({ ...dossier, kader: 'NHG', afwijkend: undefined }, { zonderReferentie: true }).toetsinkomen;
+      ctx.nhgReferentie = bereken({ ...dossier, kader: 'NHG', instellingen: { ...inst, laatsteToetsjaar: T3 },
+        afwijkend: undefined }, { zonderReferentie: true }).berekendToetsinkomen;
     } catch {
       ctx.nhgReferentie = null;
     }
@@ -1397,8 +1394,19 @@ export function bereken(dossier, opties = {}) {
     if (kader.beleid) {
       const profiel = kader.beleid;
       // De NHG-rekenkern levert de jaarinkomens na correcties; ook voor de rekenindicatie van profielen zonder NHG-basis.
-      const nhg = opties.nhg || bereken({ ...dossier, kader: 'NHG', metNhg: true, soort: 'IKV', afwijkend: undefined }, { zonderReferentie: true });
+      // Deze routes toetsen het ondernemersinkomen naast het dienstverband. Voer het
+      // loon zelf niet opnieuw als zakelijke inkomsten op. Het bankprofiel krijgt de
+      // originele uren en het salaris om zijn eigen dienstverbandstoets uit te voeren.
+      const loonAfzonderlijk = ['ASR', 'NIBC'].includes(kader.id) && dossier.loondienst?.meenemen === true
+        && [...T, ...(C ? [C] : [])].some((jaar) => num(dossier.ib?.[jaar]?.naast) !== 0);
+      const nhg = !loonAfzonderlijk && opties.nhg?.T3 === T3 ? opties.nhg : bereken({ ...dossier, kader: 'NHG', metNhg: true, soort: 'IKV',
+        ...(loonAfzonderlijk ? { loondienst: { ...dossier.loondienst, meenemen: false } } : {}),
+        instellingen: { ...inst, laatsteToetsjaar: T3 }, afwijkend: undefined }, { zonderReferentie: true });
       beleid = toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg);
+      if (loonAfzonderlijk) {
+        const tekst = 'Loon uit het dienstverband naast de onderneming is afzonderlijk beoordeeld en blijft buiten de zakelijke box 1-grondslag.';
+        beleid.rekenToelichting = [beleid.rekenToelichting, tekst].filter(Boolean).join(' ');
+      }
       if (beleid.balansgrondslag === 'NHG') {
         if (nhg.box3Inzet) box3Inzet = { ...nhg.box3Inzet, grondslag: 'NHG' };
         if (nhg.surplusWerkkapitaal) surplusWerkkapitaal = { ...nhg.surplusWerkkapitaal, grondslag: 'NHG' };
@@ -1548,13 +1556,15 @@ export function bereken(dossier, opties = {}) {
 
   // Bewaar het resultaat van de rekenroute vóór de beslissing over afgifte.
   // Bij een externe route zonder eigen formule heeft de interne nul geen betekenis als toetsbedrag.
-  const rekenwaarde = beleid ? beleid.berekendToetsinkomen
+  const rekenwaarde = beleid ? beleid.berekendToetsinkomen ?? beleid.indicatie
     : inkomen?.abnVaststelling?.bedrag ?? (duurOntbreekt ? null : inkomen?.toetsinkomen);
-  const heeftInkomensbron = rekenwaarde !== 0 || !!beleid || inkomen?.berekend > 0 || inkomen?.abnVaststelling?.bedrag === 0
-    || nhgInkomenBeschikbaar({ T, ondernemingen: analyses, toetsinkomen: rekenwaarde })
-    || T.every((jaar) => heeftBedrag(bronDgaGezamenlijk(dossier, jaar)?.loon))
-    || (!analyses.length && T.every((jaar) => heeftBedrag(dossier.ib?.[jaar]?.row)));
+  const alleenPersoonlijk = !analyses.some(a => a.meenemen !== false && !a.geconsolideerd && T.some(y => a.jaren[y]?.meegeteld))
+    && T.every(y => inkomen?.persoonlijk?.[y]?.ingevuld);
+  const volledigeGrondslag = alleenPersoonlijk || nhgInkomenBeschikbaar({ T, ondernemingen: analyses, toetsinkomen: rekenwaarde });
+  const heeftInkomensbron = volledigeGrondslag || (kader.id !== 'NHG' && (rekenwaarde !== 0 || !!beleid || inkomen?.berekend > 0
+    || inkomen?.abnVaststelling?.bedrag === 0 || (kader.id === 'ABN' && T.every(jaar => heeftBedrag(bronDgaGezamenlijk(dossier, jaar)?.loon)))));
   const berekendToetsinkomen = soort === 'NUL' ? 0 : Number.isFinite(rekenwaarde) && heeftInkomensbron ? rekenwaarde : null;
+  const rekenuitkomst = toetsinkomenNaBegrenzing(kader, berekendToetsinkomen, inkomen, beleid, inkomensanalyse ? 'ANALYSE' : soort);
   if ((openVerloop.length || openBron.length) && soort === 'IKV' && bron !== 'afwijkend' && bron !== 'verklaring') {
     vastgesteld = null;
     bron = 'open';
@@ -1640,7 +1650,8 @@ export function bereken(dossier, opties = {}) {
     bronpunten: openBron,
     vastgesteld: inkomensanalyse ? null : vastgesteld,
     bron: inkomensanalyse ? 'analyse' : bron,
-    berekendToetsinkomen: inkomensanalyse ? null : berekendToetsinkomen,
+    berekendToetsinkomen: rekenuitkomst.bedrag,
+    rekenuitkomst,
     berekend: inkomen ? inkomen.berekend : 0,
     toetsinkomen: duurOntbreekt ? null : inkomen ? inkomen.toetsinkomen : 0,
     documenten: docs,
@@ -1678,24 +1689,26 @@ export function uitkomstenPerRekenwijze(dossier, basis = bereken(dossier)) {
   const maanden = basis.inkomen?.knabMaanden;
   const { aangeboden, historisch = [], standaard, toelichting } = rekenwijzenVoor(kaderId, maanden);
   const toegepast = effectieveRekenwijze(kaderId, dossier.instellingen, dossier.beleidsinvoer, basis.kaderCfg, maanden);
+  const eigenUitkomst = (r) => ({ bedrag: r.rekenuitkomst.indicatieBron === 'nhg-referentie' ? null : r.rekenuitkomst.bedrag,
+    indicatieBron: r.rekenuitkomst.indicatieBron });
   const rijen = REKENWIJZE_IDS.map((id) => {
     const label = REKENWIJZEN[id].label + (historisch.includes(id) ? ' (historisch concept 2024)' : '');
     if (historisch.includes(id)) {
       return { id, label, historisch: true, aangeboden: false, toegepast: id === toegepast,
-        bedrag: id === toegepast && !basis.inkomensanalyse ? basis.berekendToetsinkomen : null };
+        ...(id === toegepast && !basis.inkomensanalyse ? eigenUitkomst(basis) : { bedrag: null }) };
     }
     if (!aangeboden.includes(id) || basis.inkomensanalyse) return { id, label, aangeboden: false, toegepast: false, bedrag: null };
-    if (id === toegepast) return { id, label, aangeboden: true, toegepast: true, bedrag: basis.berekendToetsinkomen };
+    if (id === toegepast) return { id, label, aangeboden: true, toegepast: basis.rekenuitkomst.indicatieBron !== 'nhg-referentie', ...eigenUitkomst(basis) };
     try {
       const r = bereken({ ...dossier, instellingen: { ...(dossier.instellingen || {}), rekenwijze: id } });
-      return { id, label, aangeboden: true, toegepast: false, bedrag: r.berekendToetsinkomen };
+      return { id, label, aangeboden: true, toegepast: false, ...eigenUitkomst(r) };
     } catch {
       return { id, label, aangeboden: true, toegepast: false, bedrag: null };
     }
   });
   // Een eigen weging in de parameters (bijv. 2-3-5) staat als aparte regel.
   if (toegepast === 'eigen') {
-    rijen.push({ id: 'eigen', label: (basis.kaderCfg?.methode123?.gewichten || []).join('-'), aangeboden: true, toegepast: true, bedrag: basis.berekendToetsinkomen });
+    rijen.push({ id: 'eigen', label: (basis.kaderCfg?.methode123?.gewichten || []).join('-'), aangeboden: true, toegepast: true, ...eigenUitkomst(basis) });
   }
   return { kader: kaderId, toegepast, standaard, toelichting, aangeboden, rijen };
 }
@@ -1714,18 +1727,23 @@ export function vergelijkKaders(dossier, ids = KADER_VOLGORDE) {
       const invoer = rekenInvoerStatus(invoerDossier, r);
       const invoerBlokkeert = invoer.dossier.some((punt) => punt.blokkeert)
         || invoer.ondernemingen.some((o) => o.punten.some((punt) => punt.blokkeert));
+      const bronpunt = [...invoer.ondernemingen.flatMap((o) => o.punten), ...invoer.dossier]
+        .find((p) => p.blokkeert && !p.key?.startsWith('ikv') && p.key !== 'datumBindendAanbod');
+      const ontbrekendeRekeninvoer = r.beleid?.checks.find((c) => c.rekeninvoer)?.tekst
+        || (bronpunt ? [bronpunt.label, bronpunt.jaren?.join(', ')].filter(Boolean).join(' · ') : null);
       const abn = r.inkomen?.abnBronVergelijking;
       return {
         id, kort: r.kaderCfg.kort, naam: r.kaderNaam, versie: r.kaderVersie, nhg: r.kaderCfg.nhg,
         status: r.status, bron: r.bron, berekend: r.berekend, toetsinkomen: r.toetsinkomen, vastgesteld: r.vastgesteld,
         berekendToetsinkomen: r.berekendToetsinkomen,
+        rekenuitkomst: r.rekenuitkomst,
+        ontbrekendeRekeninvoer,
         duurOntbreekt: r.bronpunten.some((p) => p.key === 'persoonlijkeOndernemersduur'),
         beleid: r.beleid ? {
-          bedrag: r.beleid.bedrag, indicatie: r.beleid.indicatie, methode: r.beleid.methode, bewijs: !!r.beleid.bewijs,
+          bedrag: r.beleid.bedrag, bewijsBedrag: r.beleid.bewijs?.bedrag ?? null, indicatie: r.beleid.indicatie, methode: r.beleid.methode, bewijs: !!r.beleid.bewijs,
           indicatieBron: r.beleid.indicatieBron,
         } : null,
-        ...(r.familie === 'ABN' && !r.beleid ? abnToetsboxen(r.inkomen) : { box1: r.inkomen?.box1 ?? null, box2: r.inkomen?.box2 ?? null }),
-        ...(r.inkomen?.verrekening > 0 ? { boxBron: `Vóór verliesverrekening van € ${g(r.inkomen.verrekening)}` } : {}),
+        box1: r.rekenuitkomst.box1, box2: r.rekenuitkomst.box2, boxBron: r.rekenuitkomst.boxBron,
         stappen: r.inkomen?.stappen || [], nok: [...new Set(nok)].slice(0, 6),
         ...(r.inkomen?.abnVaststelling ? { abnVaststelling: r.inkomen.abnVaststelling } : {}),
         ...(abn ? { abnBronVergelijking: { dga: abn.dga, uitgekeerd: abn.uitgekeerd, nietUitgekeerd: abn.nietUitgekeerd,

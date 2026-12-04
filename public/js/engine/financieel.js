@@ -76,12 +76,14 @@ export function nhgInkomenBeschikbaar(nhg) {
   if (!Number.isFinite(nhg?.toetsinkomen)) return false;
   if (!nhg.ondernemingen || !nhg.T) return true;
   const mee = nhg.ondernemingen.filter((a) => a.meenemen !== false && !a.geconsolideerd);
+  const teltMee = (a, y) => a.jaren?.[y] && a.jaren[y].actief !== false && a.jaren[y].meegeteld !== false;
+  // De geregistreerde loonbron wijst de loonbetalende vennootschap aan, ook
+  // wanneer het gekozen toetsjaar haar bijdrage aan het totaal uitsluit.
   const loonInGroep = (y) => mee.some((a) => a.soort === 'VPB'
     && (heeftBedrag(a.jaren?.[y]?.ibOnd?.loon) || heeftBedrag(a.jaren?.[y]?.vwRuw?.salarisDGA)));
-  const teltMee = (a, y) => a.jaren?.[y] && a.jaren[y].actief !== false && a.jaren[y].meegeteld !== false;
   return mee.some((a) => nhg.T.some((y) => teltMee(a, y))) && mee.every((a) => nhg.T.every((y) => {
     const j = a.jaren?.[y];
-    if (j?.actief === false || j?.meegeteld === false) return true;
+    if (j?.actief === false || j?.meegeteld === false || Number.isFinite(a.afwijkendInkomen)) return true;
     return a.soort === 'VPB' ? loonInGroep(y) : j?.heeftResultaatinvoer || heeftBedrag(j?.ibOnd?.sfw);
   }));
 }

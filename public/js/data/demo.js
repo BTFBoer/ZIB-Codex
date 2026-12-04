@@ -515,6 +515,12 @@ export function beleidVoorbeelden() {
 
 // Historische standaardalinea's. Een bewerkte alinea blijft eigendom van de gebruiker.
 const oudeLeerpunten = {
+  dos_demo_bijzonder_getijwerk: {
+    nummer: 'ZIB-2026-0157',
+    regels: [
+      { begin: '- De ABN AMRO-berekening geeft ', oud: '- De uitkomst bij opening van de ABN AMRO-berekening luidt ‘Nog te bepalen’. Gebruik de administratieve specificatie van Weidekroon Licenties B.V. voor de uitsplitsing van de jaarrekening 2024/2025. De zes maanden in 2024 en de twaalf maanden in 2025 hebben elk een eigen winst-en-verliesrekening en eindbalans. Controleer daarna het effect op de inkomensanalyse.' },
+    ],
+  },
   'dos_demo_bijzonder_fiscale-eenheid': {
     nummer: 'ZIB-2026-0153',
     regels: [
@@ -539,7 +545,7 @@ export function migreerOefenleerpunten(d) {
   const regels = tekst.split(/(\r?\n)/);
   const kop = regels.indexOf('Waar let je op?');
   if (kop < 0) return;
-  const standaard = bijzondereRecords().find(o => o.id === d.id)?.notities.algemeen.split('\n') || [];
+  const standaard = standaardGroepsvoorbeeld(d.id)?.notities.algemeen.split('\n') || [];
   for (const { begin, oud: oudeRegel } of oud.regels) {
     const positie = regels.indexOf(oudeRegel, kop + 1);
     const kandidaten = standaard.filter(regel => regel.startsWith(begin));
@@ -548,6 +554,45 @@ export function migreerOefenleerpunten(d) {
   d.notities.algemeen = regels.join('');
 }
 
+function standaardGroepsvoorbeeld(id) {
+  return (id === 'dos_demo_bijzonder_getijwerk' ? concernRecords() : bijzondereRecords()).find(d => d.id === id);
+}
+
+// SHA-256 van de volledige gepubliceerde, op JSON-sleutel gesorteerde oefenrecords.
+// 0154 kende twee geleverde notitieversies. Bij 0150, 0154 en 0157 is ook de
+// oorspronkelijke invoer met alleen de actuele standaardnotitie herkenbaar.
+const historischeOefenbronnen = {
+  dos_demo_bijzonder_inbreng: ['ce9fc8b3ba4def9bc50c884a6c574b4208594a924a24a6cece424b7b1bdaafdc', '7177661cfc41758078240206ee0cf761ef7a5f1095ba3a2b8bd4197c4d93a58a'],
+  dos_demo_bijzonder_verkoop: ['0b253f07ff676305a3ae85313ac6bded4313081a2b122cdcf8cc0e7c0c50a836'],
+  'dos_demo_bijzonder_gebroken-boekjaar': ['1ee9237f48530d8f04c7d6f71b6a37d667a2024101016e55d4dd3607d4a23ff1', '2bf9bbc51d8967bdee58206ed2bc64d350388fa41f4dd0156120df0adb3798f8', '869cebbbb9a36967a53bc6b777efdc64a0c50deb34306bb485b9d9c1c2b498fe'],
+  dos_demo_bijzonder_maatschap: ['d352fea5931392449cdea120ac66c42ce7523a6c0a289b37cc35f76885d8b551'],
+  dos_demo_bijzonder_getijwerk: ['5c834b9a95c3fb99008e4e9528f8b1d73cb644e2ce016c8346038772e978924f', '3d95e258ce66f37bb2aeb1ff0abc566079f6d45ee5978b482fac0d49a8d7bbc5'],
+};
+
+/** Alleen eerder lokaal ingevoegde, volledig ongewijzigde oefendossiers bijwerken. */
+export async function migreerLokaleOefenbronnen(record) {
+  if (!record?.demo || record.deleted || !Object.hasOwn(historischeOefenbronnen, record.id)
+    || record.version !== 1 || record.updated_at !== record.gewijzigd || !globalThis.crypto?.subtle) return;
+  const { version, updated_at, ...inhoud } = record;
+  const json = JSON.stringify(inhoud, (_, waarde) => {
+    if (!waarde || typeof waarde !== 'object' || Array.isArray(waarde)) return waarde;
+    return Object.fromEntries(Object.keys(waarde).sort().map(key => [key, waarde[key]]));
+  });
+  let bytes;
+  try { bytes = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(json)); }
+  catch { return; }
+  const hash = Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('');
+  if (!historischeOefenbronnen[record.id].includes(hash)) return;
+  const standaard = standaardGroepsvoorbeeld(record.id);
+  record.ib = standaard.ib;
+  record.notities.algemeen = standaard.notities.algemeen;
+  if (record.id === 'dos_demo_bijzonder_inbreng') {
+    const oud = record.ondernemingen.find(o => o.id === 'ond_kuip_ez');
+    const opvolger = record.ondernemingen.find(o => o.id === 'ond_kuip_bv');
+    oud.einddatum = standaard.ondernemingen.find(o => o.id === oud.id).einddatum;
+    opvolger.voortzetting = standaard.ondernemingen.find(o => o.id === opvolger.id).voortzetting;
+  }
+}
 /** Alle oefendossiers die los van de basisdemo kunnen worden aangevuld. */
 export function oefenRecords() {
   return [...beleidVoorbeelden(), ...praktijkRecords(), ...groepRecords(), ...iconRecords(), ...bijzondereRecords(), ...concernRecords()];
