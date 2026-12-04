@@ -5,6 +5,7 @@ import { addMonthsISO, eindeBoekjaren, opOfNa } from './periods.js';
 import { g, laagsteF, lijstF } from './trace.js';
 import { metOpstellers, nhgOpstellers } from './policy-opstellers.js';
 import { bronDgaGezamenlijk } from './abn-aanvrager.js';
+import { mogelijkePersoonlijkeBetaler } from './persoonlijke-betaler.js';
 
 const VENN_2025 = 'https://www.vennhypotheken.nl/wp-content/uploads/Kredietgids-Oktober-2025.pdf';
 const VENN_APRIL = 'https://www.zelfhypotheekafsluiten.nl/Uploads/geldverstrekkers/2026/09/venn-hypotheek-kredietgids-april-2026.pdf';
@@ -360,6 +361,24 @@ function berekenIng({ dossier, analyses, ctx, nhg, invoer = {} }) {
   }
   const ib = mee.filter((a) => a.soort === 'IB');
   const dga = mee.filter((a) => a.soort === 'VPB');
+  // Ook een geconsolideerde dochter kan rechtstreeks loon betalen. Alleen
+  // werkelijk geregistreerde loonbetalers worden aan de hoofdbedrijven toegevoegd.
+  const werkgevers = analyses.filter((a) => a.soort === 'VPB' && a.meenemen !== false);
+  const perJaarWerkgevers = new Map(T.map((y) => [y, werkgevers.filter((a) => {
+    const o = dossier.ondernemingen.find((o) => o.id === a.id);
+    return a.jaren[y]?.betaalperiode !== null && (mogelijkePersoonlijkeBetaler(dossier, o, y)
+      || T.some((j) => aanwezig(a.jaren[j]?.ibOnd?.loon) && !mogelijkePersoonlijkeBetaler(dossier, o, j)));
+  })]));
+  const lonen = T.map((y) => perJaarWerkgevers.get(y).map((a) => a.jaren[y]?.ibOnd?.loon));
+  const perWerkgever = lonen.every((j) => j.every(aanwezig)) ? lonen.map((j) => j.reduce((som, w) => som + num(w), 0)) : null;
+  const gezamenlijk = perWerkgever === null ? ingDgaLoonreeks(dossier, T, werkgevers) : null;
+  const totaalLoon = perWerkgever ?? gezamenlijk;
+  const loonHandmatig = aanwezig(invoer.arbeidsinkomenDga) && num(invoer.arbeidsinkomenDga) >= 0;
+  const ontbrekendeIB = (bedrijven, key) => bedrijven.flatMap((a) => T.filter((jaar) => (key !== 'loon' || perJaarWerkgevers.get(jaar).includes(a))
+    && !aanwezig(a.jaren[jaar]?.ibOnd?.[key])).map((jaar) => ({
+    key, jaar, ondId: a.id, paneel: 'ib', bind: `ib.${jaar}.perOnd.${a.id}.${key}`,
+  })));
+  const loonpunten = dga.length && !loonHandmatig && totaalLoon === null ? ontbrekendeIB(werkgevers, 'loon') : [];
   let box1 = 0;
   let box2 = 0;
   let perJaar = {};
@@ -372,12 +391,13 @@ function berekenIng({ dossier, analyses, ctx, nhg, invoer = {} }) {
     if (afgewikkeld && dga.length && ib.some((a) => T.some((jaar) => !aanwezig(a.jaren[jaar]?.ibOnd?.sfw)))) {
       checks.push(check('attentie', 'Het dossier combineert fiscale winst uit een beëindigde IB-onderneming met DGA-inkomen. Leg de aansluitende deeljaren, inbrengbalans en loonstroken voor aan ING of een toegelaten rekenexpert voor de beoordeling van het bestendige inkomen.'));
       const mistFiscaleWinst = ib.some((a) => T.some((jaar) => a.jaren[jaar]?.actief !== false && !aanwezig(a.jaren[jaar]?.ibOnd?.sfw)));
-      return resultaat(null, { extern: true, vergelijkOpNhg: !mistFiscaleWinst });
+      return resultaat(null, { extern: true, vergelijkOpNhg: !mistFiscaleWinst,
+        bronpunten: mistFiscaleWinst ? ontbrekendeIB(ib, 'sfw').filter((p) => ib.find((a) => a.id === p.ondId)?.jaren[p.jaar]?.actief !== false) : [] });
     }
     const sfw = T.map((y) => ib.map((a) => a.jaren[y]?.ibOnd?.sfw));
     if (sfw.some((j) => j.some((w) => !aanwezig(w)))) {
       checks.push(check('attentie', 'Vul het saldo fiscale winst in uit de laatste drie ingediende IB-aangiften, ook als een saldo € 0 is.'));
-      return resultaat(null);
+      return resultaat(null, { bronpunten: [...ontbrekendeIB(ib, 'sfw'), ...loonpunten] });
     }
     const totaal = sfw.map((j) => j.reduce((som, w) => som + num(w), 0));
     if (!dga.length) perJaar = Object.fromEntries(T.map((y, i) => [y, totaal[i]]));
@@ -393,18 +413,9 @@ function berekenIng({ dossier, analyses, ctx, nhg, invoer = {} }) {
     if (vereistConsolidatie) {
       checks.push(check('attentie', 'Voeg bij de meervoudige bv-structuur met een 100%-deelneming het organogram en de geconsolideerde jaarrekening toe.'));
     }
-    // Loon is een persoonlijk IB-bedrag per inhoudingsplichtige. Ook een geconsolideerde
-    // werkmaatschappij kan de aanvrager rechtstreeks loon hebben uitbetaald.
-    const werkgevers = [...dga, ...analyses.filter((a) => a.isDeelneming && a.meenemen !== false && a.soort === 'VPB'
-      && T.some((y) => aanwezig(a.jaren[y]?.ibOnd?.loon)))];
-    const lonen = T.map((y) => werkgevers.map((a) => a.jaren[y]?.ibOnd?.loon));
-    const perWerkgever = lonen.every((j) => j.every(aanwezig)) ? lonen.map((j) => j.reduce((som, w) => som + num(w), 0)) : null;
-    const gezamenlijk = perWerkgever === null ? ingDgaLoonreeks(dossier, T, werkgevers) : null;
-    const totaalLoon = perWerkgever ?? gezamenlijk;
-    const loonHandmatig = aanwezig(invoer.arbeidsinkomenDga) && num(invoer.arbeidsinkomenDga) >= 0;
     if (!loonHandmatig && totaalLoon === null) {
       checks.push(check('attentie', 'Vul het arbeidsinkomen uit de eigen onderneming over drie jaren in of leg het onderbouwde bestendige jaarbedrag vast.'));
-      return resultaat(null);
+      return resultaat(null, { bronpunten: loonpunten });
     }
     const loon = loonHandmatig ? num(invoer.arbeidsinkomenDga) : Math.max(0, Math.min(gemiddelde(totaalLoon), totaalLoon[2]));
     if (loonHandmatig) stappen.push(stap('DGA · arbeidsinkomen', `100% × ${g(loon)} (onderbouwd jaarbedrag)`, loon));

@@ -3,6 +3,7 @@ import { soortOndernemer } from './kaders.js';
 import { vennVersie } from './policy-venn-ing.js';
 import { addMonthsISO, days360, nhgKwartaaltermijn, opOfNa, parseISO } from './periods.js';
 import { num } from '../util.js';
+import { betaalperiode } from './persoonlijke-betaler.js';
 
 const LABELS = {
   ev: 'Eigen vermogen', bt: 'Balanstotaal', va: 'Vlottende activa', kvv: 'Kort vreemd vermogen',
@@ -83,11 +84,14 @@ export function rekenInvoerStatus(d, r) {
     groep.jaren = [...new Set([...groep.jaren, ...jaren])].sort();
   };
   const ibBedrag = (o, key, jaren, melding, blokkeert = true) => {
-    const openJaren = jaren.filter((y) => !heeftBedrag(ib(o, y)[key]) && !(key === 'sfw' && uitsluitendRow(ib(o, y))));
+    const openJaren = jaren.filter((y) => (!vpb(o) || betaalperiode(o, y))
+      && !heeftBedrag(ib(o, y)[key]) && !(key === 'sfw' && uitsluitendRow(ib(o, y))));
     voegToe(o, key, openJaren, `ib.${openJaren[0]}.perOnd.${o.id}.${key}`, melding, blokkeert);
   };
-  const jaarveld = (o, key, jaren, melding, blokkeert = false) =>
-    voegToe(o, key, jaren, `ond:${o.id}.jaren.${jaren[0]}.${['status', 'tot'].includes(key) ? key : `bzi.${key}`}`, melding, blokkeert);
+  const jaarveld = (o, key, jaren, melding, blokkeert = false) => {
+    const relevant = jaren.filter(y => !vpb(o) || o.jaren?.[y] || betaalperiode(o, y));
+    voegToe(o, key, relevant, `ond:${o.id}.jaren.${relevant[0]}.${['status', 'tot'].includes(key) ? key : `bzi.${key}`}`, melding, blokkeert);
+  };
   const resultaat = (o, jaren, melding, blokkeert = false) =>
     jaarveld(o, 'nettowinst', jaren.filter((y) => !heeftResultaatinvoer(jaarBron(o, y))), melding, blokkeert);
   const balans = (o, jaren, melding) => {

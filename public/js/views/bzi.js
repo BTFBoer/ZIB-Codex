@@ -172,7 +172,7 @@ function zijbalk(d, stap, ondId, r, docsOntbrekend) {
 }
 
 export function renderBZI(d, stap, ondId, r, gedeeld = {}) {
-  const dossierTabs = { documenten: 'Documenten', invoer: 'Cijfers invoeren', berekening: 'Rekenstappen', bziinvoer: 'BZI-overzicht', ib: 'IB-aangifte', notities: 'Notities', rapport: 'Rapport', fiat: 'Fiattering en historie' };
+  const dossierTabs = { documenten: 'Documenten', invoer: 'Cijfers invoeren', berekening: 'Rekenstappen', bziinvoer: 'BZI-overzicht', ib: 'IB-aangifte', klant: 'Klantgegevens', balans: 'Balans', vw: 'Winst en verlies', diversen: 'Diversen', notities: 'Notities', rapport: 'Rapport', fiat: 'Fiattering en historie' };
   const geldig = ['algemeen', 'bedrijven', 'bedrijf', 'boekhouders', 'verplichtingen', 'samenvatting', ...Object.keys(dossierTabs)];
   let s = geldig.includes(stap) ? stap : 'algemeen';
   let id = ondId;
@@ -187,6 +187,10 @@ export function renderBZI(d, stap, ondId, r, gedeeld = {}) {
     case 'boekhouders': inhoud = stapBoekhouders(d); break;
     case 'verplichtingen': inhoud = stapVerplichtingen(d, r); break;
     case 'samenvatting': inhoud = `<h1>Berekening</h1>${gedeeld.berekening?.() || ''}`; break;
+    case 'balans':
+    case 'vw':
+    case 'diversen': inhoud = `<h1>${dossierTabs[s]}</h1>${gedeeld.bronblad()}`; break;
+    case 'klant':
     case 'documenten':
     case 'invoer':
     case 'berekening':

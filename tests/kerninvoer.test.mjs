@@ -29,6 +29,29 @@ test('De IB-aangifte groepeert de invoer per box, ook bij meerdere ondernemingen
   }
 });
 
+test('Een bronlink opent de oorspronkelijke onderneming en een ontbrekende jaarkolom in ViiZ en BZI', () => {
+  const d = praktijkRecords().find((d) => d.nummer === 'ZIB-2026-0134');
+  Object.assign(d, { soort: 'IKV', kader: 'ABN' });
+  const [bv, ez] = d.ondernemingen;
+  const r = bereken(d);
+  const jaar = Math.min(...r.T) - 1;
+  for (const weergave of ['viiz', 'bzi']) {
+    d.weergave = weergave;
+    for (const [tab, bronveld] of [
+      ['ib', `ib.${jaar}.perOnd.${ez.id}.sfw`],
+      ['vw', `ond:${ez.id}.jaren.${jaar}.tot`],
+      ['balans', `ond:${ez.id}.jaren.${jaar}.balans.vzOverig`],
+    ]) {
+      const render = (opties) => renderDossier(d, tab, ez.id, r, opties);
+      assert.ok(!render().includes(`data-bind="${bronveld}"`));
+      const html = render({ bronveld });
+      assert.ok(html.includes(`data-bind="${bronveld}"`));
+      assert.ok(!html.includes(`data-bind="${bronveld.replace(ez.id, bv.id)}"`));
+      assert.equal(html.includes('class="bzi-inhoud"'), weergave === 'bzi');
+    }
+  }
+});
+
 test('Excel-invoer volgt de post en het jaar; alleen echte cijfers, inclusief nul, worden overgenomen', () => {
   const velden = [2024, 2025].map((jaar) => ({ post: 'Saldo fiscale winst', jaar, bind: `ib.${jaar}.perOnd.ond.sfw` }));
   const csv = '\uFEFFPost;2025;2024;2026\r\n"Saldo fiscale winst";"0";"(€ 1.234,56)";500\r\nAndere post;1;;\r\n';

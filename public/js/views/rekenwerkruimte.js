@@ -166,7 +166,7 @@ function analyseRij(d, x, compact, uitklap) {
   const box2 = Number.isFinite(x.box2) ? geldExact(x.box2) : BEDRAG_LEEG;
   const boxBron = x.boxBron || (x.beleid ? x.beleid.indicatieBron === 'nhg-referentie' ? 'NHG-referentie' : 'Berekende indicatie' : '');
   const toelichting = boxBron ? `<small>${esc(boxBron)}</small>` : '';
-  return `<tr data-analysekader="${esc(x.id)}" data-analyse-naam="${esc(x.kort)}"><th scope="row">${esc(x.kort)}<small>${esc(x.versie || '')}</small>${uitklap ? analyseUitklapKnop(d, x.id, x.kort) : ''}</th>
+  return `<tr data-analysekader="${esc(x.id)}" data-analyse-naam="${esc(x.kort)}"><th scope="row">${esc(x.kort)}<small>${esc(x.versie || '')}</small>${uitklap ? analyseUitklapKnop(d, x.id, x.kort, x.openReden?.titel === 'Invoer aanvullen') : ''}</th>
     <td class="num reken-jaarinkomen" data-kop="Jaarinkomen"><strong>${jaarinkomen}</strong>${herkomst ? `<small>${esc(herkomst)}</small>` : ''}</td>
     ${compact && !uitklap ? '' : `<td class="analyse-oordeel">${oordeel}</td>`}<td class="num" data-analyse-kolom data-kop="Box 1">${esc(box1)}${box1 === BEDRAG_LEEG ? '' : toelichting}</td><td class="num" data-analyse-kolom data-kop="Box 2">${esc(box2)}${box2 === BEDRAG_LEEG ? '' : toelichting}</td>
     ${rekenwijzeCellen(x)}${compact ? '' : `<td>${uitleg}</td>`}</tr>${uitklap ? analyseUitklapRij(d, x.id, (compact ? 5 : 6) + REKENWIJZE_IDS.length) : ''}`;

@@ -35,8 +35,10 @@ function fiscaleLoonjaren(d, { T, C, datum }, analyses) {
     const verdeeld = bronPerOnderneming.reduce((som, j) => som + (geld(j.ibOnd.loon) ?? geld(j.vwRuw.salarisDGA) ?? 0), 0);
     const bijtellingVerdeeld = bronPerOnderneming.reduce((som, j) => som + Math.abs(geld(j.ibOnd.bijtelling) ?? 0), 0);
     const overlap = bronPerOnderneming.length > 0 && loon !== null;
-    const gelijk = overlap && rond2(verdeeld) === rond2(loon)
-      && bijtelling !== null && rond2(bijtellingVerdeeld) === rond2(Math.abs(bijtelling));
+    const verschillen = [];
+    if (overlap && rond2(verdeeld) !== rond2(loon)) verschillen.push('loon');
+    if (overlap && (bijtelling === null || rond2(bijtellingVerdeeld) !== rond2(Math.abs(bijtelling)))) verschillen.push('bijtelling');
+    const gelijk = overlap && !verschillen.length;
     const inkomen = loon !== null && bijtelling !== null && loon >= Math.abs(bijtelling) ? rond2(loon - Math.abs(bijtelling)) : null;
     if (jaar !== C && overlap && !gelijk) {
       strijdigeToedeling = true;
@@ -46,10 +48,28 @@ function fiscaleLoonjaren(d, { T, C, datum }, analyses) {
     const tot = bron?.tot || (jaar === C ? '' : `${jaar}-12-31`);
     const periodeBekend = isDatum(van) && isDatum(tot) && van <= tot && (!datum || tot <= datum) && Number(tot.slice(0, 4)) === jaar;
     perJaar[jaar] = { loon, bijtelling: bijtelling === null ? null : Math.abs(bijtelling), inkomen,
-      van, tot, periodeBekend, loonPerBvAanwezig: bronPerOnderneming.length > 0, vergelekenMetOndernemingen: gelijk,
+      van, tot, periodeBekend, loonPerBvAanwezig: bronPerOnderneming.length > 0, vergelekenMetOndernemingen: gelijk, verschillen,
       geëxtrapoleerd: jaar === C && periodeBekend && inkomen !== null && (!overlap || gelijk) ? rond(inkomen * extrapolatiefactor(van, tot)) : null };
   }
   return { perJaar, blokkades, strijdigeToedeling, werk };
+}
+
+/** Onvolledige of onderling onverenigbare velden in het loon op aanvragerniveau. */
+export function teControlerenGroepsvelden(j, jaar, datum) {
+  const velden = new Set();
+  if (j.loon === null) velden.add('loon');
+  if (j.bijtelling === null) velden.add('bijtelling');
+  if (j.loon !== null && j.bijtelling !== null && j.inkomen === null) {
+    velden.add('loon');
+    velden.add('bijtelling');
+  }
+  if (!isDatum(j.van) || Number(j.van.slice(0, 4)) !== jaar) velden.add('van');
+  if (!isDatum(j.tot) || Number(j.tot.slice(0, 4)) !== jaar || (datum && j.tot > datum)) velden.add('tot');
+  if (isDatum(j.van) && isDatum(j.tot) && j.van > j.tot) {
+    velden.add('van');
+    velden.add('tot');
+  }
+  return [...velden];
 }
 
 /** Tel persoonlijk aangegeven groepsloon zelfstandig mee in de zakelijke jaarbedragen. */
@@ -66,23 +86,35 @@ export function loonUitGroepsaangifte(dossier, ctx, analyses) {
     if (!relevant.length) continue;
     if (j.loon === null && j.bijtelling === null && j.loonPerBvAanwezig) continue;
     let reden = '';
+    const groepsvelden = new Set();
+    const splitsingsvelden = [];
     const begin = relevant.map(a => a.start || `${jaar}-01-01`).sort()[0];
     const eind = relevant.map(a => dossier.ondernemingen.find(o => o.id === a.id)?.einddatum || `${jaar}-12-31`).sort().at(-1);
-    const gehelePeriode = j.van <= (begin > `${jaar}-01-01` ? begin : `${jaar}-01-01`)
-      && (jaar === C || j.tot >= (eind < `${jaar}-12-31` ? eind : `${jaar}-12-31`));
+    const beginTeLaat = j.van > (begin > `${jaar}-01-01` ? begin : `${jaar}-01-01`);
+    const eindTeVroeg = jaar !== C && j.tot < (eind < `${jaar}-12-31` ? eind : `${jaar}-12-31`);
     if (!j.periodeBekend || j.inkomen === null || Number(j.van.slice(0, 4)) !== jaar) {
       reden = 'Vul het gezamenlijke bruto DGA-loon, de bijtelling en de bijbehorende kalenderperiode in.';
-    } else if (!gehelePeriode) {
+      teControlerenGroepsvelden(j, jaar, ctx.datum).forEach((v) => groepsvelden.add(v));
+      if (j.loon !== null && j.bijtelling !== null && j.inkomen === null) {
+        reden = 'Controleer het gezamenlijke bruto DGA-loon en de bijtelling op de jaaropgave. De bijtelling is hoger dan het brutoloon.';
+      }
+    } else if (beginTeLaat || eindTeVroeg) {
       reden = 'De aangegeven loonperiode dekt de actieve toetsperiode niet. Onderbouw het loon over de hele periode.';
+      if (beginTeLaat) groepsvelden.add('van');
+      if (eindTeVroeg) groepsvelden.add('tot');
     } else if (j.loonPerBvAanwezig) {
       if (j.vergelekenMetOndernemingen) continue; // Het loon zit al in de ondernemingsinkomens.
       reden = 'Sluit het gezamenlijke DGA-loon en de bijtelling aan op de uitsplitsing per onderneming.';
+      j.verschillen.forEach((v) => groepsvelden.add(v));
+      splitsingsvelden.push(...j.verschillen);
     } else if (relevant.length !== actief.length || relevant.some(a => Number.isFinite(a.afwijkendInkomen))) {
       reden = 'Splits het gezamenlijke loon uit naar BV om de uitgesloten of afwijkend vastgestelde inkomsten te onderscheiden.';
+      splitsingsvelden.push('loon');
+      if (j.bijtelling > 0) splitsingsvelden.push('bijtelling');
     }
     if (reden) {
       bronpunten.push({ key: 'groepLoonbron', jaar, label: `DGA-loon uit de gezamenlijke IB-aangifte ${jaar}`, tekst: `${jaar}: ${reden}`,
-        paneel: 'ib', bind: `ib.${jaar}.dgaGezamenlijk.loon` });
+        paneel: 'ib', bind: `ib.${jaar}.dgaGezamenlijk.loon`, groepsvelden: [...groepsvelden], splitsingsvelden });
       continue;
     }
     const corrigeerAuto = kader.bijtellingDGA === 'alle' || jaar === T.at(-1) || jaar === C;

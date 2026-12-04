@@ -1,6 +1,8 @@
 import { BELEID_PER_ID } from '../engine/beleid.js';
 import { bereken, vergelijkDossierVoorKader } from '../engine/index.js';
 import { renderInkomenTabel } from './rekenuitkomst.js';
+import { renderOntbrekendeBronvelden } from './bronvelden.js';
+import { ontbrekendeBronvelden } from '../engine/ontbrekende-bronvelden.js';
 import { renderDossierVaststelling } from './rekenvaststelling.js';
 import { rekenGrondslag } from '../engine/reken-grondslag.js';
 import { esc, fmt } from '../util.js';
@@ -69,7 +71,15 @@ export function renderRekenAnalyseDetail(d, r, beleid = '', ikv = vergelijkDossi
   const parameters = r.parameters.map((p) => `<tr><th scope="row">${esc(p.label)}</th>${waardecel(p.waarde, p.type)}<td>${esc(p.toelichting || '')}</td></tr>`);
   const jaren = r.perJaar.map((j) => `<tr><th scope="row">${esc(j.jaar)}${j.controlejaar ? ' · controlejaar' : ''}</th>${waardecel(j.waarde, j.type)}</tr>`);
   const bron = bronLink(r.bron);
-  const ontbreekt = r.ontbreekt.filter((x) => !/\.ikv(?:Bedrag|Datum|Opsteller|GeldigTot)$/.test(x.bind || '')).map((x) => `<tr><th scope="row">${esc(x.label)}${x.onderneming ? `<small>${esc(x.onderneming)}</small>` : ''}</th><td>${esc(x.jaren?.join(', ') || LEEG)}</td><td>${esc(x.melding || (x.blokkeert ? 'Nodig voor de uitkomst' : 'Ter controle'))}</td><td>${invoerLink(d, x)}</td></tr>`);
+  const bronvelden = ontbrekendeBronvelden(ikv, uitkomst);
+  const bronbindingen = new Set(bronvelden.flatMap(v => [v.bind, ...(v.alternatieven || []).map(k => k.bind)]));
+  const overige = r.ontbreekt.filter(x => {
+    if (/\.ikv(?:Bedrag|Datum|Opsteller|GeldigTot)$/.test(x.bind || '')) return false;
+    if (!bronvelden.length) return true;
+    // De bronvragen hierboven bepalen al welke loonbetaler en welke toetsjaren meetellen.
+    return !bronbindingen.has(x.bind) && !['groepLoonbron', 'dgaGezamenlijk', 'loon', 'sfw', 'dividend', 'jaarinkomensbron'].includes(x.key);
+  });
+  const ontbreekt = overige.map((x) => `<tr><th scope="row">${esc(x.label)}${x.onderneming ? `<small>${esc(x.onderneming)}</small>` : ''}</th><td>${esc(x.jaren?.join(', ') || LEEG)}</td><td>${esc(x.melding || (x.blokkeert ? 'Nodig voor de uitkomst' : 'Ter controle'))}</td><td>${invoerLink(d, x)}</td></tr>`);
   const voorwaarden = (r.voorwaarden || []).map((v) => `<tr><td>${pil(v.status || 'info')}</td><td>${esc(v.tekst || v.label || LEEG)}</td></tr>`);
   const invoer = [...groepeer(r.invoer, (x) => x.onderneming || (x.pad?.startsWith('beleidsinvoer.') ? 'Beleidsinvoer' : 'Aanvragerniveau')).entries()]
     .map(([naam, regels]) => uitklap(naam, tabel(`Invoercellen · ${naam}`, ['Invoercel', 'Jaar', 'Waarde', 'Herkomst'], regels.map((x) => `<tr><th scope="row">${esc(x.label)}</th><td>${esc(x.jaar ?? LEEG)}</td>${waardecel(x.waarde, x.type)}<td>${esc(x.herkomst || LEEG)}</td></tr>`)))).join('');
@@ -78,12 +88,13 @@ export function renderRekenAnalyseDetail(d, r, beleid = '', ikv = vergelijkDossi
   const regels = [...r.regels, ...r.aannames];
   return `<div class="reken-analyse-detail">
     <div class="reken-analyse-detailkop"><div><h4>Rekenwaarden en onderbouwing</h4><p class="reken-neutraal">${esc(r.methodeLabel)} · Peildatum ${esc(fmt.datum(r.peildatum))}${r.jaren.length ? ` · Jaren ${esc(r.jaren.join(', '))}` : ''}</p></div>${beleid ? `<button type="button" class="knop sec klein reken-analyse-herbereken" data-actie="dossier-berekenen">Opnieuw berekenen</button>` : ''}</div>
+    ${renderOntbrekendeBronvelden(ikv, uitkomst, bronvelden)}
     <section class="reken-paneel uitkomsten"><h3>Inkomen per onderneming</h3>${renderInkomenTabel(ikv, uitkomst, { links: false })}</section>
     ${renderDossierVaststelling(ikv, uitkomst, prefix)}
     ${r.uitkomst.bewijs?.geldigTot ? `<p class="reken-neutraal">Bewijsstuk ${esc(r.uitkomst.bewijs.opsteller)} · ${esc(fmt.datum(r.uitkomst.bewijs.datum))}${r.uitkomst.bewijs.geldigTot ? ` · geldig t/m ${esc(fmt.datum(r.uitkomst.bewijs.geldigTot))}` : ''}</p>` : ''}
     <p class="reken-analyse-bron">${bron} <a href="#/toetskaders/${encodeURIComponent(r.kader)}">Regels van dit toetskader</a></p>
     ${beleid}
-    ${ontbreekt.length ? uitklap(`Ontbrekende invoer (${ontbreekt.length})`, tabel('Ontbrekende invoer', ['Veld', 'Jaar', 'Onderbouwing nodig', 'Invoer'], ontbreekt)) : ''}
+    ${ontbreekt.length ? uitklap(`${bronvelden.length ? 'Overige invoercontroles' : 'Ontbrekende invoer'} (${ontbreekt.length})`, tabel('Invoercontroles', ['Veld', 'Jaar', 'Onderbouwing nodig', 'Invoer'], ontbreekt)) : ''}
     ${voorwaarden.length ? uitklap('Voorwaarden en oordeel van dit toetskader', tabel('Voorwaarden en oordeel', ['Status', 'Toelichting'], voorwaarden)) : ''}
     ${uitklap('Methode, keuzes en drempels', (parameters.length ? tabel('Keuzes en drempels', ['Keuze / norm', 'Waarde', 'Toelichting'], parameters) : '') + (regels.length ? `<ul class="reken-analyse-regels">${regels.map((regel) => `<li>${esc(regel)}</li>`).join('')}</ul>` : '') || uitleg('Voor dit kader zijn geen lokale drempels geregistreerd.'))}
     ${uitklap('Jaarwaarden van dit toetskader', jaren.length ? tabel('Jaarwaarden', ['Jaar', 'Bedrag'], jaren) : uitleg('Er zijn nog geen bruikbare jaaruitkomsten voor dit toetskader.'))}
@@ -92,9 +103,9 @@ export function renderRekenAnalyseDetail(d, r, beleid = '', ikv = vergelijkDossi
   </div>`;
 }
 
-export function analyseUitklapKnop(d, id, label) {
+export function analyseUitklapKnop(d, id, label, bronnenNodig = false) {
   const doel = `analyse-${d.id}-${id}`;
-  return `<button type="button" class="knop link klein reken-analyse-open" data-analyse-open="${esc(id)}" aria-expanded="false" aria-controls="${esc(doel)}"><span class="sr">${esc(label)} </span>Rekenwaarden ${icoon('open')}</button>`;
+  return `<button type="button" class="knop link klein reken-analyse-open" data-analyse-open="${esc(id)}" aria-expanded="false" aria-controls="${esc(doel)}"><span class="sr">${esc(label)} </span>${bronnenNodig ? 'Ontbrekende brongegevens' : 'Rekenwaarden'} ${icoon('open')}</button>`;
 }
 
 export function analyseUitklapRij(d, id, kolommen) {

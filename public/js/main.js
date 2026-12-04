@@ -46,6 +46,7 @@ import { heeftControleperiode, werkKerninvoerTellingBij } from './views/kerninvo
 import { leesKernbedrag, leesKerncijfers } from './schema/kernimport.js';
 import { initBroncijfersImport, laadPriveStart } from './broncijfers-import.js';
 import { initRekenAnalyse, herstelRekenAnalyse } from './views/rekenanalyse.js';
+import { renderBronoverzicht, vulBronoverzicht } from './views/bronoverzicht.js';
 
 const app = document.getElementById('app');
 let route = { pagina: 'aanvragen' };
@@ -80,6 +81,7 @@ function parseRoute(hash = location.hash) {
     case '':
     case 'klanten':
     case 'aanvragen': return { pagina: 'aanvragen', afgerond: a === 'afgerond' };
+    case 'brongegevens': return { pagina: 'brongegevens', dossier: a };
     case 'dossier': return { pagina: 'dossier', id: a, tab: b || '', ondId: c || '', veld: new URLSearchParams(zoek).get('veld') };
     case 'toetskaders': return { pagina: 'toetskaders', kader: a };
     case 'tickets': return a ? { pagina: 'ticket', id: a } : { pagina: 'tickets' };
@@ -88,6 +90,7 @@ function parseRoute(hash = location.hash) {
 }
 
 const MENU_KEY = {
+  brongegevens: 'klanten',
   aanvragen: 'klanten', dossier: 'klanten', documenten: 'documenten', advieskantoren: 'advieskantoren', taken: 'taken', 'mijn-taken': 'mijn-taken',
   hulp: 'hulp', meekijken: 'meekijken', faq: 'faq', toetskaders: 'toetskaders', downloads: 'downloads', tickets: 'tickets', ticket: 'tickets',
   'mijn-gegevens': 'mijn-gegevens', 'e-mail': 'e-mail',
@@ -336,9 +339,40 @@ async function dossierOpslaan({ aanpassen, tekenOpnieuw = true, stil = false } =
   }
 }
 
+function vindInvoerveld(binnen, bind) {
+  const kandidaten = [...binnen.querySelectorAll(`[data-bind="${CSS.escape(bind)}"]:not(:disabled):not([readonly]):not([type=hidden])`)];
+  return kandidaten.find((el) => el.getClientRects().length) || kandidaten[0];
+}
+
+function openInvoerveld(el) {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (p.matches('details')) p.open = true;
+    if (p.matches('[data-klap].ingeklapt')) zetKlapDOM(p, false);
+    if (p.matches('tr.extra')) p.closest('.rooster')?.classList.add('toon-extra');
+  }
+  el.focus({ preventScroll: true });
+}
+
+function toonBronveld(bind) {
+  const el = vindInvoerveld(app.querySelector('#tabinhoud') || app, bind);
+  if (!el) { toast('Dit invoerveld is niet meer beschikbaar in dit dossier.'); return; }
+  openInvoerveld(el);
+  el.dataset.brondoel = '';
+  el.scrollIntoView({ block: 'center', inline: 'nearest' });
+  // De vaste eerste kolom kan op een smal scherm een invoercel bedekken.
+  const rij = el.closest('tr');
+  const scroll = rij?.closest('.scroll');
+  const kop = rij?.cells[0];
+  if (scroll && kop && !kop.contains(el) && getComputedStyle(kop).position === 'sticky') {
+    const bedekt = kop.getBoundingClientRect().right + 4 - el.getBoundingClientRect().left;
+    if (bedekt > 0) scroll.scrollLeft -= bedekt;
+  }
+}
+
 export function render({ behoudScroll = false } = {}) {
   const y = window.scrollY;
   const actiefVeld = behoudScroll && app.contains(document.activeElement) ? document.activeElement?.dataset.bind : '';
+  const scrollLinks = actiefVeld ? document.activeElement.closest('.scroll')?.scrollLeft : undefined;
   const kopOpen = behoudScroll && !!app.querySelector('.dossier-details[open]');
   route = parseRoute(actieveHash || location.hash);
   if (!state.profiel && state.modus === 'lokaal' && route.pagina !== 'login') {
@@ -356,6 +390,7 @@ export function render({ behoudScroll = false } = {}) {
   let breed = false;
   switch (route.pagina) {
     case 'aanvragen': inhoud = renderAanvragen(route.afgerond); titel = route.afgerond ? 'Afgeronde aanvragen' : titel; breed = true; break;
+    case 'brongegevens': inhoud = renderBronoverzicht(route.dossier); titel = 'Ontbrekende brongegevens'; breed = true; break;
     case 'dossier': {
       const d = huidigDossier();
       if (!d) { inhoud = leeg('Dit dossier bestaat niet (meer).', '<a class="knop" href="#/klanten">Naar aanvragen</a>'); break; }
@@ -363,7 +398,7 @@ export function render({ behoudScroll = false } = {}) {
       noteerRecent(d.id);
       const rekentab = ['berekening', 'samenvatting'].includes(route.tab);
       const berekend = rekentab && laatsteBerekening?.id === d.id && laatsteBerekening.grondslag === rekenGrondslag(d);
-      inhoud = renderDossier(d, route.tab, route.ondId, resultaat, { documenten: conceptDocumenten(d), berekend });
+      inhoud = renderDossier(d, route.tab, route.ondId, resultaat, { documenten: conceptDocumenten(d), berekend, bronveld: route.veld });
       titel = `${d.nummer} ${naamAanvrager(d.aanvrager)}`;
       breed = weergaveDossier(d) === 'bzi';
       break;
@@ -387,25 +422,22 @@ export function render({ behoudScroll = false } = {}) {
   document.title = `ZIB | ${titel}`;
   if (behoudScroll) window.scrollTo(0, y);
   naRender();
+  if (route.pagina === 'brongegevens') vulBronoverzicht(app.querySelector('[data-bronoverzicht]'), lijst('dossier'), route.dossier);
   werkKerninvoerTellingBij(app.querySelector('[data-kerninvoer]'));
   herstelLosseVelden();
   werkBewaarstatusBij();
   if (kopOpen) app.querySelector('.dossier-details')?.setAttribute('open', '');
   if (actiefVeld) {
-    const veld = app.querySelector(`[data-bind="${CSS.escape(actiefVeld)}"]`);
+    const veld = vindInvoerveld(app, actiefVeld);
     if (veld) {
-      for (let p = veld.closest('details'); p; p = p.parentElement?.closest('details')) p.open = true;
-      veld.focus({ preventScroll: true });
+      openInvoerveld(veld);
+      const scroll = veld.closest('.scroll');
+      if (scroll && scrollLinks !== undefined) scroll.scrollLeft = scrollLinks;
+      if (actiefVeld === route.veld) veld.dataset.brondoel = '';
     }
   }
   if (!behoudScroll && route.veld && route.pagina === 'dossier') {
-    const el = [...app.querySelectorAll('#tabinhoud [data-bind]')].find((x) => x.dataset.bind === route.veld && !x.disabled);
-    if (el) requestAnimationFrame(() => {
-      if (!el.isConnected) return;
-      for (let p = el.closest('details'); p; p = p.parentElement?.closest('details')) p.open = true;
-      el.focus({ preventScroll: true });
-      el.scrollIntoView({ block: 'center', inline: 'nearest' });
-    });
+    toonBronveld(route.veld);
   }
   if (!behoudScroll && route.pagina === 'toetskaders' && route.kader) {
     const kader = document.getElementById(`kader-${route.kader}`);
@@ -1090,7 +1122,7 @@ function tekenNavigatie() {
     document.getElementById(routeKeuzeFocus)?.focus({ preventScroll: true });
     routeKeuzeFocus = '';
   }
-  window.scrollTo(0, 0);
+  if (!route.veld) window.scrollTo(0, 0);
 }
 
 document.addEventListener('click', (e) => {

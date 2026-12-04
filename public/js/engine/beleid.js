@@ -22,11 +22,11 @@ function geldigeDatum(v) {
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
-function ontbrekendeNhgBron(nhg) {
-  if (!nhg?.T || !nhg.ondernemingen) return null;
+function ontbrekendeNhgBronnen(nhg) {
+  if (!nhg?.T || !nhg.ondernemingen) return [];
   const groep = nhg.inkomen?.groepsloon;
   const bronnen = inkomensbronnen(nhg.T, nhg.ondernemingen, groep);
-  return groep?.bronpunten?.find((p) => nhg.T.includes(p.jaar)) || bronnen.ontbreekt[0] || null;
+  return [...(groep?.bronpunten || []).filter((p) => nhg.T.includes(p.jaar)), ...bronnen.ontbreekt];
 }
 
 /** Bereken de route van de geldverstrekker; een bankverklaring is een bron, geen ZIB-berekening. */
@@ -143,8 +143,8 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
     if (toegevoegd.length && toegevoegd.every((o) => o.meenemen === false || o.nulInkomen)) {
       checks.unshift({ status: 'info', routeBeperking: true, tekst: 'Alle ondernemingen zijn uitgesloten van het ondernemersinkomen in dit dossier.' });
     } else if (grondslag.vergelijkOpNhg || grondslag.balansgrondslag === 'NHG' || grondslag.methode === 'nhg') {
-      const punt = ontbrekendeNhgBron(nhg);
-      if (punt) checks.push({ status: 'attentie', rekeninvoer: true, bronpunt: punt.key, tekst: punt.tekst });
+      const bronpunten = ontbrekendeNhgBronnen(nhg);
+      if (bronpunten.length) checks.push({ status: 'attentie', rekeninvoer: true, bronpunt: bronpunten[0].key, tekst: bronpunten[0].tekst, bronpunten });
     }
   }
   if (Number.isFinite(berekendToetsinkomen) && berekendeBasis > berekendToetsinkomen) {
@@ -172,6 +172,7 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
   const perJaarGrondslag = grondslag.perJaar && Object.keys(grondslag.perJaar).length ? grondslag.perJaar : null;
   return {
     methode: extern ? 'extern' : grondslag.methode || (profiel.methode === 'extern' ? 'eigen' : profiel.methode),
+    bronpunten: grondslag.bronpunten || [],
     berekendToetsinkomen, rekenBron: berekendToetsinkomen === null ? null : referentie ? 'nhg-referentie' : grondslag.rekenBron || 'kader',
     rekenToelichting: [referentie && 'ZIB berekent deze vergelijking op NHG-grondslag. De geldverstrekker of rekenexpert beoordeelt de specifieke aanvraag.',
       grondslag.rekenToelichting].filter(Boolean).join(' ') || null,

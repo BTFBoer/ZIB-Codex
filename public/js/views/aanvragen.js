@@ -341,6 +341,7 @@ export function renderAanvragen(afgerond) {
     </div>
       <div class="werkstart-acties">
         <button class="knop" data-actie="nieuwe-aanvraag">${icoon('plus')} Nieuwe aanvraag</button>
+        <a class="knop sec" href="#/brongegevens">${icoon('map')} Ontbrekende brongegevens</a>
         ${!afgerond && kanBeleidsvoorbeeldenLaden() ? `<button type="button" class="knop sec" data-actie="beleid-voorbeelden-laden" aria-pressed="${ui.aanvragen.snel === 'beleid-voorbeelden'}">${icoon('map')} Oefendossiers</button>` : ''}
       </div>
   </section>

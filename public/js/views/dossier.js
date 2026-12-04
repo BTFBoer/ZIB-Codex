@@ -2,6 +2,7 @@ import { esc, fmt, naamAanvrager, num, isIngevuld, getPath } from '../util.js';
 import { get, lijst, state } from '../state.js';
 import { bepaalJaren } from '../engine/index.js';
 import { bronDgaGezamenlijk } from '../engine/abn-aanvrager.js';
+import { starterInkomensbronnen } from '../engine/ontbrekende-startervelden.js';
 import {
   RECHTSVORMEN, BEROEPSGROEPEN, SOORTEN, kaderLabel, soortOndernemer, KADERS, kaderVoor, PARAM_LABELS, leesPad,
 } from '../engine/kaders.js';
@@ -208,7 +209,7 @@ function stapNav(d, tab, ondId) {
   </nav>`;
 }
 
-export function renderDossier(d, tab, ondId, r, { documenten, berekend = false } = {}) {
+export function renderDossier(d, tab, ondId, r, { documenten, berekend = false, bronveld = '' } = {}) {
   const docs = documenten ?? dossierDocs(d);
   const bzi = weergaveDossier(d) === 'bzi';
   const onds = d.ondernemingen || [];
@@ -220,11 +221,16 @@ export function renderDossier(d, tab, ondId, r, { documenten, berekend = false }
   }
   if (bzi) {
     const ontbrekend = documentOverzicht(d, r, docs).telling.ontbreekt;
-    return renderBZI(d, NAAR_BZI[tab] || tab, ondId, r, {
+    // Een bronlink verwijst ook in BZI naar het volledige invoerblad met de oorspronkelijke post.
+    const bronblad = ['balans', 'vw', 'diversen'].includes(tab) || (tab === 'klant' && bronveld);
+    const stap = bronblad ? tab : NAAR_BZI[tab] || tab;
+    return renderBZI(d, stap, ondId, r, {
       ontbrekend,
       documenten: () => tabDocumenten(d, r, docs),
-      invoer: () => renderKerninvoer(d, ond, roosterJaren(d), r, true),
-      ib: () => tabIB(d, r, ondId),
+      klant: () => tabKlant(d, r, ondId),
+      bronblad: () => ond ? ondernemingKeuze(d, tab, ond.id) + tabRooster(d, ond, tab, r, bronveld) : geenOnderneming(d),
+      invoer: () => renderKerninvoer(d, ond, roosterJaren(d, bronveld), r, true),
+      ib: () => tabIB(d, r, ondId, bronveld),
       berekening: () => tabBerekening(d, r, ondId, berekend),
       bziinvoer: () => renderBziInvoer(d, r),
       notities: () => tabNotities(d, r),
@@ -235,11 +241,11 @@ export function renderDossier(d, tab, ondId, r, { documenten, berekend = false }
   const t = NAAR_VIIZ[tab] || tab;
   let inhoud;
   switch (t) {
-    case 'invoer': inhoud = renderKerninvoer(d, ond, roosterJaren(d), r); break;
-    case 'balans': inhoud = ond ? tabRooster(d, ond, 'balans', r) : geenOnderneming(d); break;
-    case 'vw': inhoud = ond ? tabRooster(d, ond, 'vw', r) : geenOnderneming(d); break;
-    case 'diversen': inhoud = ond ? tabRooster(d, ond, 'diversen', r) : geenOnderneming(d); break;
-    case 'ib': inhoud = tabIB(d, r, ondId); break;
+    case 'invoer': inhoud = renderKerninvoer(d, ond, roosterJaren(d, bronveld), r); break;
+    case 'balans':
+    case 'vw':
+    case 'diversen': inhoud = ond ? tabRooster(d, ond, t, r, bronveld) : geenOnderneming(d); break;
+    case 'ib': inhoud = tabIB(d, r, ondId, bronveld); break;
     case 'berekening': inhoud = tabBerekening(d, r, ondId, berekend); break;
     case 'bziinvoer': inhoud = renderBziInvoer(d, r); break;
     case 'rapport': inhoud = renderRapportPagina(d, r); break;
@@ -566,9 +572,13 @@ function ondernemingKaart(d, o, i, r) {
 // Invoerroosters (quick-scan en uitgebreide modus)
 // ---------------------------------------------------------------------------
 /** Jaarkolommen van de invoerroosters: standaard het meest recente jaar links, het oudste rechts. */
-export function roosterJaren(d) {
+export function roosterJaren(d, bronveld = '') {
   const { T, kandidaatC } = bepaalJaren(d);
-  return { jaren: ordeJaren([...T, kandidaatC]), kandidaatC };
+  const jaren = new Set([...T, kandidaatC]);
+  // Een toetskader kan een eerder jaar nodig hebben dan de standaardkolommen van dit dossier.
+  const jaar = /^(?:ib\.|ond:[^.]+\.jaren\.)(\d{4})\./.exec(bronveld)?.[1];
+  if (jaar) jaren.add(Number(jaar));
+  return { jaren: ordeJaren([...jaren]), kandidaatC };
 }
 
 /**
@@ -608,8 +618,8 @@ function jaarKop(ond, y, kandidaatC, metStatus) {
   return `${html}</div>`;
 }
 
-function tabRooster(d, ond, tab, r) {
-  const { jaren, kandidaatC } = roosterJaren(d);
+function tabRooster(d, ond, tab, r, bronveld) {
+  const { jaren, kandidaatC } = roosterJaren(d, bronveld);
   const sectie = { balans: 'balans', vw: 'vw', diversen: 'div' }[tab];
   const soort = soortOndernemer(ond.rechtsvorm);
   const rijen = (tab === 'balans' ? BALANS_RIJEN : tab === 'vw' ? VW_RIJEN : DIVERSEN_RIJEN)
@@ -720,8 +730,8 @@ function handmatigeCorrecties(d, ond, jaren, r) {
     <div class="raster-2">${`<div>${blok('winst', 'Winstcorrecties', WINST_CORRECTIES, 'winstCorrecties')}</div><div>${blok('vermogen', 'Vermogenscorrecties', VERMOGENS_CORRECTIES, 'vermogensCorrecties')}</div>`}</div></div>`;
 }
 
-function tabIB(d, r, ondId) {
-  const { jaren, kandidaatC } = roosterJaren(d);
+function tabIB(d, r, ondId, bronveld) {
+  const { jaren, kandidaatC } = roosterJaren(d, bronveld);
   const ondernemingen = d.ondernemingen || [];
   const actief = ondernemingen.find((o) => o.id === ondId) || (ondernemingen.length === 1 ? ondernemingen[0] : null);
   const kop = `<tr><th scope="col">Post</th>${jaren.map((y) => `<th scope="col"><div class="jaarkop"><b>${y}${y === kandidaatC ? ' (lopend jaar)' : ''}</b></div></th>`).join('')}</tr>`;
@@ -757,6 +767,21 @@ function tabIB(d, r, ondId) {
     }
   }
   body += ondernemingsRijen(1) + tussenkop('Overige inkomsten van de aanvrager') + persoonsRijen(1);
+  const starter = r.rekenkeuzes?.startersmethode;
+  const inzetbaar = ondernemingen.filter((o) => o.actief !== false && o.meenemen !== false && !o.nulInkomen);
+  const [starterOnd] = inzetbaar;
+  if (starter?.beschikbaar && starter.maanden >= 12 && inzetbaar.length === 1 && soortOndernemer(starterOnd.rechtsvorm) === 'IB'
+      && zichtbareOndernemingen.includes(starterOnd)) {
+    const aanvullend = starterInkomensbronnen(d, starterOnd, starter.start)
+      .filter((v) => !jaren.includes(v.jaar) || v.bind.startsWith('ond:'));
+    if (aanvullend.length) {
+      body += tussenkop('Startersinkomen voor bunq en Tulp');
+      body += `<tr><td colspan="${breedte}"><table class="tabel compact" aria-label="Aanvullende bronnen startersinkomen"><thead><tr>
+        <th scope="col">Post en bronstuk</th><th scope="col">Periode</th><th scope="col" class="num">Bedrag</th></tr></thead><tbody>
+        ${aanvullend.map((v) => `<tr><th scope="row">${esc(v.post)}<span class="hint">${esc([v.stuk, v.toelichting].filter(Boolean).join(' · '))}</span></th><td>${esc(v.periode)}</td><td class="invoer">${bedrag(v.bind, v.waarde, { label: `${v.post} · ${v.periode}` })}</td></tr>`).join('')}
+        </tbody></table></td></tr>`;
+    }
+  }
   const box2 = ondernemingsRijen(2);
   if (box2) body += boxKop('Box 2 · Inkomen uit aanmerkelijk belang') + box2;
   body += boxKop('Box 3 · Privévermogen van de aanvrager') + persoonsRijen(3);

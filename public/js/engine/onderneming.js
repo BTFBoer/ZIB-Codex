@@ -1,5 +1,6 @@
 import { soortOndernemer, RECHTSVORMEN, bandbreedteVoor, solvNorm as normSolv, sectorControle } from './kaders.js';
 import * as P from './periods.js';
+import { betaalperiode } from './persoonlijke-betaler.js';
 import { heeftResultaatinvoer, totalenJaar, metTerugval, bijtellingNaDrempel, uitsluitendRow } from './financieel.js';
 import { WINST_CORRECTIES, VERMOGENS_CORRECTIES, getekend } from '../schema/correcties.js';
 import { num, rond, rond2, gemiddelde, isIngevuld } from '../util.js';
@@ -322,7 +323,9 @@ export function analyseerOnderneming(ond, ctx) {
     const deelneming = handTypes.has('resultaatDeelneming') ? 0 : num(div.correctieDeelneming);
     const overPos = num(div.overigePositief);
     const overNeg = num(div.overigeNegatief);
-    const ibOnd = ib?.[y]?.perOnd?.[ond.id] || ib?.[String(y)]?.perOnd?.[ond.id] || {};
+    const betaaldIn = isVPB ? betaalperiode(ond, y) : undefined;
+    const aangifte = ib?.[y]?.perOnd?.[ond.id] || {};
+    const ibOnd = isVPB && !betaaldIn ? { ...aangifte, loon: undefined, dividend: undefined, bijtelling: undefined } : aangifte;
     const bijtelling = Math.abs(num(ibOnd.bijtelling));
 
     const winstPos = [];
@@ -385,7 +388,7 @@ export function analyseerOnderneming(ond, ctx) {
         ink.basis = num(ibOnd.loon);
       } else {
         ink.bron = 'SALARIS';
-        ink.basis = ctx.lonenInConsolidatie?.get(y)?.has(ond.id) ? 0 : num(vwRuw.salarisDGA);
+        ink.basis = !betaaldIn || ctx.lonenInConsolidatie?.get(y)?.has(ond.id) ? 0 : num(vwRuw.salarisDGA);
       }
       const bijtellingMee = kader.bijtellingDGA === 'alle' || y === T3 || isC;
       const bijt = bijtellingDeel(bijtelling, ink.basis, kader);
@@ -429,7 +432,7 @@ export function analyseerOnderneming(ond, ctx) {
     const dividendBron = isIngevuld(dividendJaar) ? dividendJaar : aandelenwijziging?.bruto;
     // Diversen specificeert reeds geboekte betalingen. Oudere dossiers kunnen alleen BZI-totalen bevatten.
     res.jaren[y] = {
-      y, isC, status, van, tot, factor, actief, meegeteld, aandeel: aY,
+      y, isC, status, van, tot, factor, actief, meegeteld, aandeel: aY, betaalperiode: betaaldIn,
       ...(aandelenwijziging ? { aandelenwijziging } : {}),
       heeftBalans: tj.heeftBalans, heeftVW: tj.heeftVW, heeftResultaatinvoer: heeftResultaatinvoer(jd), aggBalans: tj.aggBalans, aggVW: tj.aggVW,
       balans, vwRuw, div, bal: bt, vw: vt,

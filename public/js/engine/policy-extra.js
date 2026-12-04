@@ -1,9 +1,11 @@
 import { beleidsstap as stap, beleidscontrole } from './trace.js';
 import { fmt, gemiddelde, isIngevuld, num, rond, rond2 } from '../util.js';
-import { balansOntbreekt, heeftResultaatinvoer, nhgInkomenBeschikbaar } from './financieel.js';
+import { balansOntbreekt, heeftAggBalans, heeftBalans, heeftBedrag, heeftResultaatinvoer, nhgInkomenBeschikbaar } from './financieel.js';
 import { metOpstellers, metViiz, nhgOpstellers, opstellersPerRoute } from './policy-opstellers.js';
 import { addDaysISO, addMonthsISO, parseISO } from './periods.js';
 import { ondernemersduur } from './ondernemersduur.js';
+import { starterInkomensbronnen } from './ontbrekende-startervelden.js';
+import { mogelijkePersoonlijkeBetaler } from './persoonlijke-betaler.js';
 
 const bedragIngevuld = (waarde) => isIngevuld(waarde) && Number.isFinite(Number(waarde));
 const resultaat = (bedrag = null, stappen = [], checks = []) => ({ bedrag, stappen, checks });
@@ -99,22 +101,87 @@ function nhgIndicatie(nhg, stappen) {
 // Het loon kan door een dochter worden betaald. Alleen de rechtstreekse
 // aandeelhouder ontvangt dividend in privé. Een afzonderlijke bron in de IB
 // kan ook een rechtstreeks ontvangen betaling vanuit een dochter specificeren.
-function persoonlijkeBetaler(dossier, a, jaren, veldnaam) {
-  return !a.parentId || jaren.some((jaar) => num(dossier.ib?.[jaar]?.perOnd?.[a.id]?.[veldnaam]) > 0);
+function persoonlijkeBetaler(dossier, a, jaren, jaar, veldnaam) {
+  const o = dossier.ondernemingen.find((x) => x.id === a.id);
+  return a.jaren[jaar]?.betaalperiode !== null && (mogelijkePersoonlijkeBetaler(dossier, o, jaar)
+    || jaren.some((y) => a.jaren[y]?.betaalperiode !== null && !mogelijkePersoonlijkeBetaler(dossier, o, y)
+      && num(dossier.ib?.[y]?.perOnd?.[a.id]?.[veldnaam]) > 0));
 }
 
 function afgeslotenKalenderbron(o, jaar, checks) {
-  const perioden = Object.entries(o.jaren || {}).map(([y, j]) => ({
-    van: j.van || `${y}-01-01`, tot: j.tot || `${y}-12-31`, status: j.status,
-  })).filter((p) => p.van <= `${jaar}-12-31` && p.tot >= `${jaar}-01-01`).sort((a, b) => a.van.localeCompare(b.van));
-  const einddatum = o.einddatum && o.einddatum < `${jaar}-12-31` ? o.einddatum : `${jaar}-12-31`;
-  const stuk = perioden.find((p) => p.van <= einddatum && p.tot >= einddatum);
-  if (!stuk || perioden.some((p, i) => (p.status && p.status !== 'definitief')
-    || (i > 0 && p.van !== addDaysISO(perioden[i - 1].tot, 1)))) {
-    checks.push(rekeninvoer(`${o.naam}: controleer de definitieve boekjaarperiode voor ${jaar}; ontbrekende, voorlopige of overlappende jaarstukken onderbouwen deze berekening niet.`));
+  const januari = `${jaar}-01-01`, december = `${jaar}-12-31`;
+  const begin = o.startdatum > januari ? o.startdatum : januari;
+  const einde = o.einddatum && o.einddatum < december ? o.einddatum : december;
+  if (begin > einde) return true;
+  const perioden = [];
+  for (const [y, jd] of Object.entries(o.jaren || {})) {
+    const cijfers = heeftResultaatinvoer(jd) || heeftBalans(jd.balans) || heeftAggBalans(jd.bzi);
+    if (!jd.van && !jd.tot && !cijfers) continue;
+    // Het bronblad gebruikt de kalendergrens als alleen de afwijkende grens
+    // bij de jaarcijfers is ingevoerd. De originele datums blijven bewaard.
+    const van = jd.van || `${y}-01-01`, tot = jd.tot || `${y}-12-31`;
+    perioden.push({ boekjaar: Number(y), jd, van, tot, cijfers });
+  }
+  perioden.sort((a, b) => a.van.localeCompare(b.van));
+  const relevant = perioden.filter(p => p.van <= einde && p.tot >= begin);
+  const bronpunten = [];
+  function vraag(boekjaar, veld, label, van, tot, toelichting = '') {
+    const jd = o.jaren?.[boekjaar] || {};
+    const periode = `${fmt.datum(van)} tot en met ${fmt.datum(tot)}`;
+    bronpunten.push({ key: 'boekjaarperiode', jaar, boekjaar, van: jd.van, tot: jd.tot, periode,
+      ondId: o.id, label, paneel: 'vw', bind: `ond:${o.id}.jaren.${boekjaar}.${veld}`, toelichting });
+  }
+  function ontbreekt(van, tot, links, rechts) {
+    // De kolomsleutel kan het startjaar óf het eindjaar van het boekjaar zijn.
+    // Leid de ontbrekende kolom af uit de volgorde, zonder een bestaande
+    // jaarrekening langer te maken om het gat op te vullen.
+    const boekjaar = links ? links.boekjaar + 1 : rechts ? rechts.boekjaar - 1 : jaar;
+    const jd = o.jaren?.[boekjaar] || {};
+    const uitleg = 'Zoek de jaarrekening die dit deel van het kalenderjaar bestrijkt en neem de boekjaargrenzen uit dat stuk over.';
+    if (!jd.van || rechts?.boekjaar === boekjaar) vraag(boekjaar, 'van', 'Begindatum aansluitend boekjaar', van, tot, uitleg);
+    if (!jd.tot) vraag(boekjaar, 'tot', 'Einddatum aansluitend boekjaar', van, tot, uitleg);
+    if (jd.status && jd.status !== 'definitief') vraag(boekjaar, 'status', 'Status definitieve jaarcijfers', van, tot);
+    if (!heeftResultaatinvoer(jd) && !heeftBalans(jd.balans) && !heeftAggBalans(jd.bzi)) {
+      vraag(boekjaar, 'vw.omzet', 'Netto-omzet uit de winst-en-verliesrekening', van, tot, 'Neem de jaarcijfers over uit de definitieve jaarrekening.');
+    }
+  }
+  let volgend = begin;
+  let vorige = null;
+  for (const p of relevant) {
+    const van = p.van > begin ? p.van : begin;
+    const tot = p.tot < einde ? p.tot : einde;
+    // De gids gebruikt persoonlijk kalenderinkomen. Een kortere eerste
+    // beschikbare jaarrekening is op zichzelf geen aanvullende afwijzingsgrond.
+    const vorigeBron = vorige || perioden.findLast(x => x.tot < van);
+    if (van > volgend && vorigeBron) ontbreekt(volgend, addDaysISO(van, -1), vorigeBron, p);
+    if (vorige && van < volgend) {
+      vraag(p.boekjaar, 'van', 'Overlappende boekjaarperiode controleren', van, tot < volgend ? tot : addDaysISO(volgend, -1),
+        'Vergelijk de begin- en einddatum van beide jaarrekeningen en controleer de overlap.');
+    }
+    if (!p.cijfers && !p.jd.van) vraag(p.boekjaar, 'van', 'Begindatum definitief boekjaar', van, tot);
+    if (!p.cijfers && !p.jd.tot) vraag(p.boekjaar, 'tot', 'Einddatum definitief boekjaar', van, tot);
+    if (p.jd.status && p.jd.status !== 'definitief') vraag(p.boekjaar, 'status', 'Status definitieve jaarcijfers', van, tot);
+    if (!p.cijfers) vraag(p.boekjaar, 'vw.omzet', 'Netto-omzet uit de winst-en-verliesrekening', van, tot,
+      'Neem de jaarcijfers over uit de definitieve jaarrekening.');
+    if (tot >= volgend) {
+      volgend = addDaysISO(tot, 1);
+      vorige = p;
+    }
+  }
+  if (volgend <= einde) {
+    const daarna = perioden.find(p => p.van > einde);
+    const ervoor = vorige || perioden.findLast(p => p.tot < begin);
+    // Een ver verwijderd stuk geeft geen betrouwbare kolomsleutel voor dit jaar.
+    const links = ervoor && addMonthsISO(ervoor.tot, 12) >= begin ? ervoor : null;
+    const rechts = daarna && addMonthsISO(daarna.van, -12) <= einde ? daarna : null;
+    ontbreekt(volgend, einde, links, rechts);
+  }
+  if (bronpunten.length) {
+    const tekst = `${o.naam}: de onderbouwing van kalenderjaar ${jaar} is onvolledig. Controleer de opgegeven perioden en bronposten.`;
+    checks.push({ ...rekeninvoer(tekst), bronpunten });
     return false;
   }
-  if (!definitief(jaar, stuk)) checks.push(info(`${o.naam}: afwijkend boekjaar in ${jaar}. ZIB gebruikt het persoonlijke loon en dividend uit de IB-aangifte over het kalenderjaar.`));
+  if (relevant.some(p => !definitief(jaar, p))) checks.push(info(`${o.naam}: afwijkend boekjaar in ${jaar}. ZIB gebruikt het persoonlijke loon en dividend uit de IB-aangifte over het kalenderjaar.`));
   return true;
 }
 
@@ -123,8 +190,8 @@ function afgeslotenKalenderbron(o, jaar, checks) {
 // en daadwerkelijk aan de aanvrager betaald dividend uit de IB-invoer.
 function zakelijkeJaarindicatie(dossier, nhg, stappen, checks, { gewogen = false, aftop = true, lloyds = false, dividend = true } = {}) {
   const jaren = nhg?.T;
-  const loonprobleem = nhg?.inkomen?.groepsloon?.bronpunten?.find((p) => jaren?.includes(p.jaar));
-  if (loonprobleem) return resultaat(null, stappen, [...checks, rekeninvoer(loonprobleem.tekst)]);
+  const loonproblemen = nhg?.inkomen?.groepsloon?.bronpunten?.filter((p) => jaren?.includes(p.jaar)) || [];
+  if (loonproblemen.length) checks.push({ ...rekeninvoer(loonproblemen[0].tekst), bronpunten: loonproblemen });
   if (!jaren || !jaren.every((y) => Number.isFinite(nhg.inkomen?.perJaar?.[y]))) {
     return resultaat(null, stappen, [...checks, rekeninvoer('De onderliggende bedrijfs- en IB-invoer levert geen complete reeks van drie zakelijke jaarinkomens op.')]);
   }
@@ -136,11 +203,11 @@ function zakelijkeJaarindicatie(dossier, nhg, stappen, checks, { gewogen = false
       rekeninvoer(`${a.naam}: toetsjaar ${ontbrekend.join(', ')} is buiten de berekening gezet. Deze driejaarsroute vraagt alle toepasselijke kalenderjaren van de meegenomen onderneming.`)]);
   }
   const bedrijven = meegenomen.filter((a) => a.soort === 'VPB');
-  const loonbetalers = bedrijven.filter((a) => persoonlijkeBetaler(dossier, a, jaren, 'loon'));
-  const uitkerendeBvs = dividend ? bedrijven.filter((a) => persoonlijkeBetaler(dossier, a, jaren, 'dividend')) : [];
-  const perBedrijf = new Map(uitkerendeBvs.map((a) => [a.id, {}]));
+  const perBedrijf = new Map();
   const verdeling = [];
   for (const jaar of jaren) {
+    const loonbetalers = bedrijven.filter((a) => persoonlijkeBetaler(dossier, a, jaren, jaar, 'loon'));
+    const uitkerendeBvs = dividend ? bedrijven.filter((a) => persoonlijkeBetaler(dossier, a, jaren, jaar, 'dividend')) : [];
     const p = nhg.inkomen.persoonlijk?.[jaar] || {};
     const groepsloon = nhg.inkomen.groepsloon?.perJaar?.[jaar]?.loon;
     let box1 = nhg.inkomen.perJaar[jaar] - num(p.uitk) - num(p.naast) - num(p.voorStart);
@@ -154,31 +221,35 @@ function zakelijkeJaarindicatie(dossier, nhg, stappen, checks, { gewogen = false
     box1 -= Math.min(Math.max(0, num(p.row)), buitenRow);
     let box2 = 0;
     let persoonlijkBox1 = Number.isFinite(groepsloon) ? groepsloon : 0;
-    let volledig = true;
+    let volledig = !loonproblemen.some((p) => p.jaar === jaar);
     for (const a of meegenomen.filter((a) => a.jaren[jaar]?.actief)) {
       const ib = dossier.ib?.[jaar]?.perOnd?.[a.id] || {};
       const nodig = [];
       if (a.soort === 'IB' && !a.geconsolideerd) nodig.push(['sfw', 'saldo fiscale winst']);
-      if (loonbetalers.includes(a) && !Number.isFinite(groepsloon)) nodig.push(['loon', 'persoonlijk DGA-loon']);
+      if (loonbetalers.includes(a) && !Number.isFinite(groepsloon) && !loonproblemen.some((p) => p.jaar === jaar)) nodig.push(['loon', 'persoonlijk DGA-loon']);
       if (uitkerendeBvs.includes(a)) nodig.push(['dividend', 'persoonlijk ontvangen dividend']);
       if (lloyds && (nodig.length || (Number.isFinite(groepsloon) && loonbetalers.includes(a)))
         && !afgeslotenKalenderbron(dossier.ondernemingen.find((o) => o.id === a.id), jaar, checks)) volledig = false;
       for (const [veldnaam, label] of nodig) {
         if (!bedragIngevuld(ib[veldnaam]) || (veldnaam === 'dividend' && num(ib.dividend) < 0)) {
-          checks.push(rekeninvoer(`Vul bij IB-aangifte ${jaar} voor ${a.naam} het ${label} in. Vul € 0 in bij een aangetoonde nul.`));
+          const tekst = `Vul bij IB-aangifte ${jaar} voor ${a.naam} het ${label} in. Vul € 0 in bij een aangetoonde nul.`;
+          checks.push({ ...rekeninvoer(tekst), bronpunten: [{ key: veldnaam, jaar, ondId: a.id, paneel: 'ib',
+            bind: `ib.${jaar}.perOnd.${a.id}.${veldnaam}`, tekst }] });
           volledig = false;
         } else if (veldnaam === 'dividend') {
           box2 += num(ib.dividend);
+          if (!perBedrijf.has(a.id)) perBedrijf.set(a.id, {});
           perBedrijf.get(a.id)[jaar] = num(ib.dividend);
         } else persoonlijkBox1 += num(ib[veldnaam]);
       }
     }
-    if (!volledig) return { ...resultaat(null, stappen, checks), geenReferentie: true };
+    if (!volledig) continue;
     if (lloyds) box1 = persoonlijkBox1;
     if (Number.isFinite(groepsloon)) stappen.push(stap(`Gezamenlijk DGA-loon ${jaar}`, 'Persoonlijk loon volgens de kalenderjaar-IB, eenmaal over de meegenomen vennootschappen', groepsloon));
     stappen.push(stap(`Zakelijke jaargrondslag ${jaar}`, `${fmt.eur(box1)} zakelijk box 1 + ${fmt.eur(box2)} persoonlijk dividend`, box1 + box2));
     verdeling.push({ box1, box2 });
   }
+  if (verdeling.length !== jaren.length) return { ...resultaat(null, stappen, checks), geenReferentie: true };
   if (!lloyds && (!nhgInkomenBeschikbaar(nhg) || ('berekendToetsinkomen' in nhg && !Number.isFinite(nhg.berekendToetsinkomen)))) {
     return resultaat(null, stappen, [...checks, rekeninvoer('De onderliggende bedrijfs- en IB-invoer ondersteunt nog geen volledig zakelijk inkomen over de toetsperiode.')]);
   }
@@ -540,7 +611,11 @@ function berekenToetreding({ dossier, analyses, ctx, nhg, invoer }, verhuur) {
   // bijBouwe Basis §4.3.1 verwijst ook buiten NHG naar het NHG-beleid als grondslag.
   // Sector en ondernemersduur blijven aparte poorten; de verklaring is verplicht.
   const bedrag = nhgIndicatie(nhg, stappen);
-  if (bedrag === null) return { ...resultaat(null, stappen, checks), balansgrondslag: 'NHG' };
+  if (bedrag === null) {
+    const concern = onds.some(isVpb) && !dossier.loondienst?.meenemen && !(num(dossier.loondienst?.actueelPct) > 0)
+      ? zakelijkeJaarindicatie(dossier, nhg, [], []) : null;
+    return { ...resultaat(null, stappen, checks), balansgrondslag: 'NHG', bronpunten: concern?.checks.flatMap((c) => c.bronpunten || []) || [] };
+  }
   if (dossier.loondienst?.meenemen || num(dossier.loondienst?.actueelPct) > 0) {
     return { ...resultaat(null, stappen, [...checks, open('Laat bij gecombineerd arbeidsinkomen de actuele dienstbetrekking en de ondernemerscomponent op de bijBouwe-verklaring beoordelen.')]), geenReferentie: true };
   }
@@ -666,25 +741,27 @@ function berekenTulpBunq({ dossier, ctx, nhg, invoer }, bunq) {
     return driejaarsResultaat(ctx.T, jaarreeks.map((rij) => rij.bedrag), stappen, checks, [1, 2, 3], false);
   }
   if (bestaand || checks.some((c) => c.status === 'niet_akkoord')) return { ...resultaat(null, stappen, checks), vergelijkOpNhg: true };
-  const eerste = Number(ingeschrevenSinds(o)?.slice(0, 4));
-  const starterJaren = [eerste - 2, eerste - 1, eerste];
-  const eersteJaar = fiscaleJaarreeks(dossier, { T: [eerste] }, o)[0];
-  if (!eersteJaar || ingeschrevenSinds(o) !== `${eerste}-01-01` || !ctx.T.includes(eerste)) {
-    const specificatie = Number.isInteger(eerste) && eerste > 0
-      ? `${o.naam}: onderbouw het inkomen over het eerste ondernemersjaar van ${fmt.datum(ingeschrevenSinds(o))} tot en met ${fmt.datum(addDaysISO(addMonthsISO(ingeschrevenSinds(o), 12), -1))}. Leg de jaaropgaven over ${eerste - 2} en ${eerste - 1} en het aansluitende loon tot de start voor aan de rekenexpert.`
-      : `${o.naam}: vul de inschrijfdatum, het eerste ondernemersjaar en de twee voorafgaande loonjaren in.`;
-    return { ...resultaat(null, stappen, [...checks, rekeninvoer(specificatie)]), geenReferentie: true };
+  const { start } = ctx.persoonlijkeDuur || ondernemersduur(dossier, ctx.datum);
+  const bronnen = starterInkomensbronnen(dossier, o, start);
+  if (!bronnen.length) return { ...resultaat(null, stappen, [...checks, rekeninvoer('Onderbouw de persoonlijke startdatum van de aanvrager.')]), geenReferentie: true };
+  const [loon1, loon2, winst] = bronnen;
+  const ontbrekend = bronnen.filter((v) => !heeftBedrag(v.waarde));
+  if (ontbrekend.length) {
+    const uitleg = `De starterstoets gebruikt het eerste ondernemersjaar van ${winst.periode} en de jaaropgaven over ${loon1.jaar} en ${loon2.jaar}. Nog in te vullen: ${ontbrekend.map((v) => v.post + ' (' + v.periode + ')').join(', ')}.`;
+    checks.push({ ...rekeninvoer(uitleg), starterBronnen: ontbrekend });
+    return { ...resultaat(null, stappen, checks), geenReferentie: true };
   }
-  const vooraf = starterJaren.slice(0, 2).map((jaar) => dossier.ib?.[jaar]?.voorStart);
-  if (vooraf.some((waarde) => !bedragIngevuld(waarde))) {
-    const ontbrekend = starterJaren.slice(0, 2).filter((jaar, i) => !bedragIngevuld(vooraf[i]));
-    return { ...resultaat(null, stappen, [...checks, rekeninvoer(`Vul de looninkomsten vóór start voor ${ontbrekend.join(', ')} in bij IB-aangifte.`)]), geenReferentie: true };
+  const kalenderjaar = start === `${winst.jaar}-01-01`;
+  if (kalenderjaar && !fiscaleJaarreeks(dossier, { T: [winst.jaar] }, o)[0]) {
+    return { ...resultaat(null, stappen, [...checks, rekeninvoer(`Controleer of ${winst.jaar} een volledig, definitief en meetellend eerste ondernemersjaar is.`)]), geenReferentie: true };
   }
-  const reeks = [...vooraf.map(num), eersteJaar.bedrag];
-  starterJaren.forEach((jaar, i) => stappen.push(stap(`Inkomen ${jaar}`, i < 2 ? 'Loondienst vóór ondernemerschap' : 'Eerste ondernemingsjaar', reeks[i])));
+  const starterJaren = bronnen.map((v) => v.jaar);
+  const reeks = bronnen.map((v) => num(v.waarde));
+  bronnen.forEach((v) => stappen.push(stap(v.post, `${v.stuk} · ${v.periode}`, num(v.waarde))));
   const actueelInLijn = vergelijkActueelJaar(reeks, invoer, stappen, checks);
   const uit = driejaarsResultaat(starterJaren, reeks, stappen, checks);
-  return { ...uit, berekendToetsinkomen: uit.bedrag, bedrag: actueelInLijn ? uit.bedrag : null };
+  return { ...uit, berekendToetsinkomen: uit.bedrag, bedrag: actueelInLijn ? uit.bedrag : null,
+    rekenToelichting: kalenderjaar ? '' : 'ZIB gebruikt de twee volledige kalenderjaren vóór het startjaar en de fiscale winst over de eerste twaalf maanden. Laat de aansluiting met de loondienstperiode tot de start beoordelen door de rekenexpert.' };
 }
 
 const starterVeld = veld('actueelJaarinkomen', 'Actueel jaarinkomen voor starterstoets', 'bedrag', {

@@ -153,7 +153,8 @@ export function renderRekenkeuzes(d, r, toonUitkomst) {
   return `<section class="reken-paneel reken-algemeen" aria-labelledby="reken-algemeen-titel"${r.inkomensanalyse ? ' data-inkomensanalyse' : ` data-beoordelingskader="${esc(r.kader)}"`}>
     <div class="reken-paneel-kop"><div><h2 id="reken-algemeen-titel">Algemene rekenkeuzes</h2><p class="reken-neutraal">${esc(r.inkomensanalyse ? 'Inkomensanalyse' : [r.kaderCfg.kort, r.kaderVersie].filter(Boolean).join(' · '))}</p></div></div>
     <div class="scroll"><table class="tabel reken-keuzetabel"><thead><tr><th scope="col">Rekeninstelling</th><th scope="col">Keuze</th></tr></thead><tbody>${regels.map(([label, veld, id]) => `<tr><th scope="row"${id ? ` id="${id}"` : ''}>${esc(label)}</th><td>${veld}</td></tr>`).join('')}</tbody></table></div>
-    <div class="reken-keuze-acties"><button type="button" class="knop" data-actie="dossier-berekenen">Berekenen</button><span class="reken-neutraal" role="status" data-rekenstatus>${gesloten ? 'Dit dossier is vergrendeld. Je kunt de opgeslagen keuzes doorrekenen.' : toonUitkomst ? 'Uitkomst berekend met de getoonde keuzes.' : 'Bereken het inkomen en de ratio’s met deze keuzes.'}</span></div>
+    <div class="reken-keuze-acties"><button type="button" class="knop" data-actie="dossier-berekenen">Berekenen</button><span class="reken-neutraal" role="status" data-rekenstatus>${gesloten ? 'Dit dossier is vergrendeld. Je kunt de opgeslagen keuzes doorrekenen.' : toonUitkomst ? 'Uitkomst berekend met de getoonde keuzes.' : 'Bereken het inkomen en de ratio’s met deze keuzes.'}</span>
+      <a class="reken-link" href="#/brongegevens/${encodeURIComponent(d.id)}">Ontbrekende brongegevens per toetskader</a></div>
   </section>`;
 }
 

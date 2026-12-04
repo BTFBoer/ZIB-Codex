@@ -88,13 +88,14 @@ export function inkomensbronnen(toetsjaren, analyses, groepsloon) {
   let actief = false;
   // De geregistreerde loonbron wijst de loonbetalende vennootschap aan, ook
   // wanneer het gekozen toetsjaar haar bijdrage aan het totaal uitsluit.
-  const loonInGroep = (y) => Number.isFinite(groepsloon?.perJaar[y]?.inkomen) || mee.some((a) => a.soort === 'VPB'
-    && (heeftBedrag(a.jaren?.[y]?.ibOnd?.loon) || heeftBedrag(a.jaren?.[y]?.vwRuw?.salarisDGA)));
+  const loonInGroep = (y) => Number.isFinite(groepsloon?.perJaar[y]?.inkomen) || analyses.some((a) => a.soort === 'VPB'
+    && a.meenemen !== false && a.jaren?.[y]?.betaalperiode !== null
+    && (heeftBedrag(a.jaren?.[y]?.ibOnd?.loon) || (!a.geconsolideerd && heeftBedrag(a.jaren?.[y]?.vwRuw?.salarisDGA))));
   for (const jaar of toetsjaren) {
     let loonpunt = false;
     for (const a of mee) {
       const j = a.jaren?.[jaar];
-      if (j?.actief === false || j?.meegeteld === false) continue;
+      if (j?.actief === false || j?.meegeteld === false || (a.soort === 'VPB' && j?.betaalperiode === null)) continue;
       if (j) actief = true;
       if (Number.isFinite(a.afwijkendInkomen)) continue;
       if (a.soort === 'VPB') {

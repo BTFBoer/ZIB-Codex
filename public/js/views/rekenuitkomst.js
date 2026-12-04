@@ -5,6 +5,7 @@ import { icoon, pil } from './ui.js';
 import { rekenbedragLabel } from './uitkomst.js';
 import { renderDossierVaststelling } from './rekenvaststelling.js';
 import { redenOpenInkomen } from '../engine/reken-invoer.js';
+import { renderOntbrekendeBronvelden } from './bronvelden.js';
 
 const LEEG = '—';
 const geld = (v) => Number.isFinite(v) ? fmt.eur(v, Number.isInteger(v) ? 0 : 2) : LEEG;
@@ -350,6 +351,7 @@ export function renderRekenUitkomst(d, r) {
   return `<section class="reken-paneel uitkomsten" aria-label="${analyse ? 'Invoer per onderneming' : 'Uitkomsten per onderneming'}">
     ${analyse ? `<details class="stappen reken-uitklap"><summary>Invoer per onderneming en aanvrager</summary><div class="reken-uitklap-inhoud"><p class="reken-neutraal">De tabel toont de bekende bedragen uit het dossier. De toetsinkomens staan bij de afzonderlijke kaders.</p>${renderInkomenTabel(d, r)}</div></details>` : `
     <div class="reken-paneel-kop"><div><h2 id="rekenresultaten-titel" tabindex="-1">Inkomen</h2><p class="reken-neutraal">Open een onderneming voor de uitsplitsing van het inkomen en de rekenstappen.</p></div></div>
+    ${renderOntbrekendeBronvelden(d, r)}
     ${renderInkomenTabel(d, r)}${regels.length ? `<details class="stappen reken-uitklap"><summary>Inkomensberekening volgens ${esc(r.kaderCfg.kort)}</summary><ul>${regels.map((tekst) => `<li>${esc(tekst)}</li>`).join('')}</ul></details>` : ''}`}</section>
     ${!analyse ? renderDossierVaststelling(d, r) : ''}
     ${(r.ondernemingen || []).length ? `<section class="reken-paneel" aria-labelledby="reken-ratios-titel"><div class="reken-paneel-kop"><h2 id="reken-ratios-titel">Ratio’s en voorwaarden</h2></div>
