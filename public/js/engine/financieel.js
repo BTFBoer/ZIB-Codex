@@ -8,6 +8,15 @@ export function heeftBedrag(v) {
   return (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v));
 }
 
+export function uitsluitendRow(ibOnd) {
+  return ibOnd?.uitsluitendRow === true && !heeftBedrag(ibOnd.sfw);
+}
+
+export function rowBronpunt(a, jaar) {
+  return { jaar, key: 'uitsluitendRow', ondId: a.id, label: `Resultaat uitsluitend aangegeven als ROW ${jaar}`, paneel: 'ib', bind: `ib.${jaar}.row`,
+    tekst: `${a.naam} · ${jaar}: de aanvrager heeft het volledige resultaat aangegeven als resultaat uit overige werkzaamheden (ROW). De aangifte onderbouwt voor deze activiteit geen afzonderlijke ondernemingswinst.` };
+}
+
 export function balansTotalen(b = {}) {
   const v = (k) => num(b[k]);
   const IVA = v('ivaGoodwillEV') + v('ivaGoodwillNietEV') + v('ivaOverig');
@@ -39,7 +48,7 @@ export function vwTotalen(w = {}) {
   const v = (k) => num(w[k]);
   const BRUTO = v('omzet') + v('overigeOpbrengsten') - v('inkoopwaarde') - v('uitbesteedWerk');
   const AFSCHRIJVINGEN = v('afschrijvingIVA') + v('afschrijvingMVA');
-  const KOSTEN = v('lonen') + v('salarisDGA') + v('socialeLasten') + v('pensioenlasten') + AFSCHRIJVINGEN
+  const KOSTEN = v('lonen') + v('salarisDGA') + v('socialeLasten') + v('pensioenlasten') + v('overigePersoneelskosten') + AFSCHRIJVINGEN
     + v('huisvesting') + v('autokosten') + v('verkoopkosten') + v('kantoorkosten')
     + v('algemeneKosten') + v('overigeKosten');
   const BEDRIJFSRESULTAAT = BRUTO - KOSTEN;
@@ -93,6 +102,8 @@ export function inkomensbronnen(toetsjaren, analyses, groepsloon) {
         loonpunt = true;
         ontbreekt.push({ jaar, key: 'groepLoonbron', label: `Fiscaal DGA-loon ${jaar}`, paneel: 'ib', bind: `ib.${jaar}.dgaGezamenlijk.loon`,
           tekst: `Vul bij de IB-aangifte ${jaar} het persoonlijke DGA-loon uit de meegenomen vennootschappen in bij de loonbetaler of bij gezamenlijk DGA-loon.` });
+      } else if (uitsluitendRow(j?.ibOnd)) {
+        ontbreekt.push(rowBronpunt(a, jaar));
       } else if (!j?.heeftResultaatinvoer && !heeftBedrag(j?.ibOnd?.sfw)) {
         ontbreekt.push({ jaar, key: 'jaarinkomensbron', ondId: a.id, label: `Saldo fiscale winst of jaarresultaat ${jaar}`, paneel: 'ib', bind: `ib.${jaar}.perOnd.${a.id}.sfw`,
           tekst: `Vul voor ${a.naam} het saldo fiscale winst uit de IB-aangifte of het resultaat uit de jaarstukken van ${jaar} in.` });

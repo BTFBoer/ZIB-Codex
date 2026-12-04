@@ -125,6 +125,8 @@ export const VW_RIJEN = [
   { k: 'salarisDGA', label: 'Salaris / managementfee DGA', hint: 'Alleen bij een B.V./N.V.' },
   { k: 'socialeLasten', label: 'Sociale lasten' },
   { k: 'pensioenlasten', label: 'Pensioenlasten' },
+  { k: 'overigePersoneelskosten', label: 'Overige of ongespecificeerde personeelskosten',
+    hint: 'Neem hier het deel van de personeelskosten op dat nog niet bij lonen, DGA-salaris, sociale lasten of pensioenlasten is ingevuld.' },
   { k: 'afschrijvingIVA', label: 'Afschrijvingen immateriële vaste activa' },
   { k: 'afschrijvingMVA', label: 'Afschrijvingen materiële vaste activa' },
   { k: 'huisvesting', label: 'Huisvestingskosten', detail: [
@@ -148,7 +150,7 @@ export const VW_RIJEN = [
   { k: 'bijzondereLasten', label: 'Bijzondere / incidentele lasten', hint: 'Als positief bedrag invullen.' },
   { t: 'som', k: 'RVB', label: 'Resultaat vóór belastingen', sterk: true },
   { k: 'resultaatDeelnemingen', label: 'Resultaat deelnemingen' },
-  { k: 'vpb', label: 'Vennootschapsbelasting', hint: 'Alleen bij een B.V./N.V. Als positief bedrag invullen.' },
+  { k: 'vpb', label: 'Vennootschapsbelasting', hint: 'Vul bij een B.V./N.V. een belastinglast positief en een belastingbate negatief in.' },
   { t: 'som', k: 'NW', label: 'Netto resultaat', sterk: true },
 
   { t: 'kop', label: 'Overig' },
@@ -242,20 +244,20 @@ export function veldZichtbaar(def, kader, soort) {
 
 // IB-aangifte: per onderneming en persoonlijk.
 export const IB_ONDERNEMING_RIJEN = [
-  { k: 'sfw', label: 'Saldo fiscale winst', soorten: ['IB'] },
-  { k: 'loon', label: 'Loon uit dienstbetrekking (DGA)', soorten: ['VPB'] },
-  { k: 'voorbeloning', label: 'Waarvan voorbeloning in de voorperiode van de BV', soorten: ['VPB'],
+  { k: 'sfw', box: 1, label: 'Saldo fiscale winst', soorten: ['IB'] },
+  { k: 'loon', box: 1, label: 'Loon uit dienstbetrekking (DGA)', soorten: ['VPB'] },
+  { k: 'voorbeloning', box: 1, label: 'Waarvan voorbeloning in de voorperiode van de BV', soorten: ['VPB'],
     hint: 'Specificatie van het bedrag in het persoonlijke resultaat uit overige werkzaamheden over dit kalenderjaar.' },
-  { k: 'bijtelling', label: 'Bijtelling privégebruik auto', hint: 'Als positief bedrag invullen; wordt in mindering gebracht.' },
-  { k: 'dividend', label: 'Ontvangen dividend (box 2, bruto)', soorten: ['VPB'] },
+  { k: 'bijtelling', box: 1, label: 'Bijtelling privégebruik auto', hint: 'Vul de bijtelling in als positief bedrag. Deze wordt in mindering gebracht.' },
+  { k: 'dividend', box: 2, label: 'Ontvangen dividend (box 2, bruto)', soorten: ['VPB'] },
 ];
 
 export const IB_PERSOON_RIJEN = [
-  { k: 'voorStart', label: 'Looninkomsten vóór starten onderneming', hint: 'Excl. eenmalige (ontslag)vergoedingen.' },
-  { k: 'naast', label: 'Looninkomen naast/tijdens ondernemerschap' },
-  { k: 'uitkeringen', label: 'Inkomensvervangende uitkeringen' },
-  { k: 'row', label: 'Resultaat uit overige werkzaamheden', hint: 'Netto kalenderjaarbedrag uit de IB-aangifte, inclusief eventuele voorbeloning in de voorperiode van een BV.' },
-  { k: 'box3', label: 'Box 3: vrij beschikbaar vermogen per 31-12' },
+  { k: 'voorStart', box: 1, label: 'Looninkomsten vóór starten onderneming', hint: 'Excl. eenmalige (ontslag)vergoedingen.' },
+  { k: 'naast', box: 1, label: 'Looninkomen naast/tijdens ondernemerschap' },
+  { k: 'uitkeringen', box: 1, label: 'Inkomensvervangende uitkeringen' },
+  { k: 'row', box: 1, label: 'Resultaat uit overige werkzaamheden', hint: 'Netto kalenderjaarbedrag uit de IB-aangifte, inclusief eventuele voorbeloning in de voorperiode van een BV.' },
+  { k: 'box3', box: 3, label: 'Box 3: vrij beschikbaar vermogen per 31-12' },
 ];
 
 // Statussen zoals in de aanvragenlijst van de rekensoftware (lopend) plus de afgeronde statussen.

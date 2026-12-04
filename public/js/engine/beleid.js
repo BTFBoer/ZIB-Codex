@@ -26,7 +26,7 @@ function ontbrekendeNhgBron(nhg) {
   if (!nhg?.T || !nhg.ondernemingen) return null;
   const groep = nhg.inkomen?.groepsloon;
   const bronnen = inkomensbronnen(nhg.T, nhg.ondernemingen, groep);
-  return groep?.bronpunten?.find((p) => nhg.T.includes(p.jaar))?.tekst || bronnen.ontbreekt[0]?.tekst || null;
+  return groep?.bronpunten?.find((p) => nhg.T.includes(p.jaar)) || bronnen.ontbreekt[0] || null;
 }
 
 /** Bereken de route van de geldverstrekker; een bankverklaring is een bron, geen ZIB-berekening. */
@@ -57,7 +57,7 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
   }
   if (profiel.basis === 'NHG' && profiel.methode === 'nhg' && grondslag.bedrag === undefined && !extern) {
     bedrag = nhgInkomenBeschikbaar(nhg) && nhg.status !== 'niet_akkoord' && !['geen', 'open'].includes(nhg.bron) ? nhg.toetsinkomen : null;
-    stappen.push({ label: 'Uitkomst NHG-rekenbasis', formule: 'NHG IKV; zie de rekenstappen van het NHG-dossier', waarde: bedrag });
+    stappen.push({ fase: 'grondslag', label: 'Uitkomst NHG-rekenbasis', formule: 'NHG IKV; zie de rekenstappen van het NHG-dossier', waarde: bedrag });
     if (nhg?.status !== 'akkoord') meld(nhg?.status === 'niet_akkoord' ? 'niet_akkoord' : 'attentie', 'De NHG-berekening heeft open of afgewezen voorwaarden. Controleer de onderbouwing.');
   }
   let bewijs = null;
@@ -71,12 +71,12 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
     && grondslag.vergelijkOpNhg === true && !grondslag.geenReferentie && Number.isFinite(nhgBedrag) && nhgInkomenBeschikbaar(nhg);
   if (referentie) {
     indicatie = Math.max(0, nhgBedrag);
-    stappen.push({ label: 'ZIB-vergelijkingsindicatie op NHG-grondslag', formule: 'Berekening op dezelfde broninvoer. De geldverstrekker beoordeelt deze situatie afzonderlijk.', waarde: indicatie });
+    stappen.push({ fase: 'grondslag', label: 'ZIB-vergelijkingsindicatie op NHG-grondslag', formule: 'Berekening op dezelfde broninvoer. De geldverstrekker beoordeelt deze situatie afzonderlijk.', waarde: indicatie });
   }
   if (maximum !== null && indicatie !== null && indicatie > maximum) {
     indicatie = maximum;
     if (bedrag !== null) bedrag = Math.min(bedrag, maximum);
-    stappen.push({ label: 'Begrenzing volgens de geldverstrekker', formule: `Maximaal ${fmt.eur(maximum)}`, waarde: indicatie });
+    stappen.push({ fase: 'controle', label: 'Begrenzing volgens de geldverstrekker', formule: `Maximaal ${fmt.eur(maximum)}`, waarde: indicatie });
   }
   const geldigheid = grondslag.ikvGeldigheid ?? profiel.ikvGeldigheid ?? (invoer.nhg ? 6 : null);
   const bewijsOpstellerFout = grondslag.bewijsOpstellerFout || '';
@@ -143,19 +143,19 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
     if (toegevoegd.length && toegevoegd.every((o) => o.meenemen === false || o.nulInkomen)) {
       checks.unshift({ status: 'info', routeBeperking: true, tekst: 'Alle ondernemingen zijn uitgesloten van het ondernemersinkomen in dit dossier.' });
     } else if (grondslag.vergelijkOpNhg || grondslag.balansgrondslag === 'NHG' || grondslag.methode === 'nhg') {
-      const tekst = ontbrekendeNhgBron(nhg);
-      if (tekst) checks.push({ status: 'attentie', rekeninvoer: true, tekst });
+      const punt = ontbrekendeNhgBron(nhg);
+      if (punt) checks.push({ status: 'attentie', rekeninvoer: true, bronpunt: punt.key, tekst: punt.tekst });
     }
   }
   if (Number.isFinite(berekendToetsinkomen) && berekendeBasis > berekendToetsinkomen) {
-    stappen.push({ label: 'Begrenzing volgens de geldverstrekker', formule: `Maximaal ${fmt.eur(maximum)}`, waarde: berekendToetsinkomen });
+    stappen.push({ fase: 'controle', label: 'Begrenzing volgens de geldverstrekker', formule: `Maximaal ${fmt.eur(maximum)}`, waarde: berekendToetsinkomen });
   }
   const nhgBedragen = referentie || grondslag.balansgrondslag === 'NHG' || grondslag.methode === 'nhg';
   const basis = nhg?.rekenuitkomst ?? nhg?.inkomen;
   const bronBox1 = grondslag.box1 ?? (nhgBedragen ? basis?.box1 : alleenIB ? berekendToetsinkomen : null);
   const bronBox2 = grondslag.box2 ?? (nhgBedragen ? basis?.box2 : alleenIB ? 0 : null);
   const boxen = begrensBoxen(berekendToetsinkomen, bronBox1, bronBox2);
-  if (boxen.verdeling) stappen.push({ label: 'Verdeling van het eindbedrag over de boxen', formule: boxen.verdeling, waarde: berekendToetsinkomen });
+  if (boxen.verdeling) stappen.push({ fase: 'controle', label: 'Verdeling van het eindbedrag over de boxen', formule: boxen.verdeling, waarde: berekendToetsinkomen });
   let box2Posten = referentie ? [] : grondslag.box2Posten || [];
   if (Number.isFinite(boxen.box2) && bronBox2 > 0 && boxen.box2 < bronBox2 && box2Posten.length
     && Math.abs(box2Posten.reduce((s, p) => s + p.bedrag, 0) - bronBox2) < 0.01) {

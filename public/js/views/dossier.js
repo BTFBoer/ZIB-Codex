@@ -39,7 +39,7 @@ import { ondernemingKeuze } from './ondernemingkeuze.js';
 import { renderAnalyseTabel, renderRekenwerkruimte, renderOndernemingBerekening, renderRekenInvoercontroles, renderUitkomstentabel } from './rekenwerkruimte.js';
 import { dossierWerkbalk } from './dossierwerkbalk.js';
 import { renderFiatBeoordeling } from './fiatbeoordeling.js';
-import { renderBroncontrole } from './broncontrole.js';
+import { renderBroncontrole, renderBronspecificaties } from './broncontrole.js';
 import { geldExact, hoofduitkomst, rekenbedragLabel } from './uitkomst.js';
 import { REKENWIJZEN, effectieveRekenwijze, rekenwijzenVoor } from '../engine/rekenwijze.js';
 
@@ -641,6 +641,7 @@ function tabRooster(d, ond, tab, r) {
       <button type="button" class="${ui.uitgebreid ? 'actief' : ''}" aria-pressed="${ui.uitgebreid}" data-actie="modus" data-modus="uitgebreid">Uitgebreide modus</button></div>` : '';
   return `<section class="paneel bronblad" aria-labelledby="blad-titel">
     <header class="bronblad-kop"><h2 id="blad-titel">${titel}</h2><p>${esc(uitleg)}</p></header>
+    ${renderBronspecificaties(d, tab, ond.id)}
     ${boekjaarPaneel(ond, jaren)}
     <div class="bronblad-balk geen-print">
       <span class="bron-type">${icoon('document')} ${tab === 'diversen' ? 'Handmatige correcties' : 'Bron: jaarrekening'}</span>
@@ -724,10 +725,29 @@ function tabIB(d, r, ondId) {
   const ondernemingen = d.ondernemingen || [];
   const actief = ondernemingen.find((o) => o.id === ondId) || (ondernemingen.length === 1 ? ondernemingen[0] : null);
   const kop = `<tr><th scope="col">Post</th>${jaren.map((y) => `<th scope="col"><div class="jaarkop"><b>${y}${y === kandidaatC ? ' (lopend jaar)' : ''}</b></div></th>`).join('')}</tr>`;
-  let body = '';
+  const breedte = jaren.length + 1;
+  const zichtbareOndernemingen = actief ? [actief] : ondernemingen;
+  const boxKop = (label) => `<tr class="ib-boxkop"><th colspan="${breedte}">${esc(label)}</th></tr>`;
+  const tussenkop = (label) => `<tr class="kop"><td colspan="${breedte}">${esc(label)}</td></tr>`;
+  const invoerRij = (rij, o) => `<tr><th class="ind1" scope="row">${esc(rij.label)}${rij.hint ? `<span class="hint">${esc(rij.hint)}</span>` : ''}</th>${jaren.map((y) => {
+    const waarde = o ? d.ib?.[y]?.perOnd?.[o.id]?.[rij.k] : d.ib?.[y]?.[rij.k];
+    const pad = o ? `ib.${y}.perOnd.${o.id}.${rij.k}` : `ib.${y}.${rij.k}`;
+    const knop = o && rij.k === 'loon' && y === kandidaatC ? `<button type="button" class="reken-knop" data-actie="salaris-hulp" data-ond="${esc(o.id)}" data-jaar="${y}" title="DGA-inkomen uit de salarisstrook">${icoon('reken')}</button>` : '';
+    const label = [rij.label, o?.naam, y].filter(Boolean).join(' · ');
+    return `<td class="invoer">${bedrag(pad, waarde, { label })}${knop}</td>`;
+  }).join('')}</tr>`;
+  const ondernemingsRijen = (box) => zichtbareOndernemingen.map((o) => {
+    const soort = soortOndernemer(o.rechtsvorm);
+    const velden = IB_ONDERNEMING_RIJEN.filter((rij) => rij.box === box && (!rij.soorten || rij.soorten.includes(soort)));
+    if (!velden.length) return '';
+    const naam = [o.naam || '(naamloos)', RECHTSVORMEN[o.rechtsvorm]?.label].filter(Boolean).join(' · ');
+    return tussenkop(naam) + velden.map((rij) => invoerRij(rij, o)).join('');
+  }).join('');
+  const persoonsRijen = (box) => IB_PERSOON_RIJEN.filter((rij) => rij.box === box).map((rij) => invoerRij(rij)).join('');
+  let body = boxKop('Box 1 · Inkomen uit werk en woning');
   const dga = ondernemingen.some((o) => soortOndernemer(o.rechtsvorm) === 'VPB');
   if (dga) {
-    body += `<tr class="kop"><td colspan="${jaren.length + 1}">Gezamenlijk DGA-loon van de aanvrager</td></tr>`;
+    body += tussenkop('Gezamenlijk DGA-loon van de aanvrager');
     for (const [k, label] of [['loon', 'Gezamenlijk bruto DGA-loon'], ['bijtelling', 'Bijtelling privégebruik auto (gezamenlijk)']]) {
       body += `<tr><th class="ind1" scope="row">${label}</th>${jaren.map((y) => `<td class="invoer">${bedrag(`ib.${y}.dgaGezamenlijk.${k}`, bronDgaGezamenlijk(d, y)?.[k], { label: `${label} ${y}` })}</td>`).join('')}</tr>`;
     }
@@ -736,24 +756,14 @@ function tabIB(d, r, ondId) {
         `<td>${veld(`${label} ${y}`, `ib.${y}.dgaGezamenlijk.${k}`, bronDgaGezamenlijk(d, y)?.[k], { type: 'datum' })}</td>`).join('')}</tr>`;
     }
   }
-  (actief ? [actief] : ondernemingen).forEach((o) => {
-    const soort = soortOndernemer(o.rechtsvorm);
-    body += `<tr class="kop"><td colspan="${jaren.length + 1}">${esc(o.naam || '(naamloos)')} (${esc(RECHTSVORMEN[o.rechtsvorm]?.label || '')})</td></tr>`;
-    IB_ONDERNEMING_RIJEN.filter((x) => !x.soorten || x.soorten.includes(soort)).forEach((rij) => {
-      body += `<tr><td class="ind1">${esc(rij.label)}${rij.hint ? `<span class="hint">${esc(rij.hint)}</span>` : ''}</td>${jaren.map((y) => {
-        const w = d.ib?.[y]?.perOnd?.[o.id]?.[rij.k];
-        const knop = rij.k === 'loon' && y === kandidaatC ? `<button type="button" class="reken-knop" data-actie="salaris-hulp" data-ond="${esc(o.id)}" data-jaar="${y}" title="DGA-inkomen uit de salarisstrook">${icoon('reken')}</button>` : '';
-        return `<td class="invoer">${bedrag(`ib.${y}.perOnd.${o.id}.${rij.k}`, w, { label: `${rij.label} ${y}` })}${knop}</td>`;
-      }).join('')}</tr>`;
-    });
-  });
-  body += `<tr class="kop"><td colspan="${jaren.length + 1}">Overige box 1 inkomsten en vermogen · hele dossier</td></tr>`;
-  IB_PERSOON_RIJEN.forEach((rij) => {
-    body += `<tr><td class="ind1">${esc(rij.label)}${rij.hint ? `<span class="hint">${esc(rij.hint)}</span>` : ''}</td>${jaren.map((y) => `<td class="invoer">${bedrag(`ib.${y}.${rij.k}`, d.ib?.[y]?.[rij.k], { label: `${rij.label} ${y}` })}</td>`).join('')}</tr>`;
-  });
+  body += ondernemingsRijen(1) + tussenkop('Overige inkomsten van de aanvrager') + persoonsRijen(1);
+  const box2 = ondernemingsRijen(2);
+  if (box2) body += boxKop('Box 2 · Inkomen uit aanmerkelijk belang') + box2;
+  body += boxKop('Box 3 · Privévermogen van de aanvrager') + persoonsRijen(3);
   const s = Object.values(d.salarisStrook || {}).filter((x) => x?.f);
   return `${ondernemingKeuze(d, 'ib', actief?.id, { alle: true })}<section class="paneel bronblad" aria-labelledby="blad-titel"><header class="bronblad-kop"><h2 id="blad-titel">Inkomstenbelasting</h2><p>Neem de bedragen over uit de ingediende IB-aangifte. Gebruik het eigen winstaandeel bij een eenmanszaak of vof en het loon uit dienstbetrekking bij een DGA. Gebruik voor het lopende jaar dezelfde periode als de tussentijdse cijfers.</p></header>
-    ${dga ? '<p class="dempen klein">Vul bij ABN AMRO de gezamenlijke bedragen in als de bron alleen een totaal vermeldt. Vul de bijtelling met 0 in als er geen bijtelling was. Als je ook bedragen per onderneming invult, moeten beide reeksen aansluiten.</p>' : ''}
+    ${renderBronspecificaties(d, 'ib', actief?.id)}
+    ${dga ? '<p class="dempen klein">Vul het gezamenlijke DGA-loon in als de bron één totaal voor de aanvrager vermeldt. Vul bij de bijtelling 0 in als er geen bijtelling was. Een uitsplitsing per onderneming moet aansluiten op het gezamenlijke bedrag.</p>' : ''}
     ${s.length ? `<div style="margin-bottom:8px">${s.map((x) => melding('info', `DGA-inkomen ${esc(String(x.jaar))} uit de salarisstrook${x.strookTm ? ` (t/m ${esc(x.strookTm)})` : ''}: ${esc(x.f)}`)).join('')}</div>` : ''}
     <div class="scroll" role="region" aria-label="IB-bedragen per jaar" tabindex="0"><table class="rooster" aria-label="IB-aangifte"><thead>${kop}</thead><tbody>${body}</tbody></table></div></section>`;
 }

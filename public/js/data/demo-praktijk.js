@@ -1,3 +1,5 @@
+import { vulVeldmanBronnen } from './demo-veldman.js';
+
 // Geanonimiseerde praktijkdossiers. Namen, data en KvK-nummers zijn verzonnen en alle bedragen zijn met een vaste
 // factor herschaald; overeenkomsten met bestaande personen of ondernemingen berusten op toeval. De opbouw (structuur,
 // belangen en verhoudingen) laat zien hoe ZIB met dossiers uit de praktijk omgaat.
@@ -52,12 +54,67 @@ function vulTerpstraBronnen(d) {
     'zzp’er p. 7, IB pp. 17–18, balans pp. 33–38, winst-en-verliesrekening pp. 39–43. De prognose op p. 43 betreft het volledige jaar 2024.');
 }
 
+function vulWoltersBronnen(d) {
+  const [styling, vof] = d.ondernemingen;
+  d.ib[2023].naast = 64902;
+  d.ib[2023].perOnd = { [styling.id]: { uitsluitendRow: true } };
+  styling.jaren[2024] = { status: 'tussentijds', van: '2024-01-01', tot: '2024-05-31' };
+  d.broncontrole.controlepunten.push('Het uitgebreide nulrapport p. 23 specificeert het loon naast de onderneming en het resultaat uit overige werkzaamheden. Het resultaat over 2024 betreft januari tot en met mei, zoals toegelicht op p. 9.');
+  const rapport = 'Uitgebreid nulrapport';
+  d.broncontrole.specificaties = [
+    { ondId: styling.id, tab: 'vw', titel: 'Onderbouwing resultaat uit overige werkzaamheden',
+      bron: { bestand: rapport, locatie: 'p. 9 en 23' },
+      toelichting: 'De aanvrager verantwoordde de activiteiten als resultaat uit overige werkzaamheden op de persoonlijke IB-aangifte. De opbrengsten en kosten zijn daarin al verwerkt.',
+      posten: [
+        { post: 'Bruto-omzet', periode: '2023', bedrag: 440 },
+        { post: 'Kosten', periode: '2023', bedrag: 3054 },
+        { post: 'Netto resultaat uit overige werkzaamheden', periode: '2023', bedrag: -2614 },
+      ] },
+    { ondId: vof.id, tab: 'vw', titel: 'Omzet volgens de btw-aangifte',
+      bron: { bestand: rapport, locatie: 'p. 9' },
+      toelichting: 'De onderneming bevond zich in de voorbereidingsfase. De btw-aangifte bevestigt de omzet over het eerste kwartaal.',
+      posten: [{ post: 'Omzet', periode: 'Eerste kwartaal 2024', bedrag: 0 }] },
+    { ondId: styling.id, tab: 'ib', persoonlijk: true, titel: 'Herkomst van het resultaat uit overige werkzaamheden',
+      bron: { bestand: rapport, locatie: 'p. 9, 20 en 23' },
+      toelichting: 'Het resultaat over 2023 komt uit de definitieve IB-aangifte. Het bedrag over 2024 betreft uitsluitend de tussentijdse opgave tot en met 31 mei.',
+      posten: [
+        { post: 'Netto ROW in de IB-aangifte', periode: '2023', bedrag: -2614 },
+        { post: 'Netto ROW volgens de tussentijdse cijfers', periode: '1 januari t/m 31 mei 2024', bedrag: 296 },
+      ] },
+  ];
+  d.broncontrole.controlepunten.push('Volgens p. 9–10 ontbraken bij Wolters Styling een balans en een afzonderlijke winst-en-verliesrekening. Bar & Bites meldde op dat moment nog geen schulden. Voor beide activiteiten werd een risicobeoordeling afgegeven.');
+}
+
+function vulPraktijkpleinBronnen(d) {
+  const [bv, ez] = d.ondernemingen;
+  const bron = { bestand: 'Dossiernotities', locatie: 'p. 7, specificaties van kortlopende schulden' };
+  const toelichting = 'De jaarstukken zijn alleen voor deze posten beschikbaar. Voor vermogen, liquiditeit en uitkeringsruimte is de volledige balans nodig.';
+  d.broncontrole.specificaties = [
+    { ondId: ez.id, tab: 'balans', titel: 'Omzetbelasting per balansdatum', bron, toelichting,
+      posten: [
+        { post: 'Schuld omzetbelasting', periode: '31 december 2020', bedrag: 32074 },
+        { post: 'Schuld omzetbelasting', periode: '31 december 2021', bedrag: 36232 },
+        { post: 'Schuld omzetbelasting', periode: '31 december 2022', bedrag: 43846 },
+        { post: 'Schuld omzetbelasting', periode: '31 december 2023', bedrag: 51454 },
+      ] },
+    { ondId: bv.id, tab: 'balans', titel: 'Belastingen en premies per balansdatum', bron, toelichting,
+      posten: [
+        { post: 'Sociale premies', periode: '31 december 2022', bedrag: 5568 },
+        { post: 'Vennootschapsbelasting', periode: '31 december 2022', bedrag: 14496 },
+        { post: 'Loonbelasting', periode: '31 december 2023', bedrag: 59410 },
+        { post: 'Sociale premies', periode: '31 december 2023', bedrag: 14690 },
+        { post: 'Vennootschapsbelasting', periode: '31 december 2023', bedrag: 86154 },
+      ] },
+  ];
+  d.broncontrole.controlepunten.push('De balansspecificaties van p. 7 zijn opgenomen bij de twee ondernemingen. De historische rekenbedragen op p. 4–5 en het belastbaar inkomen in de correspondentie op p. 8 specificeren het fiscale ondernemersinkomen per bron onvoldoende. P. 8 vermeldt de jaarrekening als bijlage bij de e-mail.');
+}
+
 export function praktijkRecords() {
   const dossiers = structuredClone(DOSSIERS);
   dossiers.forEach((d) => d.ondernemingen.forEach((o) => { o.sbi = SBI[o.id] || ''; }));
+  vulVeldmanBronnen(dossiers.find((d) => d.id === 'dos_demo_praktijk_minderheid'));
   vulTerpstraBronnen(dossiers.find((d) => d.id === 'dos_demo_praktijk_ez'));
-  const nul = dossiers.find((d) => d.id === 'dos_demo_praktijk_nul');
-  nul.ib[2023].naast = 64902;
-  nul.broncontrole.controlepunten.push('Het uitgebreide nulrapport p. 23 specificeert het loon naast de onderneming en het resultaat uit overige werkzaamheden per kalenderjaar.');
+  vulWoltersBronnen(dossiers.find((d) => d.id === 'dos_demo_praktijk_nul'));
+  vulPraktijkpleinBronnen(dossiers.find((d) => d.id === 'dos_demo_praktijk_onvolledig'));
   return dossiers;
 }

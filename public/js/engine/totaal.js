@@ -271,6 +271,7 @@ export function totaalASN(dossier, analyses, ctx, trace) {
     richtlijn: '§3.1/3.2: gemiddelde van 3 boekjaren (IB: saldo fiscale winst; DGA: loon, een verlies van de BV telt mee); maximaal het laatste jaar, voor een DGA plus het resultaat na Vpb van dat jaar.',
   });
   rijPerOnderneming(s, mee, jaren, C, ctx.groepsloon);
+  s.vanaf('grondslag');
   persRijen(s, pers, jaren);
   const totRij = Object.fromEntries(T.map((y) => [y, cel(TOT[y])]));
   if (cj) totRij[C] = cel(cj.cReal, 'gerealiseerd');
@@ -305,6 +306,7 @@ export function totaalASN(dossier, analyses, ctx, trace) {
     gem = handStarter.jaarbasis;
     starterUit = { ...handStarter, periodeMaanden: handStarter.maanden, maanden: st.maanden, prognose, laatsteVol };
     traceStartersmethode(s, T3, handStarter);
+    s.vanaf('controle');
     if (grenzen.length > 1) s.rij('Laagste van startersmethode, laatste volledige jaar en prognose', { [T3]: cel(box1, laagsteF(grenzen)) }, { stijl: 'resultaat' });
     stappen.push(startersStap(handStarter));
   } else if (starter) {
@@ -331,6 +333,7 @@ export function totaalASN(dossier, analyses, ctx, trace) {
     starterUit = { maanden: st.maanden, factor, jaarbasis, somInk, perioden: maanden, zonderStartjaar, prognose, laatsteVol };
     s.rij(`Starter: inkomen over ${maanden} werkelijke maanden${zonderStartjaar ? ` (zonder startjaar ${startY})` : ''}${cj?.heeft ? `, incl. ${C} gerealiseerd` : ''}`, { [T3]: cel(jaarbasis, `${g(rond(somInk))} / ${maanden} × 12 =`) });
     s.rij(`× ${pctT(factor)} (${defMaanden >= 24 ? '24' : '12'} maanden definitieve cijfers)`, { [T3]: cel(naFactor, `${g(jaarbasis)} × ${pctT(factor)} =`) });
+    s.vanaf('controle');
     if (laatsteVol !== null) s.rij('Maximaal het laatste volledige boekjaar', { [T3]: cel(laatsteVol + extraLaatste) });
     if (prognose !== null) s.rij('Prognose (kan alleen verlagen)', { [T3]: cel(prognose) });
     s.rij('Inkomen starter', { [T3]: cel(box1, laagsteF(grenzen.length > 1 ? grenzen : [grenzen[0], grenzen[0]])) }, { stijl: 'resultaat' });
@@ -341,12 +344,14 @@ export function totaalASN(dossier, analyses, ctx, trace) {
     const gemV = rond(((TOT[T[1]] + TOT[T3] + cj.cReal) / (24 + cj.maanden)) * 12);
     box1 = Math.min(gemV, capBox1);
     s.rij(`Gemiddelde met lopend jaar i.p.v. ${T[0]} (werkelijke maanden)`, { [T3]: cel(gemV, `(${g(TOT[T[1]])} + ${g(TOT[T3])} + ${g(cj.cReal)}) / ${24 + cj.maanden} × 12 =`) });
+    s.vanaf('controle');
     s.rij('Maximaal het laatste volledige boekjaar (DGA: loon + resultaat na Vpb)', { [T3]: cel(box1, laagsteF([gemV, capBox1])) }, { stijl: 'resultaat' });
     stappen.push(`Het oudste jaar (${T[0]}) is vervangen door het gerealiseerde resultaat ${C} over ${cj.maanden} maanden.`);
     gem = gemV;
   } else {
     box1 = Math.min(gem, capBox1);
     s.rij('Gemiddeld inkomen in de toetsjaren', { [T3]: cel(gem, lijstF(T.map((y) => TOT[y]), 3)) });
+    s.vanaf('controle');
     s.rij(extraLaatste ? 'Maximaal het laatste jaar (DGA: loon + resultaat na Vpb laatste jaar)' : 'Maximaal het laatste jaar', { [T3]: cel(box1, laagsteF([gem, capBox1])) }, { stijl: 'resultaat' });
   }
   if (cj?.heeft && !vervanging && !starter && cj.cExtr < box1) {
@@ -354,6 +359,7 @@ export function totaalASN(dossier, analyses, ctx, trace) {
   }
 
   // Box 2 (§3.2) en begrenzing op loon + winst na Vpb (of dividend) van het laatste jaar
+  s.vanaf('controle');
   const metBox2 = mee.filter((a) => a.box2 && a.box2.model === 'ASN');
   const box2 = metBox2.reduce((x, a) => x + num(a.box2.totaal), 0);
   const capTotaal = TOT[T3] + dga.reduce((x, a) => {
@@ -372,6 +378,7 @@ export function totaalASN(dossier, analyses, ctx, trace) {
   }
   const d30 = dertigProcent(ld, kader, pers, T, totaal, s, stappen);
   totaal = Math.max(0, rond(d30.bedrag));
+  s.vanaf('samenvatting');
   s.rij('Totaal berekend inkomen', { [T3]: cel(totaal) }, { stijl: 'totaal' });
 
   if (!relevant && T.some((y) => pers[y].voorStartIngevuld)) {
@@ -441,6 +448,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
     richtlijn: `Weging ${wl} (${wegingBron}): (${getalT(gw[0])} × oudste + ${getalT(gw[1])} × middelste + ${getalT(gw[2])} × laatste jaar) / ${somW}, maximaal het laatste jaar en maximaal ${pctT(kader.methode123.maxBoven111)} boven het gewone gemiddelde (B.1.1.2)${maxNHGTekst}. Lopend jaar conform NHG.`,
   });
   rijPerOnderneming(s, mee, jaren, C, ctx.groepsloon);
+  s.vanaf('grondslag');
   persRijen(s, pers, jaren);
   if (T.some((y) => divJaar(y))) s.rij('Dividend (per jaar, max. winst vóór belasting × belang)', Object.fromEntries(T.map((y) => [y, cel(divJaar(y))])));
   const totRij = Object.fromEntries(T.map((y) => [y, cel(TOT[y])]));
@@ -470,6 +478,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
     basis = res;
     starterUit = { ...handStarter, periodeMaanden: handStarter.maanden, maanden: st.maanden, prognose };
     traceStartersmethode(s, T3, handStarter);
+    s.vanaf('controle');
     s.rij('Laagste van startersmethode, laatste jaar en prognose', { [T3]: cel(res, laagsteF(grenzen)) }, { stijl: 'resultaat' });
     stappen.push(startersStap(handStarter));
   } else if (starter) {
@@ -488,6 +497,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
     starterUit = { maanden: st.maanden, factor: sf.factor, gemiddelde: gem, prognose, jaren: jarenIn, startjaarUitgesloten: naJuli && jarenIn.length < T.filter((y) => y >= startY).length };
     s.rij(`Starter: gemiddelde over ${jarenIn.join(', ')}${starterUit.startjaarUitgesloten ? ` (startjaar ${startY} na 1 juli niet meegeteld)` : ''}`, { [T3]: cel(gem, lijstF(jarenIn.map((y) => TOT[y]), jarenIn.length || 1)) });
     s.rij(`× ${pctT(sf.factor)} (${sf.label})`, { [T3]: cel(naFactor) });
+    s.vanaf('controle');
     s.rij('Laagste van starterinkomen, laatste jaar en prognose', { [T3]: cel(res, laagsteF(grenzen)) }, { stijl: 'resultaat' });
     stappen.push(`Starter zonder relevant voorafgaand dienstverband (${Math.floor(st.maanden)} maanden): ${pctT(sf.factor)} van het gemiddelde; de 10%- en 20%-grens gelden niet.`);
     if (prognose === null) meldingen.push({ niveau: 'attentie', tekst: `Knab B.2.3: vraag een prognose op (NBA-standaard 3400) over ${st.maanden < 24 ? 'het lopende en het komende jaar' : 'het lopende jaar'}.` });
@@ -497,6 +507,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
     gem = m.A;
     basis = m.uit;
     s.rij(`Gewogen inkomen ${wl}`, { [T3]: cel(m.W, m.fW) });
+    s.vanaf('controle');
     s.rij(`Gewoon gemiddelde (1-1-1) + ${pctT(kader.methode123.maxBoven111)}`, { [T3]: cel(m.capA, `${lijstF(T.map((y) => TOT[y]), 3)} ${g(m.A)} × ${String(1 + kader.methode123.maxBoven111).replace('.', ',')}`) });
     s.rij(`Basisinkomen: laagste van ${wl}, 1-1-1 + ${pctT(kader.methode123.maxBoven111)} en het laatste jaar`, { [T3]: cel(basis, laagsteF([m.W, m.capA, TOT[T3]])) }, { stijl: 'resultaat' });
     res = basis;
@@ -525,6 +536,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
       stappen.push(`Vervanging toegepast: ${T[0]} is vervangen door het gerealiseerde resultaat ${C} (weegt ${getalT(gw[2])}×).`);
     }
   }
+  s.vanaf('controle');
   if (belet && !belet.fout && belet.maxNa !== null && belet.maxNa !== undefined && res > belet.maxNa) {
     s.rij('Maximaal het inkomen na het belet', { [T3]: cel(belet.maxNa) }, { stijl: 'resultaat' });
     res = belet.maxNa;
@@ -582,6 +594,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
   const d30 = dertigProcent(ld, kader, pers, T, totaal, s, stappen);
   totaal = Math.max(0, rond(d30.bedrag));
   const boxen = begrensBoxen(totaal, box1, dividend + overwinst);
+  s.vanaf('samenvatting');
   s.rij('Box 1 na weging en begrenzing', { [T3]: cel(boxen.box1) });
   s.rij('Box 2 inclusief meegewogen dividend en aanvullende overwinst', { [T3]: cel(boxen.box2) });
   s.rij('Totaal berekend inkomen', { [T3]: cel(totaal) }, { stijl: 'totaal' });
@@ -656,6 +669,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
     richtlijn: 'Economisch inkomen = box 1 + aandeel in de winst na Vpb van vennootschappen met zeggenschap (zonder resultaat deelnemingen) + bestendig dividend uit minderheidsbelangen. Weging 1-2-3, maximaal 10% boven het gemiddelde en maximaal het laatste jaar.',
   });
   rijPerOnderneming(s, mee, jaren, C, ctx.groepsloon);
+  s.vanaf('grondslag');
   persRijen(s, pers, jaren);
   look.forEach((a) => s.rij(`Aandeel winst na Vpb ${a.naam} (belang ${p(ctx.belangVan?.(a.id, T3) ?? a.aandeel)})`, Object.fromEntries(jaren.map((y) => [y, cel(num(a.box2.P[y]))]))));
   minderheid.forEach((m) => s.rij(`Dividend minderheidsbelang ${m.naam}${m.trackrecord ? '' : ' (geen trackrecord: telt niet)'}`, Object.fromEntries(T.map((y) => [y, cel(num(m.perJaar[y]))]))));
@@ -695,6 +709,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
     gem = handStarter.jaarbasis;
     starterUit = { ...handStarter, periodeMaanden: handStarter.maanden, maanden: st.maanden, prognose };
     traceStartersmethode(s, T3, handStarter);
+    s.vanaf('controle');
     s.rij('Laagste van startersmethode, laatste jaar en prognose', { [T3]: cel(basis, laagsteF(grenzen)) }, { stijl: 'resultaat' });
     stappen.push(startersStap(handStarter));
   } else if (starter) {
@@ -709,6 +724,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
     basis = Math.max(0, Math.min(...grenzen));
     starterUit = { maanden: st.maanden, factor: sf.factor, gemiddelde: gem, prognose, jaren: jarenIn };
     s.rij(`Starter: gemiddelde over ${jarenIn.join(', ')} × ${pctT(sf.factor)} (${sf.label})`, { [T3]: cel(rond(gem * sf.factor), `${lijstF(jarenIn.map((y) => E[y]), jarenIn.length || 1)} ${g(gem)} × ${pctT(sf.factor)}`) });
+    s.vanaf('controle');
     s.rij('Laagste van starterinkomen, laatste jaar en prognose', { [T3]: cel(basis, laagsteF(grenzen)) }, { stijl: 'resultaat' });
     if (prognose === null) meldingen.push({ niveau: 'attentie', tekst: 'Optimaal: een starter heeft een prognose nodig (RA/AA of NBA 3400), opgebouwd uit werkvoorraad, contracten en toezeggingen.' });
   } else {
@@ -718,10 +734,12 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
     gem = m.A;
     basis = m.uit;
     s.rij(`Gewogen inkomen ${wlO}`, { [T3]: cel(m.W, m.fW) });
+    s.vanaf('controle');
     s.rij(`Gewoon gemiddelde + ${pctT(kader.methode123?.maxBoven111 ?? 0.10)}`, { [T3]: cel(m.capA, `${lijstF(w, 3)} ${g(m.A)} × ${String(1 + (kader.methode123?.maxBoven111 ?? 0.10)).replace('.', ',')}`) });
     s.rij(`Basis: laagste van ${wlO}, gemiddelde + ${pctT(kader.methode123?.maxBoven111 ?? 0.10)} en het laatste jaar`, { [T3]: cel(basis, laagsteF([m.W, m.capA, w[2]])) }, { stijl: 'resultaat' });
   }
 
+  s.vanaf('controle');
   // Lopend jaar: een lager geëxtrapoleerd inkomen weegt mee naar rato van de lengte van de periode.
   let naC = basis;
   let wegingC = null;
@@ -791,6 +809,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   }
   const d30 = dertigProcent(ld, kader, pers, T, totaal, s, stappen);
   totaal = Math.max(0, rond(d30.bedrag));
+  s.vanaf('samenvatting');
   s.rij('Totaal bestendig inkomen (Optimaal)', { [T3]: cel(totaal) }, { stijl: 'totaal' });
 
   // Uitsplitsing voor de overzichten

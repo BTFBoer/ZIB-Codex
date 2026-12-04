@@ -34,7 +34,7 @@ export function celTekst(c) {
     case 'ratio': return fmt.ratio(c.w);
     case 'pct': return fmt.pct(c.w);
     case 'tekst': return String(c.w);
-    case 'eur': return fmt.eur(c.w);
+    case 'eur': return fmt.eur(c.w, Number.isInteger(c.w) ? 0 : 2);
     default: return fmt.getal(c.w);
   }
 }

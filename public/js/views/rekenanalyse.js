@@ -1,5 +1,8 @@
 import { BELEID_PER_ID } from '../engine/beleid.js';
-import { rekenGrondslagVoorKader } from '../engine/reken-grondslag.js';
+import { bereken, vergelijkDossierVoorKader } from '../engine/index.js';
+import { renderInkomenTabel } from './rekenuitkomst.js';
+import { renderDossierVaststelling } from './rekenvaststelling.js';
+import { rekenGrondslag } from '../engine/reken-grondslag.js';
 import { esc, fmt } from '../util.js';
 import { beleidInvoer } from './beleid.js';
 import { kerninvoerPad } from './kerninvoer.js';
@@ -51,26 +54,6 @@ function invoerLink(d, punt) {
   return labels[tab] ? `<a href="${esc(kerninvoerPad(d, tab, punt.ondId, punt.bind || punt.pad))}">${labels[tab]}</a>` : '';
 }
 
-function uitkomstTabel(r) {
-  const u = r.uitkomst;
-  const berekening = u.rekenuitkomst;
-  const rijen = [
-    [berekening.boxBron ? `Box 1 · ${berekening.boxBron}` : 'Box 1 na toetsing', berekening.box1],
-    [berekening.boxBron ? `Box 2 · ${berekening.boxBron}` : 'Box 2 na toetsing', berekening.box2],
-    ['Berekend toetsinkomen', berekening.bedrag],
-  ];
-  if (u.bewijs) {
-    rijen.push(['Bedrag op de inkomensverklaring', u.bewijs.bedrag]);
-    if (Number.isFinite(u.vastgesteld) && u.vastgesteld !== u.bewijs.bedrag) rijen.push(['Verklaring na toetsing', u.vastgesteld]);
-  }
-  const overzicht = tabel('Bedragen en uitkomst', ['Uitkomst', 'Per jaar'], rijen.map(([label, waarde]) => {
-    const afwijzing = r.status === 'niet_akkoord' && Number.isFinite(waarde) && label === 'Berekend toetsinkomen';
-    const cel = afwijzing ? `<td class="num"><del>${esc(toonWaarde(waarde, 'eur'))}</del><span class="sr"> · Niet akkoord</span></td>` : waardecel(waarde, 'eur');
-    return `<tr><th scope="row">${esc(label)}</th>${cel}</tr>`;
-  }));
-  return overzicht + [berekening.toelichting, berekening.verdeling].filter(Boolean).map(uitleg).join('');
-}
-
 function groepeer(rijen, sleutel) {
   const groepen = new Map();
   for (const rij of rijen) {
@@ -81,7 +64,8 @@ function groepeer(rijen, sleutel) {
   return groepen;
 }
 
-export function renderRekenAnalyseDetail(d, r, beleid = '') {
+export function renderRekenAnalyseDetail(d, r, beleid = '', ikv = vergelijkDossierVoorKader(d, r.kader), uitkomst = bereken(ikv)) {
+  const prefix = `analyse-${d.id}-${r.kader}`;
   const parameters = r.parameters.map((p) => `<tr><th scope="row">${esc(p.label)}</th>${waardecel(p.waarde, p.type)}<td>${esc(p.toelichting || '')}</td></tr>`);
   const jaren = r.perJaar.map((j) => `<tr><th scope="row">${esc(j.jaar)}${j.controlejaar ? ' · controlejaar' : ''}</th>${waardecel(j.waarde, j.type)}</tr>`);
   const bron = bronLink(r.bron);
@@ -94,8 +78,9 @@ export function renderRekenAnalyseDetail(d, r, beleid = '') {
   const regels = [...r.regels, ...r.aannames];
   return `<div class="reken-analyse-detail">
     <div class="reken-analyse-detailkop"><div><h4>Rekenwaarden en onderbouwing</h4><p class="reken-neutraal">${esc(r.methodeLabel)} · Peildatum ${esc(fmt.datum(r.peildatum))}${r.jaren.length ? ` · Jaren ${esc(r.jaren.join(', '))}` : ''}</p></div>${beleid ? `<button type="button" class="knop sec klein reken-analyse-herbereken" data-actie="dossier-berekenen">Opnieuw berekenen</button>` : ''}</div>
-    ${uitkomstTabel(r)}
-    ${r.uitkomst.bewijs ? `<p class="reken-neutraal">Bewijsstuk ${esc(r.uitkomst.bewijs.opsteller)} · ${esc(fmt.datum(r.uitkomst.bewijs.datum))}${r.uitkomst.bewijs.geldigTot ? ` · geldig t/m ${esc(fmt.datum(r.uitkomst.bewijs.geldigTot))}` : ''}</p>` : ''}
+    <section class="reken-paneel uitkomsten"><h3>Inkomen per onderneming</h3>${renderInkomenTabel(ikv, uitkomst, { links: false })}</section>
+    ${renderDossierVaststelling(ikv, uitkomst, prefix)}
+    ${r.uitkomst.bewijs?.geldigTot ? `<p class="reken-neutraal">Bewijsstuk ${esc(r.uitkomst.bewijs.opsteller)} · ${esc(fmt.datum(r.uitkomst.bewijs.datum))}${r.uitkomst.bewijs.geldigTot ? ` · geldig t/m ${esc(fmt.datum(r.uitkomst.bewijs.geldigTot))}` : ''}</p>` : ''}
     <p class="reken-analyse-bron">${bron} <a href="#/toetskaders/${encodeURIComponent(r.kader)}">Regels van dit toetskader</a></p>
     ${beleid}
     ${ontbreekt.length ? uitklap(`Ontbrekende invoer (${ontbreekt.length})`, tabel('Ontbrekende invoer', ['Veld', 'Jaar', 'Onderbouwing nodig', 'Invoer'], ontbreekt)) : ''}
@@ -134,10 +119,12 @@ function openAnalyse(d, knop, { onthouden = true } = {}) {
     inhoud.innerHTML = `<div class="reken-analyse-detail">${uitleg('De keuzes zijn gewijzigd. Bereken opnieuw om de rekenwaarden te vernieuwen.')}<button type="button" class="knop sec klein" data-actie="dossier-berekenen">Opnieuw berekenen</button></div>`;
   } else if (!inhoud.querySelector('.reken-analyse-detail')) {
     try {
-      const detail = rekenGrondslagVoorKader(d, id);
+      const ikv = vergelijkDossierVoorKader(d, id);
+      const uitkomst = bereken(ikv);
+      const detail = rekenGrondslag(ikv, uitkomst);
       const profiel = BELEID_PER_ID[id];
       const invoer = profiel ? beleidInvoer(d, { kaderCfg: { beleid: profiel }, beleid: { methode: detail.methode, versie: detail.bron.versie, bronUrl: detail.bron.url } }, { analyse: true }) : extraKeuzes(d, id, detail);
-      inhoud.innerHTML = renderRekenAnalyseDetail(d, detail, invoer);
+      inhoud.innerHTML = renderRekenAnalyseDetail(d, detail, invoer, ikv, uitkomst);
     } catch (error) {
       inhoud.textContent = `De rekenwaarden zijn niet beschikbaar. ${error?.message || ''}`;
     }

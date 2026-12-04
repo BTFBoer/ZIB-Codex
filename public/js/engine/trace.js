@@ -20,17 +20,19 @@ export class Trace {
       rijen: [],
     };
     this.secties.push(s);
+    let fase = opties.fase;
     const api = {
+      vanaf(rekenfase) { fase = rekenfase; return api; },
       rij(label, cellen = {}, extra = {}) {
-        s.rijen.push({ label, cellen, ...extra });
+        s.rijen.push({ fase, label, cellen, ...extra });
         return api;
       },
       kop(label) {
-        s.rijen.push({ label, kop: true, cellen: {} });
+        s.rijen.push({ fase, label, kop: true, cellen: {} });
         return api;
       },
       tekst(label, tekst, extra = {}) {
-        s.rijen.push({ label, tekst, cellen: {}, ...extra });
+        s.rijen.push({ fase, label, tekst, cellen: {}, ...extra });
         return api;
       },
       sectie: s,
@@ -63,3 +65,7 @@ export function laagsteF(waarden) {
   if (waarden.length === 2) return `Laagste van ${g(waarden[0])} en ${g(waarden[1])} =`;
   return `Laagste van ${waarden.slice(0, -1).map(g).join(', ')} en ${g(waarden[waarden.length - 1])} =`;
 }
+
+// Dezelfde post kan in het dossier en in de rapportage worden getoond. De fase scheidt de jaargrondslag van de toetsing.
+export const beleidsstap = (label, formule, waarde) => ({ label, formule, waarde, fase: 'grondslag' });
+export const beleidscontrole = (label, formule, waarde) => ({ label, formule, waarde, fase: 'controle' });

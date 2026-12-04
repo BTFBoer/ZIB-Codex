@@ -565,8 +565,10 @@ function standaardOefenbron(id) {
 // oorspronkelijke invoer met alleen de actuele standaardnotitie herkenbaar.
 const historischeOefenbronnen = {
   dos_demo_renewi: ['731c38cf521504f3a57a649604d008f9f22b92d2717323d067485cd5b68402b9'],
+  dos_demo_praktijk_minderheid: ['aab4ef0f3b9a7321dd9819983ea57bc79a9987bf6464504989f306a51ce8a2fe'],
   dos_demo_praktijk_ez: ['682e14cc51aec873d3e93e6c3a9c6fb5adc663ba72a42766c5682ca5f6519556'],
-  dos_demo_praktijk_nul: ['8014e3d0ff156bef800563ae47c7ea3e430a57871d2611e5613af7938f5e1399'],
+  dos_demo_praktijk_nul: ['8014e3d0ff156bef800563ae47c7ea3e430a57871d2611e5613af7938f5e1399', '4677b538758e3edb47bb9498359205fcc323062478d89f191bf8c4240e4ea6a6'],
+  dos_demo_praktijk_onvolledig: ['f8da998a40aab0742ce106ab02cf6829197c631e3782fcb7dd7a20855e9ab9a1'],
   dos_demo_bijzonder_inbreng: ['ce9fc8b3ba4def9bc50c884a6c574b4208594a924a24a6cece424b7b1bdaafdc', '7177661cfc41758078240206ee0cf761ef7a5f1095ba3a2b8bd4197c4d93a58a'],
   dos_demo_bijzonder_verkoop: ['0b253f07ff676305a3ae85313ac6bded4313081a2b122cdcf8cc0e7c0c50a836'],
   'dos_demo_bijzonder_gebroken-boekjaar': ['1ee9237f48530d8f04c7d6f71b6a37d667a2024101016e55d4dd3607d4a23ff1', '2bf9bbc51d8967bdee58206ed2bc64d350388fa41f4dd0156120df0adb3798f8', '869cebbbb9a36967a53bc6b777efdc64a0c50deb34306bb485b9d9c1c2b498fe'],

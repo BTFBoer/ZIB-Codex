@@ -207,6 +207,7 @@ export function vwStaat({ vwNu, vwV, totNu, totV, koppen, ez, land, salarisLabel
   rijen.push({ t: 'kop', label: 'Bedrijfslasten' });
   const kosten = blokItems([
     ['lonen', 'Lonen en salarissen personeel'], ['salarisDGA', salarisLabel || 'Salaris bestuurder'], ['socialeLasten', 'Sociale lasten'], ['pensioenlasten', 'Pensioenlasten'],
+    ['overigePersoneelskosten', 'Overige of ongespecificeerde personeelskosten'],
     [(x) => n(x.afschrijvingIVA) + n(x.afschrijvingMVA), 'Afschrijvingen op vaste activa'], ['huisvesting', 'Huisvestingskosten'], ['autokosten', 'Auto- en transportkosten'],
     ['verkoopkosten', 'Verkoopkosten'], ['kantoorkosten', 'Kantoorkosten'], ['algemeneKosten', 'Algemene kosten'], ['overigeKosten', 'Overige bedrijfskosten'],
   ], vwNu, vwV, nKol, { totaalLabel: 'Som der bedrijfslasten' });
@@ -901,7 +902,8 @@ function toelichtingVW(ctx) {
     const d = Math.round(((n(vw.omzet) - n(vwV.omzet)) / n(vwV.omzet)) * 1000) / 10;
     delen.push(alinea(`De netto-omzet is ${d >= 0 ? 'gestegen' : 'gedaald'} met ${String(Math.abs(d)).replace('.', ',')}% ten opzichte van het vorige boekjaar.`));
   }
-  const pers = vwPostTabel([['lonen', 'Lonen en salarissen personeel'], ['salarisDGA', ctx.salarisLabel], ['socialeLasten', 'Sociale lasten'], ['pensioenlasten', 'Pensioenlasten']], vw, vwV, per.vwDetail, vorig?.vwDetail, koppen, 'Totaal personeelskosten');
+  const pers = vwPostTabel([['lonen', 'Lonen en salarissen personeel'], ['salarisDGA', ctx.salarisLabel], ['socialeLasten', 'Sociale lasten'], ['pensioenlasten', 'Pensioenlasten'],
+    ['overigePersoneelskosten', 'Overige of ongespecificeerde personeelskosten']], vw, vwV, per.vwDetail, vorig?.vwDetail, koppen, 'Totaal personeelskosten');
   if (pers) {
     k('Personeelskosten');
     delen.push(pers);

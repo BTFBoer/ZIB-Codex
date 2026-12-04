@@ -1,7 +1,8 @@
+import { beleidsstap as stap, beleidscontrole } from './trace.js';
 import { addMonthsISO, days360, eindeBoekjaren, parseISO } from './periods.js';
 import { fmt, gemiddelde, isIngevuld, num, rond } from '../util.js';
 import { metOpstellers, nhgOpstellers, opstellersPerRoute } from './policy-opstellers.js';
-import { nhgInkomenBeschikbaar } from './financieel.js';
+import { nhgInkomenBeschikbaar, rowBronpunt, uitsluitendRow } from './financieel.js';
 import { ondernemersduur } from './ondernemersduur.js';
 
 const RABO_BELEID = 'https://media.rabobank.com/asset/8459b3ed-b9e7-4823-8025-b64fcb3f2a56/Acceptatiebeleid-Rabobank-november-2026.pdf';
@@ -13,7 +14,6 @@ const NIBC_WERKINSTRUCTIE = 'https://nibc.nl/media/pidhezud/werkinstructie_toets
 const IKV_RABO = { categorie: 'ikv', naam: 'Inkomensverklaring of nulverklaring', wanneer: 'Rabobank of een geaccepteerde rekenexpert volgens het aanvraagkanaal', geldigheid: '6 maanden' };
 const IKV_NIBC = { categorie: 'ikv', naam: 'Inkomensverklaring van een geaccrediteerde rekenexpert', wanneer: 'Bij inkomen uit onderneming' };
 
-const stap = (label, formule, waarde) => ({ label, formule, waarde });
 const melding = (tekst, status = 'attentie') => ({ status, tekst });
 const geldigBedrag = (x) => isIngevuld(x) && Number.isFinite(Number(x));
 const euro = (x) => fmt.eur(x);
@@ -81,7 +81,7 @@ function berekenRabo({ dossier, analyses, ctx, nhg, invoer }) {
     const gemiddeld = gemiddelde(reeks);
     const bedrag = Math.max(0, rond(Math.min(gemiddeld, reeks[2])));
     stappen.push(stap('Gemiddeld resultaat uit overige werkzaamheden', gemiddeldeFormule(reeks), rond(gemiddeld)));
-    stappen.push(stap('ROW, maximaal het laatste kalenderjaar', laagste([gemiddeld, reeks[2]]), bedrag));
+    stappen.push(beleidscontrole('ROW, maximaal het laatste kalenderjaar', laagste([gemiddeld, reeks[2]]), bedrag));
     return { ...resultaat, bedrag, box1: bedrag, box2: 0, perJaar: Object.fromEntries(jaren.map((jaar, i) => [jaar, reeks[i]])) };
   }
 
@@ -120,7 +120,7 @@ function berekenRabo({ dossier, analyses, ctx, nhg, invoer }) {
       checks.push(melding('Controleer de AOW-datum voordat dividend wordt meegeteld.'));
       return { ...resultaat, geenReferentie: true };
     }
-    if (invoer.raboDividend && naAow) stappen.push(stap('Dividend na ingangsdatum AOW', 'Dividend bij maximaal 25% belang telt tot de AOW-datum.', 0));
+    if (invoer.raboDividend && naAow) stappen.push(beleidscontrole('Dividend na ingangsdatum AOW', 'Dividend bij maximaal 25% belang telt tot de AOW-datum.', 0));
     if (invoer.raboDividend === true && !naAow) {
       resultaat.documenten.push(
         { categorie: 'dividendbeleid', naam: 'Aandeelhoudersverslag met dividendbeleid', wanneer: 'Bij meetellen van dividend' },
@@ -138,10 +138,10 @@ function berekenRabo({ dossier, analyses, ctx, nhg, invoer }) {
       }
       dividend = reeks.every((x) => x > 0) ? rond(Math.min(...reeks)) : 0;
       perJaar = Object.fromEntries(T.map((jaar, i) => [jaar, reeks[i]]));
-      stappen.push(stap('Meetellend bruto dividend', laagste(reeks), dividend));
+      stappen.push(beleidscontrole('Meetellend bruto dividend', laagste(reeks), dividend));
     }
     const bedrag = rond(Number(loon) + dividend);
-    stappen.push(stap('Totaal volgens de loondienstroute', `${euro(Number(loon))} + ${euro(dividend)}`, bedrag));
+    stappen.push(beleidscontrole('Totaal volgens de loondienstroute', `${euro(Number(loon))} + ${euro(dividend)}`, bedrag));
     return { ...resultaat, bedrag, box1: bedrag - dividend, box2: dividend,
       box2Posten: perJaar ? [{ id: bedrijven[0].id, label: 'Dividend', perJaar, bedrag: dividend }] : [] };
   }
@@ -156,6 +156,16 @@ function berekenRabo({ dossier, analyses, ctx, nhg, invoer }) {
   }
   if (!bedrijven.length) return resultaat;
   if (bedrijven.some((a) => !['EZ', 'VOF', 'MTS', 'CV'].includes(a.rechtsvorm))) return { ...resultaat, vergelijkOpNhg: true };
+  for (const a of bedrijven) {
+    for (const jaar of T) {
+      const j = a.jaren[jaar];
+      if (j?.actief && j.meegeteld !== false && uitsluitendRow(j.ibOnd)) {
+        const punt = rowBronpunt(a, jaar);
+        checks.push({ ...melding(punt.tekst), rekeninvoer: true, bronpunt: punt.key });
+      }
+    }
+  }
+  if (checks.some((c) => c.rekeninvoer)) return resultaat;
   if (bedrijven.some((a) => !volledigeJaren(a, T))) {
     const duur = ctx.persoonlijkeDuur || ondernemersduur(ctx.dossierMetHistorie || dossier, ctx.datum);
     const korteHistorie = duur.start > `${T[0]}-01-01`;
@@ -201,7 +211,7 @@ function basisNIBC(nhg, kortZelfstandig, metNhg) {
   const stappen = [];
   if (Number.isFinite(bedrag)) stappen.push(stap('Inkomen volgens NHG-basis', 'NHG Toetskaders IKV', bedrag));
   if (externFactor < 1 && Number.isFinite(bedrag)) {
-    stappen.push(stap('NIBC-afslag voor kort-zelfstandigen', `${euro(bedrag)} × 90%`, rond(bedrag * externFactor)));
+    stappen.push(beleidscontrole('NIBC-afslag voor kort-zelfstandigen', `${euro(bedrag)} × 90%`, rond(bedrag * externFactor)));
   }
   return {
     bedrag: Number.isFinite(bedrag) ? rond(bedrag * externFactor) : null,
@@ -293,7 +303,7 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
     }
     if (begrensd) {
       basis.maximumOndernemersinkomen = Math.floor(Number(ld.loonJaar) * 30 + 1e-8) / 100;
-      stappen.push(stap('Maximum ondernemingsinkomen naast loondienst', `${euro(ld.loonJaar)} werkelijk jaarloon × 30%`, basis.maximumOndernemersinkomen));
+      stappen.push(beleidscontrole('Maximum ondernemingsinkomen naast loondienst', `${euro(ld.loonJaar)} werkelijk jaarloon × 30%`, basis.maximumOndernemersinkomen));
     }
   }
   if (!persoon.start) {
@@ -361,7 +371,7 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
       checks.push(melding(reden));
       return { ...extra, bedrag: null, bewijsVoorwaardeFout: reden };
     }
-    stappen.push(stap('Individuele NIBC-beoordeling', 'Akkoord van de Hypotheekdesk op de onderbouwde ratioafwijking is geregistreerd.', null));
+    stappen.push(beleidscontrole('Individuele NIBC-beoordeling', 'Akkoord van de Hypotheekdesk op de onderbouwde ratioafwijking is geregistreerd.', null));
     return { ...extra, bedrag: null };
   }
   if (methode !== 'gewogen' && methode !== 'bijtelling') return basis;
@@ -402,11 +412,11 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
   if (controleVolledig && gewichten && C === (nhg?.jaarNu ?? ctx.jaarNu)) {
     const real = bedrijven.reduce((som, a) => som + num(a.jaren[C]?.inkomen?.totaal), 0);
     grensBox1 = Math.max(winstLaatste, real);
-    stappen.push(stap('Plafond op basis van gerealiseerde cijfers', `Hoogste van ${euro(winstLaatste)} en ${euro(real)}; controlejaar zonder extrapolatie`, rond(grensBox1)));
+    stappen.push(beleidscontrole('Plafond op basis van gerealiseerde cijfers', `Hoogste van ${euro(winstLaatste)} en ${euro(real)}; controlejaar zonder extrapolatie`, rond(grensBox1)));
   } else if (controleVolledig && !gewichten && Number.isFinite(nhg.inkomen?.controleExtr)) {
     const extra = bedrijven.reduce((som, a) => som + ruimteBijtelling(a, C, T[2]) * num(a.jaren[C]?.factor), 0);
     grensBox1 = Math.min(winstLaatste, nhg.inkomen.controleExtr + extra);
-    stappen.push(stap('Verlagende controlejaargrens', laagste([winstLaatste, nhg.inkomen.controleExtr + extra]), rond(grensBox1)));
+    stappen.push(beleidscontrole('Verlagende controlejaargrens', laagste([winstLaatste, nhg.inkomen.controleExtr + extra]), rond(grensBox1)));
   }
 
   let box1 = Math.max(0, Math.min(gemiddeld, grensBox1));
@@ -414,16 +424,16 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
   if (Number.isFinite(maxBijLoon)) {
     const loonGrens = maxBijLoon + gemiddelde(T.map(persoonlijk));
     box1 = Math.min(box1, loonGrens);
-    stappen.push(stap('Plafond bij loondienst naast ondernemerschap', 'NHG-inkomenstoets bij ≥80% loondienst', rond(loonGrens)));
+    stappen.push(beleidscontrole('Plafond bij loondienst naast ondernemerschap', 'NHG-inkomenstoets bij ≥80% loondienst', rond(loonGrens)));
   }
   const box2 = gewichten ? bedrijven.reduce((som, a) => som + gewogenBox2(a, T), 0) : num(nhg.inkomen?.box2);
   const voorPlafond = box1 + box2;
   const plafond = Math.max(0, Math.floor(nhg.toetsinkomen * 1.2 + Number.EPSILON));
-  stappen.push(stap('Box 1 na begrenzing', laagste([gemiddeld, grensBox1]), rond(box1)));
-  if (box2 > 0) stappen.push(stap('Box 2 volgens NHG-uitkeringstoets', gewichten ? '1-2-3 op dividend en overwinst' : 'NHG zonder wijziging van box 2', box2));
-  stappen.push(stap('Maximum van 120% van de NHG-basis', `${euro(nhg.toetsinkomen)} × 120%`, plafond));
+  stappen.push(beleidscontrole('Box 1 na begrenzing', laagste([gemiddeld, grensBox1]), rond(box1)));
+  if (box2 > 0) stappen.push(beleidscontrole('Box 2 volgens NHG-uitkeringstoets', gewichten ? '1-2-3 op dividend en overwinst' : 'NHG zonder wijziging van box 2', box2));
+  stappen.push(beleidscontrole('Maximum van 120% van de NHG-basis', `${euro(nhg.toetsinkomen)} × 120%`, plafond));
   const bedrag = Math.max(0, Math.min(rond(voorPlafond), plafond));
-  stappen.push(stap('Indicatief inkomen volgens NIBC', laagste([voorPlafond, plafond]), bedrag));
+  stappen.push(beleidscontrole('Indicatief inkomen volgens NIBC', laagste([voorPlafond, plafond]), bedrag));
   if (gewichten && Math.abs(voorPlafond - nhg.toetsinkomen) > 0.2 * nhg.toetsinkomen) {
     const reden = 'De 1-2-3-uitkomst wijkt meer dan 20% af van NHG. Leg het dossier voor aan de NIBC Hypotheekdesk.';
     checks.push(melding(reden));

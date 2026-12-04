@@ -152,6 +152,8 @@
 .bronblad-balk { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-block: 10px; border-top: 1px solid var(--lijn-zacht); }
 .bron-type { display: inline-flex; align-items: center; gap: 5px; color: var(--accenttekst); font-size: .85rem; font-weight: 650; }
 .bronblad .rooster input.bedrag { min-height: 30px; border-color: var(--lijn); }
+.bronblad .ib-boxkop th:first-child { padding: 8px 12px; text-align: left; background: var(--groen-donker); color: white; }
+.bronblad .rooster[aria-label="IB-aangifte"] th[scope="row"] { text-align: left; font-weight: 400; }
 .bronblad .rooster :is(input, select):focus-visible, .kern-tabel :is(input, select):focus-visible, .dossier-schil :is(select, summary, .scroll):focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
 .bronblad .rooster tbody tr:focus-within > :first-child { box-shadow: inset 3px 0 var(--teal); }
 .jaarperiode-veld { display: grid; gap: 1px; color: var(--grijs); font-size: .72rem; font-weight: 500; text-align: left; }

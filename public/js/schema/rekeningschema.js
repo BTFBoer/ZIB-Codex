@@ -98,7 +98,7 @@ const POSTEN = {
   },
   vw: {
     omzet: 'O', overigeOpbrengsten: 'O', financieleBaten: 'O', bijzondereBaten: 'O',
-    inkoopwaarde: 'K', lonen: 'K', socialeLasten: 'K', pensioenlasten: 'K', afschrijvingIVA: 'K', afschrijvingMVA: 'K',
+    inkoopwaarde: 'K', lonen: 'K', socialeLasten: 'K', pensioenlasten: 'K', overigePersoneelskosten: 'K', afschrijvingIVA: 'K', afschrijvingMVA: 'K',
     huisvesting: 'K', autokosten: 'K', verkoopkosten: 'K', kantoorkosten: 'K', algemeneKosten: 'K', overigeKosten: 'K',
     financieleLasten: 'K', bijzondereLasten: 'K', vpb: 'K',
   },

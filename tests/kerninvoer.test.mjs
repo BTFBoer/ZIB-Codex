@@ -2,9 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { leesKerncijfers, leesKernbedrag } from '../public/js/schema/kernimport.js';
 import { beleidsvoorbeeldVoor } from '../public/js/data/demo.js';
+import { praktijkRecords } from '../public/js/data/demo-praktijk.js';
 import { bereken } from '../public/js/engine/index.js';
 import { renderDossier } from '../public/js/views/dossier.js';
 import { heeftControleperiode } from '../public/js/views/kerninvoer.js';
+
+test('De IB-aangifte groepeert de invoer per box, ook bij meerdere ondernemingen en bij filtering', () => {
+  const d = praktijkRecords().find((d) => d.nummer === 'ZIB-2026-0134');
+  const r = bereken(d);
+  const ib = (ond) => renderDossier(d, 'ib', ond, r).split('aria-label="IB-aangifte"><thead>')[1].split('</table>')[0];
+  for (const weergave of ['viiz', 'bzi']) {
+    d.weergave = weergave;
+    const blokken = ib().split('class="ib-boxkop"').slice(1);
+    assert.equal(blokken.length, 3);
+    const [werk, belang, vermogen] = blokken;
+    const velden = (html) => Array.from(html.matchAll(/data-bind="ib\.2023\.([^"]+)"/g), (m) => m[1]);
+    assert.deepEqual(new Set(velden(werk)), new Set(['dgaGezamenlijk.loon', 'dgaGezamenlijk.bijtelling',
+      'dgaGezamenlijk.van', 'dgaGezamenlijk.tot', 'perOnd.ond_prk_praktijkplein.loon', 'perOnd.ond_prk_praktijkplein.voorbeloning',
+      'perOnd.ond_prk_praktijkplein.bijtelling', 'perOnd.ond_prk_kuiper.sfw', 'perOnd.ond_prk_kuiper.bijtelling',
+      'voorStart', 'naast', 'uitkeringen', 'row']));
+    assert.deepEqual(velden(belang), ['perOnd.ond_prk_praktijkplein.dividend']);
+    assert.deepEqual(velden(vermogen), ['box3']);
+    assert.equal(ib('ond_prk_kuiper').includes('Box 2 ·'), false);
+    assert.ok(ib('ond_prk_praktijkplein').includes('Box 2 ·'));
+    assert.ok(!ib('ond_prk_praktijkplein').includes('perOnd.ond_prk_kuiper.'));
+  }
+});
 
 test('Excel-invoer volgt de post en het jaar; alleen echte cijfers, inclusief nul, worden overgenomen', () => {
   const velden = [2024, 2025].map((jaar) => ({ post: 'Saldo fiscale winst', jaar, bind: `ib.${jaar}.perOnd.ond.sfw` }));

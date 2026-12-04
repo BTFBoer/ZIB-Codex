@@ -4,7 +4,8 @@ import { praktijkRecords } from '../public/js/data/demo-praktijk.js';
 import { renewiRecords } from '../public/js/data/demo-renewi.js';
 import { migreerLokaleOefenbronnen } from '../public/js/data/demo.js';
 import { balansTotalen, vwTotalen } from '../public/js/engine/financieel.js';
-import { bereken, vergelijkDossierVoorKader } from '../public/js/engine/index.js';
+import { bereken, vergelijkDossierVoorKader, vergelijkKaders } from '../public/js/engine/index.js';
+import { renderBronspecificaties } from '../public/js/views/broncontrole.js';
 
 // Oorspronkelijke jaartotalen in de geanonimiseerde oefenschaal.
 const historie = [
@@ -31,7 +32,7 @@ test('Terpstra: de broninvoer sluit elk verslagjaar aan op de bestaande oefentot
   assert.equal(d.ib[2024], undefined);
 });
 
-function eerdereVersie(standaard) {
+function eerdereVersie(standaard, metLoon = false) {
   const d = structuredClone(standaard);
   d.broncontrole.controlepunten.pop();
   if (d.nummer === 'ZIB-2026-0132') {
@@ -44,7 +45,19 @@ function eerdereVersie(standaard) {
       if (d.ib[jaar]) delete d.ib[jaar].box3;
     }
     delete d.ib[2021].voorStart;
-  } else delete d.ib[2023].naast;
+  } else {
+    delete d.broncontrole.specificaties;
+    if (d.nummer === 'ZIB-2026-0133') {
+      delete d.ondernemingen[0].jaren[2024];
+      delete d.ib[2023].perOnd;
+      if (metLoon) {
+        d.broncontrole.controlepunten[d.broncontrole.controlepunten.length - 1] = 'Het uitgebreide nulrapport p. 23 specificeert het loon naast de onderneming en het resultaat uit overige werkzaamheden per kalenderjaar.';
+      } else {
+        d.broncontrole.controlepunten.pop();
+        delete d.ib[2023].naast;
+      }
+    }
+  }
   return { ...d, version: 1, updated_at: d.gewijzigd };
 }
 
@@ -67,9 +80,11 @@ test('Renewi: het in de oefenaanvraag vastgelegde 100%-belang neemt werkelijk on
   }
 });
 
-test('De oorspronkelijke lokale Terpstra- en Wolters-dossiers ontvangen de bronaanvulling eenmalig', async () => {
-  for (const standaard of praktijkRecords().filter(d => ['ZIB-2026-0132', 'ZIB-2026-0133'].includes(d.nummer))) {
-    const origineel = eerdereVersie(standaard);
+test('Alle oorspronkelijke versies van Terpstra, Wolters en Praktijkplein ontvangen de bronaanvulling eenmalig', async () => {
+  const dossiers = praktijkRecords();
+  for (const [nummer, metLoon] of [['0132'], ['0133'], ['0133', true], ['0134']]) {
+    const standaard = dossiers.find(d => d.nummer.endsWith(nummer));
+    const origineel = eerdereVersie(standaard, metLoon);
     const aangepast = structuredClone(origineel);
     aangepast.notities.conclusie = 'Eigen analyse';
     const verwacht = structuredClone(aangepast);
@@ -79,7 +94,32 @@ test('De oorspronkelijke lokale Terpstra- en Wolters-dossiers ontvangen de brona
     await migreerLokaleOefenbronnen(aangepast);
     assert.deepEqual(aangepast, verwacht);
   }
-  const nul = praktijkRecords().find(d => d.nummer === 'ZIB-2026-0133');
-  assert.equal(nul.ib[2023].naast, 64902);
-  assert.deepEqual(nul.ondernemingen.map(o => o.jaren), [{}, {}]);
+});
+
+test('Wolters: de specificatie verklaart ROW per periode en genereert geen tweede jaarresultaat', () => {
+  const d = praktijkRecords().find(x => x.nummer === 'ZIB-2026-0133');
+  const [styling, vof] = d.ondernemingen;
+  assert.deepEqual(d.ib[2023].perOnd[styling.id], { uitsluitendRow: true });
+  assert.deepEqual([d.ib[2023].naast, d.ib[2023].row, d.ib[2024].row], [64902, 440 - 3054, 296]);
+  assert.deepEqual(styling.jaren, { 2024: { status: 'tussentijds', van: '2024-01-01', tot: '2024-05-31' } });
+  assert.deepEqual(vof.jaren, {});
+  assert.match(renderBronspecificaties(d, 'ib'), /1 januari t\/m 31 mei 2024/);
+  assert.match(renderBronspecificaties(d, 'vw', vof.id), /Eerste kwartaal 2024/);
+  assert.match(renderBronspecificaties(d, 'ib', vof.id), /1 januari t\/m 31 mei 2024/);
+});
+
+test('Praktijkplein: de gespecificeerde schulden ondersteunen alleen de betreffende balansposten', () => {
+  const d = praktijkRecords().find(x => x.nummer === 'ZIB-2026-0134');
+  const [bv, ez] = d.ondernemingen;
+  const passiva = id => d.broncontrole.specificaties.find(s => s.tab === 'balans' && s.ondId === id).posten;
+  assert.deepEqual(passiva(ez.id).map(p => p.bedrag), [32074, 36232, 43846, 51454]);
+  const bvBedrag = jaar => passiva(bv.id).filter(p => p.periode.endsWith(jaar)).reduce((t, p) => t + p.bedrag, 0);
+  assert.equal(bvBedrag('2022'), 20064);
+  assert.equal(bvBedrag('2023'), 160254);
+  assert.match(renderBronspecificaties(d, 'balans', ez.id), /Schuld omzetbelasting/);
+  assert.doesNotMatch(renderBronspecificaties(d, 'balans', ez.id), /Vennootschapsbelasting/);
+  assert.deepEqual(d.ondernemingen.map(o => o.jaren), [{}, { 2023: {} }]);
+  const uitkomsten = vergelijkKaders({ ...d, soort: 'ANALYSE' });
+  assert.equal(uitkomsten.length, 20);
+  assert.ok(uitkomsten.every(u => u.rekenuitkomst.bedrag === null));
 });

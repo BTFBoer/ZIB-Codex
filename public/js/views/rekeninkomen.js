@@ -25,7 +25,7 @@ const stap = (naam, berekening, bedrag, stijl = '') => ({ naam, berekening, bedr
 
 /** Heeft de onderneming in dit jaar inkomen voor box 1 (DGA-loon of winst)? */
 function heeftInkomen(a, j) {
-  if (!j?.actief) return false;
+  if (!j?.actief || j.inkomen?.bron === 'ROW') return false;
   if (a.soort === 'VPB') return isIngevuld(j.ibOnd?.loon) || isIngevuld(j.vwRuw?.salarisDGA);
   return isIngevuld(j.ibOnd?.sfw) || !!j.heeftResultaatinvoer;
 }

@@ -11,7 +11,7 @@ import { fmt } from '../public/js/util.js';
 const getijwerk = (kader) => vergelijkDossierVoorKader(concernRecords().find((d) => d.id.endsWith('getijwerk')), kader);
 const beheer = 'ond_weide_beheer';
 const componenten = (html, id) => [...html.matchAll(/<tr class="reken-box2-post" data-box2-onderneming="([^"]+)">([\s\S]*?)<\/tr>/g)]
-  .filter((m) => m[1] === id).map((m) => ({ label: m[2].match(/scope="row">([^<]+)/)[1], cellen: [...m[2].matchAll(/<td class="num">([^<]+)<\/td>/g)].map((c) => c[1]) }));
+  .filter((m) => m[1] === id).map((m) => ({ label: m[2].match(/scope="row">([^<]+)/)[1], cellen: [...m[2].matchAll(/<td[^>]* class="num">([^<]+)<\/td>/g)].map((c) => c[1]) }));
 const bedragen = (...waarden) => waarden.map((v) => fmt.eur(v));
 const regel = (html, tekst) => html.split('<tr').find((rij) => rij.includes(tekst)) || '';
 

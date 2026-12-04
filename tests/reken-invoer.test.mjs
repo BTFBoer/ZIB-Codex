@@ -1,9 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bereken } from '../public/js/engine/index.js';
+import { bereken, vergelijkKaders } from '../public/js/engine/index.js';
+import { praktijkRecords } from '../public/js/data/demo-praktijk.js';
 import { rekenInvoerStatus } from '../public/js/engine/reken-invoer.js';
 
 const T = [2023, 2024, 2025];
+
+test('De aangifte van Wolters onderbouwt uitsluitend ROW, ook als dezelfde opbrengsten en kosten worden gespecificeerd', () => {
+  const d = praktijkRecords().find((d) => d.nummer === 'ZIB-2026-0133');
+  const onderneming = d.ondernemingen[0];
+  for (const metSpecificatie of [false, true]) {
+    if (metSpecificatie) onderneming.jaren[2023] = { vw: { omzet: 440, overigeKosten: 3054 } };
+    const r = bereken({ ...d, soort: 'IKV', kader: 'NHG' });
+    const j = r.ondernemingen.find((a) => a.id === onderneming.id).jaren[2023];
+    assert.equal(j.inkomen.bron, 'ROW');
+    assert.equal(j.inkomen.totaal, 0);
+    assert.equal(r.rekenuitkomst.bedrag, null);
+    const punten = rekenInvoerStatus(d, r).ondernemingen.find((a) => a.id === onderneming.id).punten;
+    assert.ok(punten.some((p) => p.bind === 'ib.2023.row' && p.key === 'uitsluitendRow'));
+    assert.ok(!punten.some((p) => p.blokkeert && p.bind.endsWith('.sfw')));
+    const regels = vergelijkKaders({ ...d, soort: 'ANALYSE' });
+    assert.ok(regels.every((x) => x.rekenuitkomst.bedrag === null));
+    assert.equal(regels.filter((x) => x.openReden?.titel === 'Uitsluitend ROW').length, 13);
+  }
+});
 
 function dossier(kader, rechtsvorm = 'EZ') {
   return {

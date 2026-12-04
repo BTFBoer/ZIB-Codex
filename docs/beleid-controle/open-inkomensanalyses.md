@@ -1,5 +1,7 @@
 # Onderzoek open toetsinkomens
 
+De 51 combinaties met ontbrekende broninvoer en de vier ingetrokken uitkomsten bij Praktijkplein zijn daarna opnieuw onderzocht. [Hercontrole van de 55 combinaties](hercontrole-brongegevens.md)
+
 Op 4 december 2026 zijn de 112 open vergelijkingen uit versie `7b2275c` herhaald. De uitgangssituatie bestaat uit de 45 bestaande oefendossiers, ieder doorgerekend als inkomensanalyse voor achttien geldverstrekkers, NHG en Optimaal. De vergelijking gebruikt de oorspronkelijke dossierpeildatum, ondernemingsselectie en rekenkeuzes. Een oorspronkelijke nulverklaring wordt daardoor in dit onderzoek ook beoordeeld op de beschikbaarheid van een berekenbaar ondernemersinkomen.
 
 | Dossier | Eerder open | Nu berekend | Resterend | Bevinding |

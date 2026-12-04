@@ -535,6 +535,7 @@ function totaalNHG(dossier, analyses, ctx, trace) {
     richtlijn: 'NHG: gemiddelde van de afgelopen 3 jaar met als maximum het laatste jaar; tussentijdse cijfers kunnen het inkomen alleen verlagen.',
   });
   rijPerOnderneming(s, mee, jaren, C, ctx.groepsloon);
+  s.vanaf('grondslag');
   const persRij = (label, key) => {
     if (jaren.some((y) => pers[y][key])) s.rij(label, Object.fromEntries(jaren.map((y) => [y, cel(pers[y][key])])));
   };
@@ -563,6 +564,7 @@ function totaalNHG(dossier, analyses, ctx, trace) {
     if (laatsteVol !== null) s.rij('Startersmethode, maximaal het laatste jaar', { [T3]: cel(BI, laagsteF([handStarter.bedrag, laatsteVol])) }, { stijl: 'resultaat' });
   }
 
+  s.vanaf('controle');
   let res = BI;
   const stappen = [];
   // Beide routes berekenen zodat de expert de keuze voor vervanging kan onderbouwen.
@@ -598,7 +600,7 @@ function totaalNHG(dossier, analyses, ctx, trace) {
     const d = cExtr < B ? cExtr : B;
     res = Math.min(aWaarde, s1, d);
     const v = trace.sectie(`Vervanging oudste jaar (${T1}) door gerealiseerd resultaat ${C}`, {
-      groep: 'inkomen', kolommen: ['uitkomst'],
+      groep: 'inkomen', fase: 'controle', kolommen: ['uitkomst'],
       richtlijn: 'NHG: vanaf 1/4 mag het feitelijk behaalde tussentijdse resultaat het oudste jaar vervangen (tussentijdse balans en W&V, OB-aangiften). Extrapolatie is dan niet toegestaan bij het gemiddelde.',
     });
     v.rij(`Gemiddelde zonder vervanging (A): ${T1}, ${T2}, ${T3}`, { uitkomst: cel(gem, lijstF([TOT[T1], TOT[T2], TOT[T3]], 3)) });
@@ -626,6 +628,7 @@ function totaalNHG(dossier, analyses, ctx, trace) {
       s.rij('Inkomen na begrenzing van box 1 en box 2 samen', { [T3]: cel(box1 + box2, `${g(persGem)} + ${g(toets30.max)} =`) }, { stijl: 'resultaat' });
     }
   }
+  s.vanaf('samenvatting');
   s.rij('Box 1 inkomen', { [T3]: cel(box1) }, { stijl: 'som' });
   if (mee.some((a) => a.soort === 'VPB')) s.rij('Box 2 inkomen (dividend / overwinst)', { [T3]: cel(box2) });
   s.rij('Totaal berekend inkomen', { [T3]: cel(box1 + box2) }, { stijl: 'totaal' });
@@ -957,7 +960,7 @@ function totaalABN(dossier, analyses, ctx, trace, st) {
       groep: groepIds, afstammelingen: hs.afstammelingen, voldoet, toetsStatus, nietVoldoend, nul, verwerktBij,
       bziInkomen, bziDividend, gemDivBzi, gemNwBzi, berekend,
       perJaar: Object.fromEntries((C ? [...T, C] : T).map((y) => [y, { inkomen: rond(ink(y)), dividend: dv(y), meegeteld: beschikbaar.includes(y) }])),
-      maanden, categorie, factor, prognose, toets, box2, woonbeleid, woonbeleidVoorAfslag,
+      maanden, categorie, factor, prognose, toets, toetsFormule: formule, box2, woonbeleid, woonbeleidVoorAfslag,
       starter: handStarter ? { ...handStarter, periodeMaanden: handStarter.maanden, maanden } : null,
       uitgekeerdDividend: num(h.box2?.uitgekeerd), overwinst, overwinstMee, onderbouwing,
       bijdrage, bron, afwijkend: afw, geldstromen,
@@ -1416,11 +1419,12 @@ export function bereken(dossier, opties = {}) {
       tj.rij('Toetskader', { waarde: cel(`${kader.naam}, ${beleid.versie}`, '', 'tekst') });
       const s = trace.sectie(`${profiel.kort} · ${beleid.versie}`, { groep: 'inkomen', kolommen: ['uitkomst'], richtlijn: profiel.bron });
       for (const stap of beleid.stappen) {
+        s.vanaf(stap.fase);
         if (Number.isFinite(stap.waarde)) s.rij(stap.label, { uitkomst: cel(stap.waarde, stap.formule, 'eur') });
         else s.tekst(stap.label, stap.formule || String(stap.waarde ?? ''));
       }
-      if (nhg && beleid.methode === 'nhg') {
-        for (const sectie of nhg.trace.secties.filter((x) => x.groep === 'inkomen')) trace.secties.push(sectie);
+      if (nhg && (beleid.methode === 'nhg' || beleid.balansgrondslag === 'NHG' || beleid.rekenBron === 'nhg-referentie')) {
+        for (const sectie of nhg.trace.secties.filter((x) => x.groep === 'inkomen')) trace.secties.push({ ...sectie, rekenbron: 'NHG' });
       }
       inkomen = { berekend: beleid.indicatie ?? beleid.bedrag ?? 0, toetsinkomen: beleid.bedrag ?? 0, perJaar: beleid.perJaar,
         box1: beleid.box1, box2: beleid.box2, starter: nhg?.inkomen?.starter || null,
@@ -1472,7 +1476,7 @@ export function bereken(dossier, opties = {}) {
           inkomen.berekend -= correctie;
           inkomen.toetsinkomen -= correctie;
           inkomen.stappen.push(`Correctie volgens ASN-beoordelingsverklaring: € ${g(correctie)} op het jaarlijkse box 1-inkomen.`);
-          const tabel = trace.sectie('ASN-beoordelingsverklaring', { groep: 'inkomen', kolommen: [T[2]] });
+          const tabel = trace.sectie('ASN-beoordelingsverklaring', { groep: 'inkomen', fase: 'controle', kolommen: [T[2]] });
           tabel.rij('Jaarcorrectie box 1', { [T[2]]: cel(-correctie) });
           tabel.rij('Toetsinkomen na beoordelingsverklaring', { [T[2]]: cel(inkomen.toetsinkomen) }, { stijl: 'totaal' });
         }

@@ -1,6 +1,6 @@
 import { soortOndernemer, RECHTSVORMEN, bandbreedteVoor, solvNorm as normSolv, sectorControle } from './kaders.js';
 import * as P from './periods.js';
-import { heeftResultaatinvoer, totalenJaar, metTerugval, bijtellingNaDrempel } from './financieel.js';
+import { heeftResultaatinvoer, totalenJaar, metTerugval, bijtellingNaDrempel, uitsluitendRow } from './financieel.js';
 import { WINST_CORRECTIES, VERMOGENS_CORRECTIES, getekend } from '../schema/correcties.js';
 import { num, rond, rond2, gemiddelde, isIngevuld } from '../util.js';
 import { Trace, cel, g, r, p, somF, lijstF, laagsteF } from './trace.js';
@@ -359,7 +359,10 @@ export function analyseerOnderneming(ond, ctx) {
 
     // Box 1 inkomen uit deze onderneming
     const ink = { bron: '', basis: 0, pos: [], neg: [], totaal: 0 };
-    if (!isVPB) {
+    if (!isVPB && uitsluitendRow(ibOnd)) {
+      // Hetzelfde resultaat staat reeds onder de persoonlijke IB-posten.
+      ink.bron = 'ROW';
+    } else if (!isVPB) {
       const sfwBeschikbaar = isIngevuld(ibOnd.sfw) && !(isC && status === 'tussentijds');
       if (sfwBeschikbaar) {
         ink.bron = 'SFW';

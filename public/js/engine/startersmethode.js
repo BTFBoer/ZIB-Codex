@@ -70,7 +70,7 @@ export function berekenStartersmethode(periode, { perJaar, start, cj = null, fac
   const bedrag = rond(jaarbasis * f);
   return {
     handmatig: true, periode: periode.id, periodeLabel: periode.label, jaren: periode.jaren, metLopend: periode.metLopend,
-    som: rond(som), maanden: Math.round(maanden * 100) / 100, jaarbasis, factor: f, bedrag,
+    maandinkomen: maanden > 0 ? som / maanden : null, som: rond(som), maanden: Math.round(maanden * 100) / 100, jaarbasis, factor: f, bedrag,
     formule: `(${g(som)} / ${maandTekst(maanden)} × 12) × ${pctTekst(f)} = ${g(bedrag)}`,
   };
 }
@@ -79,6 +79,8 @@ export function berekenStartersmethode(periode, { perJaar, start, cj = null, fac
 export function traceStartersmethode(s, kolom, uitkomst) {
   const jaren = `${uitkomst.jaren.join(', ')}${uitkomst.metLopend ? ' en het lopende jaar' : ''}`;
   const zakelijk = uitkomst.bedragZakelijk ?? uitkomst.bedrag;
+  s.rij('Periode ondernemerschap in de berekening', { [kolom]: cel(maandTekst(uitkomst.maanden) + ' maanden', jaren, 'tekst') });
+  s.rij('Gemiddeld ondernemersinkomen per maand', { [kolom]: cel(uitkomst.maandinkomen, `${g(uitkomst.som)} / ${maandTekst(uitkomst.maanden)} =`) });
   s.rij(`Startersmethode: inkomen uit de onderneming over ${uitkomst.periodeLabel.toLowerCase()} (${jaren}), herleid naar een jaar`,
     { [kolom]: cel(uitkomst.jaarbasis, `${g(uitkomst.som)} / ${maandTekst(uitkomst.maanden)} × 12 =`) });
   s.rij(`× factor ${pctTekst(uitkomst.factor)}`, { [kolom]: cel(zakelijk, `${g(uitkomst.jaarbasis)} × ${pctTekst(uitkomst.factor)} =`) });

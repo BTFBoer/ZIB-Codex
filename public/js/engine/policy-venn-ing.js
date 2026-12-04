@@ -1,3 +1,4 @@
+import { beleidsstap as stap, beleidscontrole } from './trace.js';
 import { fmt, isIngevuld, gemiddelde, num, rond } from '../util.js';
 import { balansOntbreekt, heeftBedrag, heeftResultaatVoorBelasting, nhgInkomenBeschikbaar, voorraadTotaal } from './financieel.js';
 import { addMonthsISO, eindeBoekjaren, opOfNa } from './periods.js';
@@ -18,7 +19,6 @@ const ING_STUKKEN = [
 const aanwezig = (waarde) => isIngevuld(waarde) && Number.isFinite(Number(waarde));
 const aftrek = (j) => Math.abs(num(j?.ibOnd?.bijtelling));
 const check = (status, tekst) => ({ status, tekst });
-const stap = (label, formule, waarde) => ({ label, formule, waarde });
 
 function vennWeging([oud, middel, laatst]) {
   const formule = `(${g(oud)} + 2 × ${g(middel)} + 3 × ${g(laatst)}) / 6`;
@@ -55,7 +55,7 @@ function vennBalans(j, jd, voorraad, norm, naam, jaar, stappen, checks) {
   const wk = j.VAcor - j.KVVcor;
   const crTekst = cr === null ? 'geen kortlopende schuld' : `${fmt.ratio(cr)} (minimaal 1,00)`;
   const qrTekst = qr === null ? 'onbekend of niet van toepassing' : `${fmt.ratio(qr)} (minimaal 0,80)`;
-  stappen.push(stap(`${naam} · ratio’s ${jaar}`, `Current ratio: ${crTekst}. Quick ratio: ${qrTekst}. Solvabiliteit: ${fmt.pct(sv)} (minimaal ${fmt.pct(norm, 0)}). Werkkapitaal: ${fmt.eur(wk)}.`, null));
+  stappen.push(beleidscontrole(`${naam} · ratio’s ${jaar}`, `Current ratio: ${crTekst}. Quick ratio: ${qrTekst}. Solvabiliteit: ${fmt.pct(sv)} (minimaal ${fmt.pct(norm, 0)}). Werkkapitaal: ${fmt.eur(wk)}.`, null));
   if (j.KVVcor && (voorraden === null || voorraden < 0)) checks.push(check('attentie', `${naam}: vul de voorraad en het onderhanden werk over ${jaar} in om de quick ratio te toetsen.`));
   if ((cr !== null && cr < 1) || (qr !== null && qr < 0.8) || sv < norm || (norm === 0.25 && wk <= 0)) {
     checks.push(check('niet_akkoord', `${naam}: ${jaar} voldoet niet aan de Venn-normen voor liquiditeit, quick ratio, solvabiliteit of positief werkkapitaal.`));
@@ -91,7 +91,7 @@ function vennDga(ond, jaren, bronjaren, winst, bedragen, venn2025, invoer, stapp
   const dividend = herleidbaar && (venn2025 || winstCap !== null)
     ? Math.max(0, Math.min(gemiddelde(uitgekeerd), uitgekeerd[2], venn2025 ? Infinity : winstCap)) : 0;
   if (herleidbaar) {
-    stappen.push(stap('Uitgekeerd dividend', venn2025 ? laagsteF([gemiddelde(uitgekeerd), uitgekeerd[2]])
+    stappen.push(beleidscontrole('Uitgekeerd dividend', venn2025 ? laagsteF([gemiddelde(uitgekeerd), uitgekeerd[2]])
       : `${laagsteF([gemiddelde(uitgekeerd), uitgekeerd[2]])} begrensd op gemiddelde winst vóór belasting en laatste jaar`, dividend));
   }
   let overwinst = 0;
@@ -104,13 +104,13 @@ function vennDga(ond, jaren, bronjaren, winst, bedragen, venn2025, invoer, stapp
       const reserves = winstAanvrager.map((w, i) => w - uitgekeerd[i]);
       if (venn2025) {
         overwinst = Math.max(0, Math.min(0.5 * gemiddelde(reserves), reserves[2]));
-        stappen.push(stap('Overwinst · oktober 2025', '50% × gemiddelde onuitgekeerde winst, maximaal de onuitgekeerde winst van het laatste jaar', overwinst));
+        stappen.push(beleidscontrole('Overwinst · oktober 2025', '50% × gemiddelde onuitgekeerde winst, maximaal de onuitgekeerde winst van het laatste jaar', overwinst));
       } else if (jaren.every((j, i) => volledigeBalans(j, bronjaren[i]))) {
         const liquiditeitsruimte = jaren.map((j) => (j.VAcor - j.KVVcor) * j.aandeel);
         const solvabiliteitsruimte = ((jaren[2].EVcor - 0.25 * jaren[2].TVcor) / 0.75) * jaren[2].aandeel;
         const ruimte = Math.max(0, Math.min(gemiddelde(reserves), reserves[2], gemiddelde(liquiditeitsruimte), liquiditeitsruimte[2], solvabiliteitsruimte));
         overwinst = ruimte * 0.75;
-        stappen.push(stap('Overwinst · dubbele balanstoets', `${laagsteF([gemiddelde(reserves), reserves[2], gemiddelde(liquiditeitsruimte), liquiditeitsruimte[2], solvabiliteitsruimte])} ${g(ruimte)} × 75%`, overwinst));
+        stappen.push(beleidscontrole('Overwinst · dubbele balanstoets', `${laagsteF([gemiddelde(reserves), reserves[2], gemiddelde(liquiditeitsruimte), liquiditeitsruimte[2], solvabiliteitsruimte])} ${g(ruimte)} × 75%`, overwinst));
         checks.push(check('attentie', 'Bevestig met de rekenexpert dat de toegerekende, resterende winst na uitgekeerd dividend blijvend kan worden onttrokken.'));
       } else {
         volledig = false;
@@ -253,7 +253,7 @@ function berekenVenn({ dossier, analyses, ctx, nhg, invoer = {} }) {
   }
   if ((venn2025 || april2026) && ib && opOfNa(ctx.datum, 8, 1) && tussenResultaat !== null) {
     const jaarbasis = (tussenResultaat * controleJaar.aandeel - aftrek(controleJaar)) * controleJaar.factor;
-    stappen.push(stap('Controle tussentijds op jaarbasis', `${g(tussenResultaat * controleJaar.aandeel - aftrek(controleJaar))} × ${controleJaar.factor}, minimaal ${g(reeks[2])}`, jaarbasis));
+    stappen.push(beleidscontrole('Controle tussentijds op jaarbasis', `${g(tussenResultaat * controleJaar.aandeel - aftrek(controleJaar))} × ${controleJaar.factor}, minimaal ${g(reeks[2])}`, jaarbasis));
     if (jaarbasis < reeks[2]) checks.push(check('niet_akkoord', 'Voor deze versie van de Venn-gids moet het geëxtrapoleerde resultaat vanaf 1 augustus minstens gelijk zijn aan het voorgaande jaar.'));
   }
   let box1 = vennWeging(reeks);
@@ -272,12 +272,12 @@ function berekenVenn({ dossier, analyses, ctx, nhg, invoer = {} }) {
       const begrensd = Math.min(gerealiseerd, reeks[2]);
       box1 = vennWeging([reeks[1], reeks[2], begrensd]);
       vervanging.toegepast = true;
-      stappen.push(stap('Vervanging op verzoek', `Gerealiseerd ${ctx.C}, maximaal het inkomen over ${T[2]}. Rekenvariant met ${T[1]}, ${T[2]} en ${ctx.C}.`, begrensd));
+      stappen.push(beleidscontrole('Vervanging op verzoek', `Gerealiseerd ${ctx.C}, maximaal het inkomen over ${T[2]}. Rekenvariant met ${T[1]}, ${T[2]} en ${ctx.C}.`, begrensd));
       checks.push(check('attentie', 'Laat de rekenexpert de gebruikte jaren bij tussentijdse vervanging bevestigen.'));
     }
   }
   stappen.push(stap('Gewogen inkomen', box1.formule, box1.gemiddelde));
-  stappen.push(stap('Box 1 na plafond laatste jaar', 'Laagste van het gewogen gemiddelde en het inkomen van het laatste meegewogen jaar', box1.bedrag));
+  stappen.push(beleidscontrole('Box 1 na plafond laatste jaar', 'Laagste van het gewogen gemiddelde en het inkomen van het laatste meegewogen jaar', box1.bedrag));
   const perJaar = Object.fromEntries(T.map((y, i) => [y, reeks[i]]));
   if (ib || !geconsolideerd) return resultaat(box1.bedrag, { box1: box1.bedrag, box2: 0, perJaar, vervanging });
   const duurVastgesteld = hoofdBron.startdatum && addMonthsISO(hoofdBron.startdatum, 36) <= aanvraagDatum
@@ -384,7 +384,7 @@ function berekenIng({ dossier, analyses, ctx, nhg, invoer = {} }) {
     const gemiddeld = gemiddelde(totaal);
     stappen.push(stap('Gemiddelde saldo fiscale winst', lijstF(totaal, 3), gemiddeld));
     box1 = Math.max(0, Math.min(gemiddeld, totaal[2]));
-    stappen.push(stap('IB-inkomen · plafond laatste jaar', laagsteF([gemiddeld, totaal[2]]), box1));
+    stappen.push(beleidscontrole('IB-inkomen · plafond laatste jaar', laagsteF([gemiddeld, totaal[2]]), box1));
   }
   if (dga.length) {
     if (dga.some((a) => T.some((y) => !aanwezig(a.jaren[y]?.ibOnd?.loon) || !a.jaren[y]?.heeftBalans || !a.jaren[y]?.heeftResultaatinvoer))) {
@@ -411,14 +411,14 @@ function berekenIng({ dossier, analyses, ctx, nhg, invoer = {} }) {
     else {
       if (gezamenlijk) checks.push(check('attentie', 'De gezamenlijke loonreeks is alleen gebruikt als rekenindicatie. Controleer de IB-aangiften, toedeling per werkgever en bestendigheid.'));
       stappen.push(stap('DGA · gemiddelde arbeidsinkomsten', lijstF(totaalLoon, 3), gemiddelde(totaalLoon)));
-      stappen.push(stap(gezamenlijk ? 'DGA · indicatief gezamenlijk arbeidsinkomen' : 'DGA · indicatief arbeidsinkomen',
+      stappen.push(beleidscontrole(gezamenlijk ? 'DGA · indicatief gezamenlijk arbeidsinkomen' : 'DGA · indicatief arbeidsinkomen',
         '100% × laagste van driejaarsgemiddelde en laatste jaar. Laat de bestendigheid beoordelen.', loon));
       if (!ib.length) perJaar = Object.fromEntries(T.map((y, i) => [y, totaalLoon[i]]));
     }
     box1 += loon;
     if (num(invoer.uitkeerbareWinst) > 0 && invoer.bestendigheidBevestigd === true && String(invoer.onderbouwing || '').trim()) {
       box2 = num(invoer.uitkeerbareWinst);
-      stappen.push(stap('DGA · uitkeerbare winst', 'Aan de aanvrager toekomend jaarbedrag met vastgelegde onderbouwing van duurzame onttrekking', box2));
+      stappen.push(beleidscontrole('DGA · uitkeerbare winst', 'Aan de aanvrager toekomend jaarbedrag met vastgelegde onderbouwing van duurzame onttrekking', box2));
     } else if (num(invoer.uitkeerbareWinst) > 0) {
       checks.push(check('attentie', 'De uitkeerbare winst telt mee zodra de bestendigheid is bevestigd en de beoordeling van winst en balans is onderbouwd.'));
     }

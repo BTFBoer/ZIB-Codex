@@ -260,7 +260,8 @@ function toelichtingVWCons(ctx) {
   } else {
     d.push(vwPostTabel([['omzet', 'Netto-omzet'], ['overigeOpbrengsten', 'Overige bedrijfsopbrengsten']], vw, vwV, per.vwDetail, vorig?.vwDetail, koppen));
   }
-  const pers = vwPostTabel([['lonen', 'Lonen en salarissen personeel'], ['salarisDGA', ctx.salarisLabel], ['socialeLasten', 'Sociale lasten'], ['pensioenlasten', 'Pensioenlasten']], vw, vwV, per.vwDetail, vorig?.vwDetail, koppen, 'Totaal personeelskosten');
+  const pers = vwPostTabel([['lonen', 'Lonen en salarissen personeel'], ['salarisDGA', ctx.salarisLabel], ['socialeLasten', 'Sociale lasten'], ['pensioenlasten', 'Pensioenlasten'],
+    ['overigePersoneelskosten', 'Overige of ongespecificeerde personeelskosten']], vw, vwV, per.vwDetail, vorig?.vwDetail, koppen, 'Totaal personeelskosten');
   if (pers) {
     k('Personeelskosten');
     d.push(pers);

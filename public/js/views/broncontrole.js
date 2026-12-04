@@ -6,6 +6,22 @@ const labels = { bzi: 'Bron: BZI', horizontaal: 'Bron: horizontaal', verticaal: 
 const bedrag = (waarde) => Number.isFinite(waarde) ? fmt.eur(waarde) : '—';
 const bronTekst = (bron) => typeof bron === 'string' ? bron : [bron?.bestand, bron?.locatie].filter(Boolean).join(' · ');
 
+/** Afzonderlijke bronposten bij hun onderneming en invoerblad. Een specificatie levert geen volledige jaarrekening op. */
+export function renderBronspecificaties(d, tab, ondId) {
+  const specificaties = d.broncontrole?.specificaties;
+  if (!Array.isArray(specificaties)) return '';
+  return specificaties.filter(s => s.tab === tab && (!ondId || s.ondId === ondId || s.persoonlijk === true) && Array.isArray(s.posten) && s.posten.length)
+    .map(s => {
+      const onderneming = d.ondernemingen?.find(o => o.id === s.ondId)?.naam;
+      const titel = [s.titel, onderneming].filter(Boolean).join(' · ');
+      const rijen = s.posten.map(p => `<tr><th scope="row">${esc(p.post)}</th><td>${esc(p.periode)}</td><td class="num">${esc(bedrag(p.bedrag))}</td></tr>`).join('');
+      return `<details class="stappen" open><summary>${esc(titel)}</summary><div class="inhoud">
+        <p>${esc(s.toelichting)}</p><table class="tabel compact" aria-label="${esc(titel)}">
+        <thead><tr><th scope="col">Post</th><th scope="col">Periode</th><th scope="col" class="num">Bedrag</th></tr></thead>
+        <tbody>${rijen}</tbody></table><p class="klein dempen">${esc(bronTekst(s.bron))}</p></div></details>`;
+    }).join('');
+}
+
 export function renderBronUitkomsten(uitkomsten) {
   if (!uitkomsten.length) return '';
   const rijen = uitkomsten.map((x) => {

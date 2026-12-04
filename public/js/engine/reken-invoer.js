@@ -1,4 +1,4 @@
-import { balansOntbreekt, heeftBedrag, heeftBalans, heeftResultaatinvoer, heeftResultaatVoorBelasting, voorraadTotaal } from './financieel.js';
+import { balansOntbreekt, heeftBedrag, heeftBalans, heeftResultaatinvoer, heeftResultaatVoorBelasting, uitsluitendRow, voorraadTotaal } from './financieel.js';
 import { soortOndernemer } from './kaders.js';
 import { vennVersie } from './policy-venn-ing.js';
 import { addMonthsISO, days360, nhgKwartaaltermijn, opOfNa, parseISO } from './periods.js';
@@ -83,7 +83,7 @@ export function rekenInvoerStatus(d, r) {
     groep.jaren = [...new Set([...groep.jaren, ...jaren])].sort();
   };
   const ibBedrag = (o, key, jaren, melding, blokkeert = true) => {
-    const openJaren = jaren.filter((y) => !heeftBedrag(ib(o, y)[key]));
+    const openJaren = jaren.filter((y) => !heeftBedrag(ib(o, y)[key]) && !(key === 'sfw' && uitsluitendRow(ib(o, y))));
     voegToe(o, key, openJaren, `ib.${openJaren[0]}.perOnd.${o.id}.${key}`, melding, blokkeert);
   };
   const jaarveld = (o, key, jaren, melding, blokkeert = false) =>
@@ -171,7 +171,7 @@ export function rekenInvoerStatus(d, r) {
         if (vpb(o)) {
           if (!dgaGezamenlijk) ibBedrag(o, 'loon', loonOntbreekt(o, jaren), 'Neem het fiscale arbeidsinkomen uit de eigen onderneming over.');
         } else {
-          resultaat(o, jaren.filter((y) => !heeftBedrag(ib(o, y).sfw)), 'Vul het resultaat uit de jaarcijfers of het saldo fiscale winst in.', true);
+          resultaat(o, jaren.filter((y) => !heeftBedrag(ib(o, y).sfw) && !uitsluitendRow(ib(o, y))), 'Vul het resultaat uit de jaarcijfers of het saldo fiscale winst in.', true);
         }
         resultaat(o, recent, 'Vul het resultaat van het laatste toetsjaar aan voor de winsttoets.');
         balans(o, recent, 'Vul de balans aan voor liquiditeit en solvabiliteit.');
@@ -367,8 +367,11 @@ export function redenOpenInkomen(d, r, invoer) {
   const route = checks.find((p) => p.routeBeperking);
   if (route) return { titel: 'Buiten deze rekenroute', tekst: route.tekst };
   const bron = checks.find((p) => p.rekeninvoer);
-  if (bron) return { titel: 'Invoer aanvullen', tekst: bron.tekst };
+  if (bron) return { titel: bron.bronpunt === 'uitsluitendRow' ? 'Uitsluitend ROW' : 'Invoer aanvullen', tekst: bron.tekst };
   if (r.ontbrekendeInkomensbronnen?.length) {
+    if (r.ontbrekendeInkomensbronnen.every((p) => p.key === 'uitsluitendRow')) {
+      return { titel: 'Uitsluitend ROW', tekst: r.ontbrekendeInkomensbronnen.map((p) => p.tekst).join(' ') };
+    }
     const perBron = new Map();
     for (const p of r.ontbrekendeInkomensbronnen) {
       const groep = [gekozen.find((o) => o.id === p.ondId)?.naam,

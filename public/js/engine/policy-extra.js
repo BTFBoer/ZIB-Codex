@@ -1,3 +1,4 @@
+import { beleidsstap as stap, beleidscontrole } from './trace.js';
 import { fmt, gemiddelde, isIngevuld, num, rond, rond2 } from '../util.js';
 import { balansOntbreekt, heeftResultaatinvoer, nhgInkomenBeschikbaar } from './financieel.js';
 import { metOpstellers, metViiz, nhgOpstellers, opstellersPerRoute } from './policy-opstellers.js';
@@ -11,7 +12,6 @@ const rekeninvoer = (tekst) => ({ status: 'attentie', tekst, rekeninvoer: true }
 const afwijzing = (tekst) => ({ status: 'niet_akkoord', tekst });
 const routeBeperking = (tekst) => ({ ...afwijzing(tekst), routeBeperking: true });
 const info = (tekst) => ({ status: 'info', tekst });
-const stap = (label, formule, waarde) => ({ label, formule, waarde });
 const veld = (key, label, type = 'bool', extra = {}) => ({ key, label, type, ...extra });
 const stuk = (categorie, naam, wanneer, extra = {}) => ({ categorie, naam, wanneer, ...extra });
 const onderneming = (o) => o.actief !== false && o.meenemen !== false && !o.nulInkomen;
@@ -69,7 +69,7 @@ function driejaarsResultaat(jaren, reeks, stappen, checks, gewichten = [1, 1, 1]
   const formule = `(${reeks.map((bedrag, i) => `${fmt.getal(bedrag)}${gewichten[i] > 1 ? ` × ${gewichten[i]}` : ''}`).join(' + ')}) ÷ ${noemer}`;
   stappen.push(stap(aftop ? 'Gemiddelde toetsjaren' : 'Gewogen indicatie 1-2-3', formule, rond(gem)));
   const bedrag = aftop ? Math.min(gem, reeks[2]) : gem;
-  if (aftop) stappen.push(stap('Indicatie na begrenzing op laatste jaar', `Laagste van ${fmt.getal(gem, 2)} en ${fmt.getal(reeks[2], 2)}`, rond(bedrag)));
+  if (aftop) stappen.push(beleidscontrole('Indicatie na begrenzing op laatste jaar', `Laagste van ${fmt.getal(gem, 2)} en ${fmt.getal(reeks[2], 2)}`, rond(bedrag)));
   if (bedrag <= 0) checks.push(open('De rekenstappen geven geen positief indicatief inkomen. Beoordeel de onderliggende cijfers.'));
   return { ...resultaat(Math.max(0, rond(bedrag)), stappen, checks), perJaar: Object.fromEntries(jaren.map((jaar, i) => [jaar, reeks[i]])) };
 }
@@ -457,7 +457,7 @@ function berekenMunt({ dossier, ctx, nhg, invoer }) {
       const totaal = j.TVcor - (iva?.bt || 0);
       const ratio = totaal > 0 ? ev / totaal : null;
       const norm = isVpb(o) ? 0.20 : 0.10;
-      stappen.push(stap(`MUNT-solvabiliteit · ${o.naam}`,
+      stappen.push(beleidscontrole(`MUNT-solvabiliteit · ${o.naam}`,
         `${fmt.eur(ev)} ÷ ${fmt.eur(totaal)}. IVA blijft op de balans. Norm > ${fmt.pct(norm)}`,
         ratio === null ? null : fmt.pct(ratio, 2)));
       if (ratio === null || ratio <= norm) checks.push(afwijzing(`${o.naam}: de solvabiliteit moet hoger zijn dan ${fmt.pct(norm)}.`));
@@ -557,7 +557,7 @@ function berekenToetreding({ dossier, analyses, ctx, nhg, invoer }, verhuur) {
   const actueel = bedragIngevuld(invoer.actueelJaarinkomen) ? invoer.actueelJaarinkomen : nhg.inkomen.controleExtr;
   const actueelInLijn = vergelijkActueelJaar(reeks, { ...invoer, actueelJaarinkomen: actueel }, stappen, checks);
   const basis = Math.max(0, Math.min(bedrag, rond(gemiddelde(reeks)), reeks.at(-1)));
-  stappen.push(stap('Toetsing laatste jaar bijBouwe', 'Laagste van NHG-indicatie, driejaarsgemiddelde en laatste kalenderjaar', basis));
+  stappen.push(beleidscontrole('Toetsing laatste jaar bijBouwe', 'Laagste van NHG-indicatie, driejaarsgemiddelde en laatste kalenderjaar', basis));
   const boxen = concern && basis < bedrag ? concern : nhg.inkomen;
   return { ...resultaat(actueelInLijn ? basis : null, stappen, checks), berekendToetsinkomen: basis, balansgrondslag: 'NHG', perJaar,
     rekenBron: concern?.rekenBron, rekenToelichting: concern
@@ -640,7 +640,7 @@ function vergelijkActueelJaar(reeks, invoer, stappen, checks) {
     return false;
   }
   const gem = gemiddelde(reeks);
-  stappen.push(stap('Actueel jaarinkomen', `Vergelijk met gemiddeld inkomen ${fmt.eur(gem)}`, num(invoer.actueelJaarinkomen)));
+  stappen.push(beleidscontrole('Actueel jaarinkomen', `Vergelijk met gemiddeld inkomen ${fmt.eur(gem)}`, num(invoer.actueelJaarinkomen)));
   if (num(invoer.actueelJaarinkomen) < gem) {
     checks.push(open('Het actuele inkomen ligt onder het gemiddelde. Laat de rekenexpert bevestigen of het lopende jaar in lijn is met de toetsjaren.'));
     return false;
@@ -808,7 +808,7 @@ export const EXTRA_PROFIELEN = [
         }
         if (num(dossier.loondienst.actueelPct) >= 80 && bedragIngevuld(dossier.loondienst.loonJaar)) {
           maximumOndernemersinkomen = Math.max(0, Math.floor(num(dossier.loondienst.loonJaar) * 30 + 1e-8) / 100);
-          stappen.push(stap('Maximum ondernemersinkomen naast dienstverband', `${fmt.eur(dossier.loondienst.loonJaar)} jaarloon × 30%`, maximumOndernemersinkomen));
+          stappen.push(beleidscontrole('Maximum ondernemersinkomen naast dienstverband', `${fmt.eur(dossier.loondienst.loonJaar)} jaarloon × 30%`, maximumOndernemersinkomen));
         } else if (!bedragIngevuld(dossier.loondienst.actueelPct) || num(dossier.loondienst.actueelPct) >= 80) {
           bewijsVoorwaardeFout = 'Vul de omvang van het dienstverband en het bijbehorende jaarloon in om de a.s.r.-begrenzing toe te passen.';
           checks.push(open(bewijsVoorwaardeFout));

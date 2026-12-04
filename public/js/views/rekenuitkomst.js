@@ -3,6 +3,7 @@ import { esc, fmt, gemiddelde } from '../util.js';
 import { heeftControleperiode, kerninvoerPad } from './kerninvoer.js';
 import { icoon, pil } from './ui.js';
 import { rekenbedragLabel } from './uitkomst.js';
+import { renderDossierVaststelling } from './rekenvaststelling.js';
 import { redenOpenInkomen } from '../engine/reken-invoer.js';
 
 const LEEG = '—';
@@ -18,8 +19,8 @@ function kolom(label, toelichting = '') {
   return `<th scope="col" class="num">${esc(label)}${toelichting ? `<small>${esc(toelichting)}</small>` : ''}</th>`;
 }
 
-function geldcel(v, klasse = '') {
-  return `<td class="num${klasse ? ` ${klasse}` : ''}">${esc(geld(v))}</td>`;
+function geldcel(v, klasse = '', kop = '') {
+  return `<td${kop ? ` data-kop="${esc(kop)}"` : ''} class="num${klasse ? ` ${klasse}` : ''}">${esc(geld(v))}</td>`;
 }
 
 function bronJaar(d, a, jaar) {
@@ -28,7 +29,7 @@ function bronJaar(d, a, jaar) {
 
 function heeftJaarinkomen(a, jaar) {
   const j = a.jaren?.[jaar];
-  if (!j?.actief) return false;
+  if (!j?.actief || j.inkomen?.bron === 'ROW') return false;
   if (a.soort === 'VPB') return heeftBedrag(j.ibOnd?.loon) || heeftBedrag(j.vwRuw?.salarisDGA);
   return heeftBedrag(j.ibOnd?.sfw) || j.heeftResultaatinvoer;
 }
@@ -184,40 +185,50 @@ export function renderInkomenTabel(d, r, { links = true } = {}) {
       : !a.isDeelneming && heeftBedrag(j.geldstroom?.dividendPriveBruto) ? Number(j.geldstroom.dividendPriveBruto) * j.aandeel : null;
     return samen(loon, dividend);
   };
+  const jaarKop = (y) => y === C ? `${y} gerealiseerd` : String(y);
+  const jaarCel = (y, waarde) => geldcel(waarde, '', jaarKop(y));
+  const gemiddeldCel = (v) => geldcel(v, '', 'Gemiddelde');
+  const controleCel = (v) => geldcel(v, '', `${C} geëxtrapoleerd`);
+  const inkomenCel = (v) => geldcel(v, '', 'Jaarinkomen');
   const toonDelen = !analyse && r.soort !== 'NUL';
   const componenten = (a, posten) => !toonDelen ? '' : posten.delen.map((x) =>
     `<tr class="reken-box2-post" data-box2-onderneming="${esc(a.id)}"><th scope="row">${esc(x.label)}${x.uitleg ? `<small>${esc(x.uitleg)}</small>` : ''}</th>
-      ${jaren.map((y) => geldcel(x.jaar(y))).join('')}${geldcel(x.gemiddelde)}${C ? geldcel(x.extrapolatie) : ''}${geldcel(x.gecorrigeerd)}${voorwaarden ? '<td></td>' : ''}</tr>`).join('');
+      ${jaren.map((y) => jaarCel(y, x.jaar(y))).join('')}${gemiddeldCel(x.gemiddelde)}${C ? controleCel(x.extrapolatie) : ''}${inkomenCel(x.gecorrigeerd)}${voorwaarden ? '<td></td>' : ''}</tr>`).join('');
   const bedrijfsbedragCel = (bedrag, p, posten) => {
-    if (!posten.delen.length || !Number.isFinite(bedrag) || !Number.isFinite(p?.box2) || r.beleid) return geldcel(bedrag);
+    if (!posten.delen.length || !Number.isFinite(bedrag) || !Number.isFinite(p?.box2) || r.beleid) return inkomenCel(bedrag);
     const uitleg = r.kader === 'KNAB' && p.dividendPerJaar
       ? [p.dividendToets ? `Dividend ${geld(p.dividendToets)}` : '', p.box2 ? `Overwinst ${geld(p.box2)}` : ''].filter(Boolean).join(' · ')
       : `Waarvan box 2 ${geld(p.box2)}`;
-    return `<td class="num">${esc(geld(bedrag))}${uitleg ? `<small class="reken-bedrijf-box2">${esc(uitleg)}</small>` : ''}</td>`;
+    return `<td data-kop="Jaarinkomen" class="num">${esc(geld(bedrag))}${uitleg ? `<small class="reken-bedrijf-box2">${esc(uitleg)}</small>` : ''}</td>`;
   };
   const rijen = gegevens.map(({ a, p, posten, bedrag }) => {
     const duur = a.start && Number.isFinite(a.maandenOndernemer) ? `${fmt.getal(a.maandenOndernemer)} maanden ondernemer` : '';
     const naam = links ? `<a href="${esc(kerninvoerPad(d, 'berekening', a.id))}">${esc(a.naam)}${icoon('rechts')}</a>` : esc(a.naam);
     return `<tr><th scope="row">${naam}
       <small>${esc([a.rechtsvormKort, duur, a.geconsolideerd ? 'Geconsolideerd' : '', a.meenemen === false ? 'Buiten het inkomen' : ''].filter(Boolean).join(' · '))}</small></th>
-      ${jaren.map((y) => geldcel(analyse ? invoerBedrag(a, y) : posten.jaarBedrag(y))).join('')}${analyse ? '' : `${geldcel(posten.gemiddeld)}${C ? geldcel(posten.extrapolatie) : ''}${bedrijfsbedragCel(bedrag, p, posten)}${voorwaarden ? `<td>${pil(a.status)}</td>` : ''}`}</tr>${componenten(a, posten)}`;
+      ${jaren.map((y) => jaarCel(y, analyse ? invoerBedrag(a, y) : posten.jaarBedrag(y))).join('')}${analyse ? '' : `${gemiddeldCel(posten.gemiddeld)}${C ? controleCel(posten.extrapolatie) : ''}${bedrijfsbedragCel(bedrag, p, posten)}${voorwaarden ? `<td data-kop="Voorwaarden">${pil(a.status)}</td>` : ''}`}</tr>${componenten(a, posten)}`;
   }).join('');
   const dgaRij = dga ? `<tr><th scope="row">Gezamenlijk DGA-loon<small>Voor alle eigen vennootschappen</small></th>
-    ${jaren.map((y) => geldcel(dga.perJaar?.[y]?.inkomen)).join('')}${geldcel(dga.berekend)}${C ? geldcel(dga.perJaar?.[C]?.geëxtrapoleerd) : ''}
-    ${geldcel(dga.inUitkomst ? dga.toetsinkomen : null)}${voorwaarden ? '<td></td>' : ''}</tr>`
+    ${jaren.map((y) => jaarCel(y, dga.perJaar?.[y]?.inkomen)).join('')}${gemiddeldCel(dga.berekend)}${C ? controleCel(dga.perJaar?.[C]?.geëxtrapoleerd) : ''}
+    ${inkomenCel(dga.inUitkomst ? dga.toetsinkomen : null)}${voorwaarden ? '<td></td>' : ''}</tr>`
     : jaren.some(y => groepsloon[y]) ? `<tr><th scope="row">Gezamenlijk DGA-loon<small>Bijdrage uit de IB-aangifte na correcties</small></th>
-      ${jaren.map(y => geldcel(groepsloon[y]?.aanvulling)).join('')}${geldcel(gem(r.T.map(y => groepsloon[y]?.aanvulling)))}
-      ${C ? geldcel(groepsloon[C]?.extr) : ''}${geldcel(null)}${voorwaarden ? '<td></td>' : ''}</tr>` : '';
-  const bronDgaRij = heeftBronDga ? `<tr><th scope="row">Gezamenlijk bruto DGA-loon<small>Op aanvragerniveau</small></th>${jaren.map((y) => geldcel(heeftBedrag(bronDga(y)?.loon) ? Number(bronDga(y).loon) : null)).join('')}</tr>
-    <tr><th scope="row">Bijtelling gezamenlijk DGA-loon</th>${jaren.map((y) => geldcel(heeftBedrag(bronDga(y)?.bijtelling) ? Number(bronDga(y).bijtelling) : null)).join('')}</tr>` : '';
+      ${jaren.map(y => jaarCel(y, groepsloon[y]?.aanvulling)).join('')}${gemiddeldCel(gem(r.T.map(y => groepsloon[y]?.aanvulling)))}
+      ${C ? controleCel(groepsloon[C]?.extr) : ''}${inkomenCel(null)}${voorwaarden ? '<td></td>' : ''}</tr>` : '';
+  const bronDgaRij = heeftBronDga ? `<tr><th scope="row">Gezamenlijk bruto DGA-loon<small>Op aanvragerniveau</small></th>${jaren.map((y) => jaarCel(y, heeftBedrag(bronDga(y)?.loon) ? Number(bronDga(y).loon) : null)).join('')}</tr>
+    <tr><th scope="row">Bijtelling gezamenlijk DGA-loon</th>${jaren.map((y) => jaarCel(y, heeftBedrag(bronDga(y)?.bijtelling) ? Number(bronDga(y).bijtelling) : null)).join('')}</tr>` : '';
   const persoon = (y) => {
     if (analyse) return samen(...['voorStart', 'naast', 'uitkeringen', 'row'].map((k) => heeftBedrag(d.ib?.[y]?.[k]) ? Number(d.ib[y][k]) : null));
     if (r.familie === 'ABN') return heeftBedrag(d.ib?.[y]?.row) ? Number(d.ib[y].row) : null;
     if (['voorStart', 'naast', 'uitkeringen', 'row'].some((k) => heeftBedrag(d.ib?.[y]?.[k]))) return i?.persoonlijk?.[y]?.totaal;
     return null;
   };
-  const persoonRij = jaren.some((y) => Number.isFinite(persoon(y))) ? `<tr><th scope="row">Overig box 1 inkomen</th>${jaren.map((y) => geldcel(persoon(y))).join('')}
-    ${analyse ? '' : `${geldcel(gem(r.T.map(persoon)))}${C ? geldcel(null) : ''}${geldcel(i?.row)}${voorwaarden ? '<td></td>' : ''}`}</tr>` : '';
+  const persoonlijkeBronnen = [
+    ['voorStart', 'Loon vóór start onderneming'], ['naast', 'Loon naast onderneming'],
+    ['uitkeringen', 'Inkomensvervangende uitkeringen'], ['row', 'Resultaat uit overige werkzaamheden'],
+  ].filter(([key]) => (analyse || r.familie !== 'ABN' || key === 'row') && jaren.some(y => heeftBedrag(d.ib?.[y]?.[key])));
+  const persoonlijkLabel = persoonlijkeBronnen.length === 1 ? persoonlijkeBronnen[0][1] : 'Overig box 1 inkomen';
+  const persoonRij = jaren.some((y) => Number.isFinite(persoon(y))) ? `<tr><th scope="row">${esc(persoonlijkLabel)}</th>${jaren.map((y) => jaarCel(y, persoon(y))).join('')}
+    ${analyse ? '' : `${gemiddeldCel(gem(r.T.map(persoon)))}${C ? controleCel(null) : ''}${inkomenCel(i?.row)}${voorwaarden ? '<td></td>' : ''}`}</tr>` : '';
   const jaartotaal = (y) => {
     if (r.inkomensanalyse || r.soort === 'NUL') return null;
     if (r.beleid) return r.beleid.perJaar?.[y];
@@ -244,18 +255,17 @@ export function renderInkomenTabel(d, r, { links = true } = {}) {
   // aan op het jaartotaal.
   const vervangen = !analyse && !r.beleid ? [i?.belet, i?.incident].find((x) => x && !x.fout && Number.isFinite(x.nieuw) && Number.isFinite(x.oud) && x.nieuw !== x.oud) : null;
   const vervangRij = vervangen ? `<tr class="reken-aanpassing"><th scope="row">${esc(vervangen === i?.belet ? `Beletperiode ${vervangen.jaar} vervangen` : `Incidenteel jaar ${vervangen.jaar} vervangen`)}<small>${esc(`${geld(vervangen.oud)} → ${geld(vervangen.nieuw)} · ${vervangen.bron || ''}`)}</small></th>
-    ${jaren.map((y) => geldcel(y === vervangen.jaar ? vervangen.nieuw - vervangen.oud : null)).join('')}${geldcel(null)}${C ? geldcel(null) : ''}${geldcel(null)}${voorwaarden ? '<td></td>' : ''}</tr>` : '';
+    ${jaren.map((y) => jaarCel(y, y === vervangen.jaar ? vervangen.nieuw - vervangen.oud : null)).join('')}${gemiddeldCel(null)}${C ? controleCel(null) : ''}${inkomenCel(null)}${voorwaarden ? '<td></td>' : ''}</tr>` : '';
   const vergelijkWoonbeleid = Number.isFinite(abnModel?.bedrag) && Number.isFinite(r.toetsinkomen) && abnModel.bedrag !== r.toetsinkomen;
   const toonVaststelling = Number.isFinite(vastgesteld) && (r.bron === 'afwijkend' || r.bron === 'verklaring');
   const totaalTekst = r.status === 'niet_akkoord' && Number.isFinite(kaderbedrag) && r.soort !== 'NUL' ? `<del>${esc(totaal)}</del>` : esc(totaal);
-  const langOverzicht = links && analyses.length >= 5;
-  return `<div class="scroll${langOverzicht ? ' reken-inkomen-scroll' : ''}"${langOverzicht ? ' tabindex="0" role="region" aria-label="Inkomenstabel doorbladeren"' : ''}><table class="tabel reken-tabel reken-inkomenstabel uitkomsten-tabel" aria-label="Inkomen per onderneming" data-uitkomstentabel>
+  return `<div class="reken-inkomen-volledig"><table class="tabel reken-tabel reken-inkomenstabel uitkomsten-tabel" aria-label="Inkomen per onderneming" data-uitkomstentabel>
     ${toonDelen && gegevens.some(({ posten }) => posten.delen.length) ? `<caption>${r.beleid ? 'De box 2-regels onder de onderneming horen bij de berekende indicatie. Een geregistreerde inkomensverklaring kan een ander bedrag geven.' : 'Bedrijfsregels tonen de jaarlijkse rekenbasis. De ingesprongen box 2-regels tonen de grondslag per jaar en de bijdrage vóór eventuele begrenzing op dossierniveau.'}</caption>` : ''}
     <thead><tr><th scope="col" rowspan="2">Onderneming</th><th scope="colgroup" colspan="${aantal - 1}" class="reken-tabelkop">${esc(kader)}</th></tr><tr>
     ${r.T.map((y) => kolom(y)).join('')}${C ? kolom(C, 'Gerealiseerd') : ''}${analyse ? '' : `${kolom('Gemiddelde', 'Na jaarlijkse correcties')}${C ? kolom(C, 'Geëxtrapoleerd') : ''}${kolom('Jaarinkomen', 'Na toetsing')}${voorwaarden ? kolom('Voorwaarden') : ''}`}</tr></thead>
     <tbody>${dgaRij}${bronDgaRij}${rijen}${persoonRij}${vervangRij}${!analyses.length && !persoonRij && !bronDgaRij ? `<tr><td colspan="${aantal}">Geen ondernemingen opgenomen.</td></tr>` : ''}</tbody>
-    ${analyse ? '' : `<tfoot>${verrekend ? extraTotaal('Ongedekt verlies niet-meegenomen ondernemingen', -verrekend) : ''}${uitsplitsing}<tr class="totaal"><th scope="row">Toetsinkomen totaal</th>${jaartotalen.map((v) => geldcel(v)).join('')}${geldcel(somGemiddeld)}${C ? geldcel(somExtr) : ''}
-    <td class="num reken-uitkomstbedrag"><strong>${totaalTekst}</strong>${kaderlabel ? `<small>${esc(kaderlabel)}</small>` : ''}${uitkomst?.verdeling ? `<small>${esc(uitkomst.verdeling)}</small>` : ''}</td>${voorwaarden ? '<td></td>' : ''}</tr>
+    ${analyse ? '' : `<tfoot>${verrekend ? extraTotaal('Ongedekt verlies niet-meegenomen ondernemingen', -verrekend) : ''}${uitsplitsing}<tr class="totaal"><th scope="row">Toetsinkomen totaal</th>${jaartotalen.map((v, n) => jaarCel(jaren[n], v)).join('')}${gemiddeldCel(somGemiddeld)}${C ? controleCel(somExtr) : ''}
+    <td data-kop="Jaarinkomen" class="num reken-uitkomstbedrag"><strong>${totaalTekst}</strong>${kaderlabel ? `<small>${esc(kaderlabel)}</small>` : ''}${uitkomst?.verdeling ? `<small>${esc(uitkomst.verdeling)}</small>` : ''}</td>${voorwaarden ? '<td></td>' : ''}</tr>
     ${vergelijkWoonbeleid ? extraTotaal('Ter vergelijking · Woonbeleid', r.toetsinkomen) : ''}
     ${r.beleid?.bewijs ? extraTotaal('Bedrag op de inkomensverklaring', r.beleid.bewijs.bedrag) : ''}
     ${toonVaststelling && vastgesteld !== r.beleid?.bewijs?.bedrag ? extraTotaal(r.bron === 'verklaring' ? 'Verklaring na toetsing' : 'Afwijkend vastgesteld inkomen', vastgesteld) : ''}
@@ -341,6 +351,7 @@ export function renderRekenUitkomst(d, r) {
     ${analyse ? `<details class="stappen reken-uitklap"><summary>Invoer per onderneming en aanvrager</summary><div class="reken-uitklap-inhoud"><p class="reken-neutraal">De tabel toont de bekende bedragen uit het dossier. De toetsinkomens staan bij de afzonderlijke kaders.</p>${renderInkomenTabel(d, r)}</div></details>` : `
     <div class="reken-paneel-kop"><div><h2 id="rekenresultaten-titel" tabindex="-1">Inkomen</h2><p class="reken-neutraal">Open een onderneming voor de uitsplitsing van het inkomen en de rekenstappen.</p></div></div>
     ${renderInkomenTabel(d, r)}${regels.length ? `<details class="stappen reken-uitklap"><summary>Inkomensberekening volgens ${esc(r.kaderCfg.kort)}</summary><ul>${regels.map((tekst) => `<li>${esc(tekst)}</li>`).join('')}</ul></details>` : ''}`}</section>
+    ${!analyse ? renderDossierVaststelling(d, r) : ''}
     ${(r.ondernemingen || []).length ? `<section class="reken-paneel" aria-labelledby="reken-ratios-titel"><div class="reken-paneel-kop"><h2 id="reken-ratios-titel">Ratio’s en voorwaarden</h2></div>
     ${r.beleid || r.inkomensanalyse ? '<p class="reken-neutraal">De jaarcijfers en ratio’s staan hieronder. De voorwaarden voor het gekozen toetskader staan bij Fiattering.</p>' : ''}
     ${r.ondernemingen.map((a, n) => `<details class="stappen reken-uitklap reken-bedrijfblok"${n === 0 ? ' open' : ''}><summary>${esc(a.naam)}</summary>
