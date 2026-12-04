@@ -18,9 +18,19 @@ const STATUS = {
 const grootte = (b) => `${fmt.getal(Math.max(1, Math.round(num(b.grootte) / 1024)))} kB`;
 const sectieAnker = (id) => `doc-${String(id).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
 
+export function documentOpenen(b, inhoud, klasse) {
+  const bron = b.companiesHouse;
+  if (/^[A-Z0-9]{8}$/.test(bron?.bedrijf || '') && /^[A-Za-z0-9_-]+$/.test(bron?.deponering || '')) {
+    const url = `https://find-and-update.company-information.service.gov.uk/company/${bron.bedrijf}/filing-history/${bron.deponering}/document?format=pdf&amp;download=0`;
+    return `<a class="${klasse}" href="${url}" target="_blank" rel="noopener noreferrer" title="Openen bij Companies House">${inhoud}</a>`;
+  }
+  return `<button type="button" class="${klasse}" data-actie="doc-download" data-id="${esc(b.id)}" title="Openen">${inhoud}</button>`;
+}
+
 function bestandItem(b, { verwijderen = true } = {}) {
   const info = [grootte(b), b.aangemaakt ? datumKort(b.aangemaakt) : '', b.door || '', b.concept ? 'nog niet opgeslagen' : ''].filter(Boolean).join(' · ');
-  return `<li><button type="button" class="knop link doc-open" data-actie="doc-download" data-id="${esc(b.id)}" title="Openen">${icoon('document')}<span>${esc(b.naam || 'document')}</span></button>
+  const inhoud = `${icoon('document')}<span>${esc(b.naam || 'document')}</span>`;
+  return `<li>${documentOpenen(b, inhoud, 'knop link doc-open')}
     <span class="dempen klein">${esc(info)}</span>${verwijderen ? `<button type="button" class="knop link klein doc-weg" data-actie="doc-verwijderen" data-id="${esc(b.id)}" title="Verwijderen" aria-label="${esc(`${b.naam || 'Document'} verwijderen`)}">${icoon('sluit')}</button>` : ''}</li>`;
 }
 

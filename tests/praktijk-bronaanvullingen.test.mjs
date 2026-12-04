@@ -5,6 +5,7 @@ import { renewiRecords } from '../public/js/data/demo-renewi.js';
 import { migreerLokaleOefenbronnen } from '../public/js/data/demo.js';
 import { balansTotalen, vwTotalen } from '../public/js/engine/financieel.js';
 import { bereken, vergelijkDossierVoorKader, vergelijkKaders } from '../public/js/engine/index.js';
+import { ontbrekendeBronvelden } from '../public/js/engine/ontbrekende-bronvelden.js';
 import { renderBronspecificaties } from '../public/js/views/broncontrole.js';
 
 // Oorspronkelijke jaartotalen in de geanonimiseerde oefenschaal.
@@ -47,6 +48,7 @@ function eerdereVersie(standaard, metLoon = false) {
     delete d.ib[2021].voorStart;
   } else {
     delete d.broncontrole.specificaties;
+    if (d.nummer === 'ZIB-2026-0134') delete d.ondernemingen[1].jaren[2023].tot;
     if (d.nummer === 'ZIB-2026-0133') {
       d.ib[2024].row = 296;
       delete d.ondernemingen[0].jaren[2024];
@@ -153,11 +155,28 @@ test('Praktijkplein: de gespecificeerde schulden ondersteunen alleen de betreffe
   assert.deepEqual(passiva(ez.id).map(p => p.bedrag), [32074, 36232, 43846, 51454]);
   const bvBedrag = jaar => passiva(bv.id).filter(p => p.periode.endsWith(jaar)).reduce((t, p) => t + p.bedrag, 0);
   assert.equal(bvBedrag('2022'), 20064);
+  assert.deepEqual(passiva(bv.id).find(p => p.periode.endsWith('2022') && p.post === 'Loonbelasting'),
+    { post: 'Loonbelasting', periode: '31 december 2022', bedrag: 0 });
   assert.equal(bvBedrag('2023'), 160254);
   assert.match(renderBronspecificaties(d, 'balans', ez.id), /Schuld omzetbelasting/);
   assert.doesNotMatch(renderBronspecificaties(d, 'balans', ez.id), /Vennootschapsbelasting/);
-  assert.deepEqual(d.ondernemingen.map(o => o.jaren), [{}, { 2023: {} }]);
+  assert.deepEqual(d.ondernemingen.map(o => o.jaren), [{}, { 2023: { tot: '2023-12-31' } }]);
   const uitkomsten = vergelijkKaders({ ...d, soort: 'ANALYSE' });
   assert.equal(uitkomsten.length, 20);
   assert.ok(uitkomsten.every(u => u.rekenuitkomst.bedrag === null));
+});
+
+test('Kuiper: de bronbalansdatum sluit alleen het einddatumveld bij Lloyds', () => {
+  const d = praktijkRecords().find(x => x.nummer === 'ZIB-2026-0134');
+  const ikv = vergelijkDossierVoorKader(d, 'LLOYDS');
+  const r = bereken(ikv);
+  const velden = ontbrekendeBronvelden(ikv, r).map(v => v.bind);
+  const [bv, ez] = d.ondernemingen;
+  const jaar = `ond:${ez.id}.jaren.2023.`;
+  assert.match(renderBronspecificaties(d, 'balans', ez.id), /p\. 7 vermeldt 31 december 2023 als balansdatum/);
+  assert.ok(!velden.includes(jaar + 'tot'));
+  assert.ok(velden.includes(jaar + 'van'));
+  assert.ok(velden.includes(jaar + 'vw.omzet'));
+  assert.ok(velden.includes(`ib.2022.perOnd.${bv.id}.loon`));
+  assert.equal(r.rekenuitkomst.bedrag, null);
 });

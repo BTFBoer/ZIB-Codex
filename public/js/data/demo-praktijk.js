@@ -93,16 +93,20 @@ function vulPraktijkpleinBronnen(d) {
   const [bv, ez] = d.ondernemingen;
   const bron = { bestand: 'Dossiernotities', locatie: 'p. 7, specificaties van kortlopende schulden' };
   const toelichting = 'De jaarstukken zijn alleen voor deze posten beschikbaar. Voor vermogen, liquiditeit en uitkeringsruimte is de volledige balans nodig.';
+  ez.jaren[2023].tot = '2023-12-31';
   d.broncontrole.specificaties = [
-    { ondId: ez.id, tab: 'balans', titel: 'Omzetbelasting per balansdatum', bron, toelichting,
+    { ondId: ez.id, tab: 'balans', titel: 'Omzetbelasting per balansdatum', bron,
+      toelichting: 'De specificatie op p. 7 vermeldt 31 december 2023 als balansdatum. De begindatum en de volledige jaarrekening ontbreken. ' + toelichting,
       posten: [
         { post: 'Schuld omzetbelasting', periode: '31 december 2020', bedrag: 32074 },
         { post: 'Schuld omzetbelasting', periode: '31 december 2021', bedrag: 36232 },
         { post: 'Schuld omzetbelasting', periode: '31 december 2022', bedrag: 43846 },
         { post: 'Schuld omzetbelasting', periode: '31 december 2023', bedrag: 51454 },
       ] },
-    { ondId: bv.id, tab: 'balans', titel: 'Belastingen en premies per balansdatum', bron, toelichting,
+    { ondId: bv.id, tab: 'balans', titel: 'Belastingen en premies per balansdatum', bron,
+      toelichting: 'De balansspecificatie toont bij loonbelasting over 2022 een streep. De sociale premies en de vennootschapsbelasting verklaren samen het volledige subtotaal. ' + toelichting,
       posten: [
+        { post: 'Loonbelasting', periode: '31 december 2022', bedrag: 0 },
         { post: 'Sociale premies', periode: '31 december 2022', bedrag: 5568 },
         { post: 'Vennootschapsbelasting', periode: '31 december 2022', bedrag: 14496 },
         { post: 'Loonbelasting', periode: '31 december 2023', bedrag: 59410 },

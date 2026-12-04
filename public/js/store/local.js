@@ -105,6 +105,21 @@ export class LocalAdapter {
     return recs.length;
   }
 
+  /** Controleer na de asynchrone bronvergelijking of het oorspronkelijke record nog in de browser staat. */
+  vervangOngewijzigdeVoorbeelden(voorstellen) {
+    const bewaard = { ...(this.persistent ? lees(this.dataKey, this.data) : this.data) };
+    let gewijzigd = false;
+    for (const { vorig, nieuw } of voorstellen) {
+      if (JSON.stringify(bewaard[vorig.id]) !== JSON.stringify(vorig)) continue;
+      bewaard[vorig.id] = nieuw;
+      gewijzigd = true;
+    }
+    if (gewijzigd && this.persistent && !schrijf(this.dataKey, bewaard)) {
+      throw new Error('De bijgewerkte oefendossiers konden niet worden opgeslagen. De browseropslag is vol of geblokkeerd.');
+    }
+    this.data = bewaard;
+  }
+
   /** Voeg voorbeelden toe, met behoud van bestaande en verwijderde dossiers. */
   voegOntbrekendeToe(records) {
     const bewaard = { ...(this.persistent ? lees(this.dataKey, this.data) : this.data) };

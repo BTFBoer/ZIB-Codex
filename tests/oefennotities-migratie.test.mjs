@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bijzondereRecords } from '../public/js/data/demo-bijzonder.js';
 import { concernRecords } from '../public/js/data/demo-concern.js';
+import { praktijkRecords } from '../public/js/data/demo-praktijk.js';
 import { migreerLokaleOefenbronnen } from '../public/js/data/demo.js';
-import { migreer } from '../public/js/state.js';
+import { exporteer, migreer, start, state } from '../public/js/state.js';
+import { LocalAdapter } from '../public/js/store/local.js';
 
 // Eerder geleverde teksten uit de twee oefendossiers, onafhankelijk van de migratieregels.
 const geleverd = {
@@ -103,6 +105,59 @@ test('Zonder Web Crypto blijft de invoer onaangeroerd en kan een eerdere oefenno
   await migreerLokaleOefenbronnen(oud);
   assert.deepEqual(migreer(oud).ib, ib);
   assert.ok(oud.notities.algemeen.includes('voorlopig toetsinkomen'));
+});
+
+test('De versie-update bewaart de herkende bron in lokale opslag en export en eerbiedigt gelijktijdige wijzigingen', async t => {
+  const geheugen = new Map([['zib.opslagvoorkeur', 'lokaal'], ['zib.demo.geladen', '1'], ['zib.demo.versie', '2026-12b']]);
+  const eigenschap = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: k => geheugen.get(k) ?? null, setItem: (k, v) => geheugen.set(k, v), removeItem: k => geheugen.delete(k),
+  } });
+  t.after(() => {
+    if (eigenschap) Object.defineProperty(globalThis, 'localStorage', eigenschap);
+    else delete globalThis.localStorage;
+    state.records.clear();
+  });
+  const metVersie = d => ({ ...d, version: 1, updated_at: d.gewijzigd });
+  const kuiper = metVersie(praktijkRecords().find(d => d.nummer.endsWith('0134')));
+  const oudeKuiper = structuredClone(kuiper);
+  delete oudeKuiper.ondernemingen[1].jaren[2023].tot;
+  delete oudeKuiper.broncontrole.specificaties;
+  oudeKuiper.broncontrole.controlepunten.pop();
+  const getijwerk = oorspronkelijkeInvoer(metVersie(concernRecords()[0]));
+  const verwijderd = oorspronkelijkeInvoer(metVersie(bijzondereRecords().find(d => d.nummer.endsWith('0150'))));
+  const tweedeTab = new LocalAdapter();
+  await tweedeTab.init();
+  await tweedeTab.importAll({ records: [oudeKuiper, getijwerk, verwijderd] });
+  const origineel = globalThis.crypto.subtle.digest.bind(globalThis.crypto.subtle);
+  t.mock.method(globalThis.crypto.subtle, 'digest', async (...args) => {
+    // Een geïmporteerde back-up kan hetzelfde versienummer en dezelfde datum hebben.
+    const eigen = structuredClone(getijwerk);
+    eigen.notities.eigen = 'Aanvulling van de tweede acceptant';
+    await tweedeTab.importAll({ records: [eigen] });
+    await tweedeTab.remove(verwijderd.id, verwijderd.version);
+    return origineel(...args);
+  }, { times: 1 });
+  for (let keer = 0; keer < 2; keer++) {
+    state.records.clear();
+    await start();
+    const backup = (await exporteer()).records;
+    const bewaard = Object.values(JSON.parse(geheugen.get('zib.records.v1')));
+    for (const records of [[...state.records.values()], backup, bewaard]) {
+      const dossier = records.find(r => r.id === kuiper.id);
+      assert.equal(dossier.ondernemingen[1].jaren[2023].tot, '2023-12-31');
+      assert.deepEqual(dossier.broncontrole.specificaties, kuiper.broncontrole.specificaties);
+      assert.equal(dossier.updated_at, kuiper.gewijzigd);
+      assert.equal(dossier.version, 1);
+      const bewerkt = records.find(r => r.id === getijwerk.id);
+      assert.equal(bewerkt.notities.eigen, 'Aanvulling van de tweede acceptant');
+      assert.deepEqual(bewerkt.ib, getijwerk.ib);
+      assert.ok(records.some(r => r.id === 'doc_demo_icon_emea_2025'));
+    }
+    assert.equal(state.records.has(verwijderd.id), false);
+    assert.equal(backup.find(r => r.id === verwijderd.id).deleted, true);
+    assert.equal(bewaard.find(r => r.id === verwijderd.id).deleted, true);
+  }
 });
 
 function oefenversies(nummer) {

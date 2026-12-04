@@ -375,10 +375,8 @@ export function render({ behoudScroll = false } = {}) {
   const scrollLinks = actiefVeld ? document.activeElement.closest('.scroll')?.scrollLeft : undefined;
   const kopOpen = behoudScroll && !!app.querySelector('.dossier-details[open]');
   route = parseRoute(actieveHash || location.hash);
-  if (!state.profiel && state.modus === 'lokaal' && route.pagina !== 'login') {
-    location.hash = '#/login';
-    return;
-  }
+  // Toon aanmelden op de aangevraagde URL, zodat ook een veldlink en herladen de bestemming behouden.
+  if (!state.profiel && state.modus === 'lokaal') route = { pagina: 'login' };
   if (route.pagina === 'login') {
     if (state.modus === 'cloud') { navigeerZonderVraag('#/klanten'); return; }
     app.innerHTML = renderLogin();
@@ -2592,7 +2590,8 @@ const ACTIES = {
     if (!naam) { toast('Vul je naam in.'); return; }
     bewaarProfiel({ naam, initialen: document.getElementById('login-initialen')?.value?.trim() || naam.split(/\s+/).map((x) => x[0]).join(''),
       accreditatie: document.getElementById('login-accreditatie')?.value || 'Medium', rol: 'acceptant', email: '' });
-    location.hash = '#/klanten';
+    if (parseRoute().pagina === 'login') location.hash = '#/klanten';
+    else render();
   },
   'log-uit'() {
     vraagVertrek(logUit);

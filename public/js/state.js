@@ -54,7 +54,7 @@ function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { /* niet besch
 function lsDel(k) { try { localStorage.removeItem(k); } catch { /* niet beschikbaar */ } }
 
 const DEMO_VERSIE_SLEUTEL = 'zib.demo.versie';
-const DEMO_VERSIE = '2026-12b';
+const DEMO_VERSIE = '2026-12c';
 
 export async function start() {
   const voorkeur = lsGet('zib.opslagvoorkeur') || 'auto';
@@ -324,8 +324,22 @@ export async function importeer(json) {
 }
 
 async function laadOpgeslagenRecords(records) {
-  if (state.adapter.naam === 'lokaal') await Promise.all(records.map(migreerLokaleOefenbronnen));
-  records.forEach(r => state.records.set(r.id, migreer(r)));
+  if (state.adapter.naam === 'lokaal') {
+    const voorstellen = await Promise.all(records.map(async vorig => {
+      const nieuw = { ...vorig };
+      return await migreerLokaleOefenbronnen(nieuw) ? { vorig, nieuw } : null;
+    }));
+    const herkend = voorstellen.filter(Boolean);
+    if (herkend.length) {
+      try { state.adapter.vervangOngewijzigdeVoorbeelden(herkend); }
+      catch (e) { state.waarschuwing ||= e.message; }
+      records = await state.adapter.list();
+    }
+  }
+  for (const r of records) {
+    const invoer = state.adapter.naam === 'lokaal' ? structuredClone(r) : r;
+    state.records.set(r.id, migreer(invoer));
+  }
 }
 
 export async function laadDemo() {

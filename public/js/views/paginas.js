@@ -8,6 +8,7 @@ import { BALANS_RIJEN, VW_RIJEN } from '../schema/fields.js';
 import { paginakop, datumKort } from './layout.js';
 import { pil, veld, keuze, leeg, melding, icoon } from './ui.js';
 import { samenvatting } from './aanvragen.js';
+import { documentOpenen } from './dossierdocumenten.js';
 import { ACCREDITATIES } from './formats.js';
 import { ui } from './uistate.js';
 import { drive } from '../store/drive.js';
@@ -24,7 +25,7 @@ export function renderDocumenten() {
     return `<tr><td>${esc(x.naam)}</td><td>${esc(CATEGORIEEN[x.categorie] || x.categorie)}</td><td>${esc(x.jaar || '')}</td>
       <td>${d ? `<a href="#/dossier/${esc(d.id)}/documenten">${esc(d.nummer)}</a> ${esc(naamAanvrager(d.aanvrager))}` : '<span class="dempen">Dossier verwijderd</span>'}</td>
       <td class="nowrap">${esc(datumKort(x.aangemaakt))}</td>
-      <td class="nowrap"><button class="knop link klein" data-actie="doc-download" data-id="${esc(x.id)}">Openen</button></td></tr>`;
+      <td class="nowrap">${documentOpenen(x, 'Openen', 'knop link klein')}</td></tr>`;
   }).join('');
   return `${paginakop('Documenten', 'Alle geüploade stukken. Uploaden doe je in het dossier, tabblad Documenten.')}
     <div class="paneel" style="padding:0">${rijen ? `<div class="scroll"><table class="tabel"><thead><tr><th>Bestand</th><th>Soort</th><th>Jaar</th><th>Dossier</th><th>Toegevoegd</th><th></th></tr></thead><tbody>${rijen}</tbody></table></div>` : leeg('Er zijn nog geen documenten geüpload.')}</div>`;

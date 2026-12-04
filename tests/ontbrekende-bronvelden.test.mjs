@@ -78,6 +78,20 @@ test('Praktijkplein houdt de bekende fiscale winst van 2023 intact en onderschei
   }
 });
 
+test('De vier aangetoonde nuldividenden van I. Con sluiten uitsluitend de bijbehorende dividendvragen', () => {
+  for (const id of ['BIJBOUWE', 'DYNAMIC']) {
+    const d = route(icon, id);
+    const velden = openVelden(d).map((v) => v.bind);
+    for (const [jaar, betaler] of [[2023, 'ond_garland'], [2024, 'ond_garland'], [2025, 'ond_garland'], [2025, 'ond_icon_emea']]) {
+      assert.equal(d.ib[jaar].perOnd[betaler].dividend, 0);
+      assert.ok(!velden.includes(`ib.${jaar}.perOnd.${betaler}.dividend`), id);
+      assert.ok(velden.includes(`ib.${jaar}.perOnd.${betaler}.loon`), id);
+    }
+    assert.ok(velden.includes('ib.2024.perOnd.ond_icon_emea.dividend'), id);
+    assert.equal(bereken(d).rekenuitkomst.bedrag, null);
+  }
+});
+
 test('De loonbetaler is selecteerbaar binnen de actieve groep en het gezamenlijke loon leidt naar de nog ontbrekende bijtelling', () => {
   const d = route(icon, 'NHG');
   const eerste = openVelden(d)[0];

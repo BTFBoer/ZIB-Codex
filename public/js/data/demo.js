@@ -555,6 +555,7 @@ export function migreerOefenleerpunten(d) {
 }
 
 function standaardOefenbron(id) {
+  if (id === 'dos_demo_icon') return iconRecords()[0];
   if (id === 'dos_demo_renewi') return renewiRecords().find(d => d.id === id);
   if (id.startsWith('dos_demo_praktijk_')) return praktijkRecords().find(d => d.id === id);
   return (id === 'dos_demo_bijzonder_getijwerk' ? concernRecords() : bijzondereRecords()).find(d => d.id === id);
@@ -564,12 +565,14 @@ function standaardOefenbron(id) {
 // 0154 kende twee geleverde notitieversies. Bij 0150, 0154 en 0157 is ook de
 // oorspronkelijke invoer met alleen de actuele standaardnotitie herkenbaar.
 const historischeOefenbronnen = {
+  dos_demo_icon: ['531528e9fe149817de8a21ae9b13fe6b4d40002fa836e09b067523e04462285f'],
   dos_demo_renewi: ['731c38cf521504f3a57a649604d008f9f22b92d2717323d067485cd5b68402b9'],
   dos_demo_praktijk_minderheid: ['aab4ef0f3b9a7321dd9819983ea57bc79a9987bf6464504989f306a51ce8a2fe'],
   dos_demo_praktijk_ez: ['682e14cc51aec873d3e93e6c3a9c6fb5adc663ba72a42766c5682ca5f6519556'],
   dos_demo_praktijk_nul: ['8014e3d0ff156bef800563ae47c7ea3e430a57871d2611e5613af7938f5e1399', '4677b538758e3edb47bb9498359205fcc323062478d89f191bf8c4240e4ea6a6',
     '3a54590c83529a037575628ee64a45f454248ba1499d40f16b7de9f2447a731c'],
-  dos_demo_praktijk_onvolledig: ['f8da998a40aab0742ce106ab02cf6829197c631e3782fcb7dd7a20855e9ab9a1'],
+  dos_demo_praktijk_onvolledig: ['f8da998a40aab0742ce106ab02cf6829197c631e3782fcb7dd7a20855e9ab9a1',
+    'c189f320cb024000dbe246ec2b102192243cf404d7f5173bc55c8370cd41dc92'],
   dos_demo_bijzonder_inbreng: ['ce9fc8b3ba4def9bc50c884a6c574b4208594a924a24a6cece424b7b1bdaafdc', '7177661cfc41758078240206ee0cf761ef7a5f1095ba3a2b8bd4197c4d93a58a'],
   dos_demo_bijzonder_verkoop: ['0b253f07ff676305a3ae85313ac6bded4313081a2b122cdcf8cc0e7c0c50a836'],
   'dos_demo_bijzonder_gebroken-boekjaar': ['1ee9237f48530d8f04c7d6f71b6a37d667a2024101016e55d4dd3607d4a23ff1', '2bf9bbc51d8967bdee58206ed2bc64d350388fa41f4dd0156120df0adb3798f8', '869cebbbb9a36967a53bc6b777efdc64a0c50deb34306bb485b9d9c1c2b498fe'],
@@ -591,7 +594,9 @@ export async function migreerLokaleOefenbronnen(record) {
   catch { return; }
   const hash = Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('');
   if (!historischeOefenbronnen[record.id].includes(hash)) return;
-  Object.assign(record, standaardOefenbron(record.id));
+  const standaard = standaardOefenbron(record.id);
+  Object.assign(record, standaard, { updated_at: standaard.gewijzigd });
+  return true;
 }
 /** Alle oefendossiers die los van de basisdemo kunnen worden aangevuld. */
 export function oefenRecords() {
