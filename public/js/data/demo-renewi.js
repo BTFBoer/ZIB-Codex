@@ -252,6 +252,7 @@ Maandlasten in privé (R/C directie, lening directie, zakelijk krediet): geen; d
 
 const dossier = {
   id: ID, type: 'dossier', nummer: 'ZIB-2026-0103', soort: 'IKV', kader: 'ABN', weergave: 'bzi',
+  beleidsinvoer: { LLOYDS: { gezamenlijkVolledigBelang: true } },
   status: 'beoordeling_1', statusDatum: GEWIJZIGD, niveau: 'Top', behandelaar: 'A. de Groot', advieskantoorId: 'adv_demo_westland',
   label: 'ABN AMRO', afdeling: 'IMV', leningnummer: 'DEMO-100303', via: 'Adviseur',
   aangemaakt: AANGEMAAKT, gewijzigd: GEWIJZIGD, berekeningsdatum: '2026-11-06', datumAanvraag: '2026-11-02', uitersteDatum: '2026-12-02',
@@ -324,5 +325,5 @@ export function renewiRecords() {
     { id: 'taak_demo_6', type: 'taak', titel: 'IB-aangiften 2023-2025, loonstroken en het dividendbesluit 2025 opvragen', dossierId: ID,
       toegewezenAan: 'A. de Groot', deadline: '2026-11-13', status: 'open', door: 'A. de Groot', aangemaakt: GEWIJZIGD },
   ];
-  return [dossier, ...documenten, ...taken];
+  return [structuredClone(dossier), ...documenten, ...taken];
 }

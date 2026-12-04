@@ -1,6 +1,6 @@
 import { soortOndernemer, RECHTSVORMEN, bandbreedteVoor, solvNorm as normSolv, sectorControle } from './kaders.js';
 import * as P from './periods.js';
-import { heeftResultaatinvoer, totalenJaar, metTerugval } from './financieel.js';
+import { heeftResultaatinvoer, totalenJaar, metTerugval, bijtellingNaDrempel } from './financieel.js';
 import { WINST_CORRECTIES, VERMOGENS_CORRECTIES, getekend } from '../schema/correcties.js';
 import { num, rond, rond2, gemiddelde, isIngevuld } from '../util.js';
 import { Trace, cel, g, r, p, somF, lijstF, laagsteF } from './trace.js';
@@ -198,8 +198,7 @@ function bijtellingDeel(bijtelling, basis, kader) {
   if (!bijtelling) return { bedrag: 0, label: '' };
   const d = kader.bijtellingDrempel || 0;
   if (!d) return { bedrag: bijtelling, label: 'Bijtelling privégebruik auto' };
-  const vrij = d * Math.max(0, basis);
-  return { bedrag: Math.max(0, rond(bijtelling - vrij)), label: `Bijtelling privégebruik auto (deel boven ${pctKort(d)} van ${g(rond(Math.max(0, basis)))})` };
+  return { bedrag: bijtellingNaDrempel(bijtelling, basis, d), label: `Bijtelling privégebruik auto (deel boven ${pctKort(d)} van ${g(rond(Math.max(0, basis)))})` };
 }
 
 /** Toets op het laatste jaar met herstel via het controlejaar ("laatste toetsjaar en/of controlejaar"). */

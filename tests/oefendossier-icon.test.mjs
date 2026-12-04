@@ -91,5 +91,7 @@ test('De inkomensanalyse onderscheidt een berekende nul van ontbrekend persoonli
   const nul = renderAnalyseTabel(dossier(), [{ id: 'TEST', kort: 'Brongetal', status: 'akkoord', rekenuitkomst: { bedrag: 0, box1: 0, box2: 0 }, beleid: { bewijs: true, bedrag: 12345 } }]);
   assert.match(nul, /<strong>€.0<\/strong><small>Indicatie volgens toetskader/);
   const leeg = { id: 'x', type: 'dossier', soort: 'ANALYSE', kader: 'NHG', ondernemingen: [{ id: 'o1', naam: 'Leeg', rechtsvorm: 'BV', jaren: {} }], instellingen: {}, ib: {} };
-  assert.match(renderAnalyseTabel(leeg), /Vul de jaarcijfers in/);
+  const legeRegel = vergelijkKaders(leeg).find((x) => x.id === 'NHG');
+  assert.equal(legeRegel.rekenuitkomst.bedrag, null);
+  assert.match(renderAnalyseTabel(leeg, [legeRegel]), /Fiscaal DGA-loon · [\d, ]+/);
 });

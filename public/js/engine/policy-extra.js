@@ -9,6 +9,7 @@ const resultaat = (bedrag = null, stappen = [], checks = []) => ({ bedrag, stapp
 const open = (tekst) => ({ status: 'attentie', tekst });
 const rekeninvoer = (tekst) => ({ status: 'attentie', tekst, rekeninvoer: true });
 const afwijzing = (tekst) => ({ status: 'niet_akkoord', tekst });
+const routeBeperking = (tekst) => ({ ...afwijzing(tekst), routeBeperking: true });
 const info = (tekst) => ({ status: 'info', tekst });
 const stap = (label, formule, waarde) => ({ label, formule, waarde });
 const veld = (key, label, type = 'bool', extra = {}) => ({ key, label, type, ...extra });
@@ -30,7 +31,7 @@ function persoonlijkeDuur(ondernemingen, ctx, maanden) {
   const persoon = ondernemersduur(ctx.dossierMetHistorie || ctx.dossier || { ondernemingen }, ctx.datum);
   if (!persoon.start) return [open(persoon.reden)];
   if (heeftMinimaleDuur(persoon.start, ctx.datum, maanden)) return [];
-  return [afwijzing(`De aanvrager moet minimaal ${maanden} maanden zelfstandig ondernemer zijn.`)];
+  return [routeBeperking(`De aanvrager moet minimaal ${maanden} maanden zelfstandig ondernemer zijn.`)];
 }
 
 function directBelang(o, datum) {
@@ -76,7 +77,13 @@ function driejaarsResultaat(jaren, reeks, stappen, checks, gewichten = [1, 1, 1]
 function fiscaleJaarreeks(dossier, ctx, o, metBijtelling = false) {
   return ctx.T.map((jaar) => {
     const gegevens = dossier.ib?.[jaar]?.perOnd?.[o.id] || {};
-    if (o.jaren?.[jaar]?.meetellen === false || !definitief(jaar, o.jaren?.[jaar]) || !bedragIngevuld(gegevens.sfw)) return null;
+    if (o.startdatum > `${jaar}-12-31` || (o.einddatum && o.einddatum < `${jaar}-01-01`)) return null;
+    const jd = o.jaren?.[jaar];
+    // Vanaf de oprichtingsdag tot 31 december omvat de aangifte alle fiscale winst
+    // van dat kalenderjaar, ook wanneer de onderneming in de loop van het jaar startte.
+    const volledigStartjaar = o.startdatum?.slice(0, 4) === String(jaar) && !o.voortzetting
+      && jd?.van === o.startdatum && jd.tot === `${jaar}-12-31` && jd.status === 'definitief';
+    if (jd?.meetellen === false || (!definitief(jaar, jd) && !volledigStartjaar) || !bedragIngevuld(gegevens.sfw)) return null;
     const winst = num(gegevens.sfw);
     const bijtelling = metBijtelling ? Math.abs(num(gegevens.bijtelling)) : 0;
     return { jaar, bedrag: winst - bijtelling, formule: bijtelling ? `${fmt.getal(winst)} − ${fmt.getal(bijtelling)} autobijtelling` : 'Saldo fiscale winst volgens IB-aangifte' };
@@ -100,8 +107,10 @@ function afgeslotenKalenderbron(o, jaar, checks) {
   const perioden = Object.entries(o.jaren || {}).map(([y, j]) => ({
     van: j.van || `${y}-01-01`, tot: j.tot || `${y}-12-31`, status: j.status,
   })).filter((p) => p.van <= `${jaar}-12-31` && p.tot >= `${jaar}-01-01`).sort((a, b) => a.van.localeCompare(b.van));
-  const stuk = o.jaren?.[jaar] || perioden.find((p) => p.van <= `${jaar}-12-31` && p.tot >= `${jaar}-12-31`);
-  if (!stuk || (stuk.status && stuk.status !== 'definitief') || perioden.some((p, i) => i && p.van <= perioden[i - 1].tot)) {
+  const einddatum = o.einddatum && o.einddatum < `${jaar}-12-31` ? o.einddatum : `${jaar}-12-31`;
+  const stuk = perioden.find((p) => p.van <= einddatum && p.tot >= einddatum);
+  if (!stuk || perioden.some((p, i) => (p.status && p.status !== 'definitief')
+    || (i > 0 && p.van !== addDaysISO(perioden[i - 1].tot, 1)))) {
     checks.push(rekeninvoer(`${o.naam}: controleer de definitieve boekjaarperiode voor ${jaar}; ontbrekende, voorlopige of overlappende jaarstukken onderbouwen deze berekening niet.`));
     return false;
   }
@@ -114,6 +123,8 @@ function afgeslotenKalenderbron(o, jaar, checks) {
 // en daadwerkelijk aan de aanvrager betaald dividend uit de IB-invoer.
 function zakelijkeJaarindicatie(dossier, nhg, stappen, checks, { gewogen = false, aftop = true, lloyds = false, dividend = true } = {}) {
   const jaren = nhg?.T;
+  const loonprobleem = nhg?.inkomen?.groepsloon?.bronpunten?.find((p) => jaren?.includes(p.jaar));
+  if (loonprobleem) return resultaat(null, stappen, [...checks, rekeninvoer(loonprobleem.tekst)]);
   if (!jaren || !jaren.every((y) => Number.isFinite(nhg.inkomen?.perJaar?.[y]))) {
     return resultaat(null, stappen, [...checks, rekeninvoer('De onderliggende bedrijfs- en IB-invoer levert geen complete reeks van drie zakelijke jaarinkomens op.')]);
   }
@@ -131,6 +142,7 @@ function zakelijkeJaarindicatie(dossier, nhg, stappen, checks, { gewogen = false
   const verdeling = [];
   for (const jaar of jaren) {
     const p = nhg.inkomen.persoonlijk?.[jaar] || {};
+    const groepsloon = nhg.inkomen.groepsloon?.perJaar?.[jaar]?.loon;
     let box1 = nhg.inkomen.perJaar[jaar] - num(p.uitk) - num(p.naast) - num(p.voorStart);
     const buiten = alle.filter((a) => a.jaren[jaar]?.actief && a.jaren[jaar]?.meegeteld === false);
     if (!meegenomen.some((a) => a.jaren[jaar]?.actief && ((a.soort === 'IB' && !a.geconsolideerd) || loonbetalers.includes(a) || uitkerendeBvs.includes(a)))) {
@@ -141,15 +153,16 @@ function zakelijkeJaarindicatie(dossier, nhg, stappen, checks, { gewogen = false
     const buitenRow = buiten.reduce((som, a) => som + num(dossier.ib?.[jaar]?.perOnd?.[a.id]?.voorbeloning), 0);
     box1 -= Math.min(Math.max(0, num(p.row)), buitenRow);
     let box2 = 0;
-    let persoonlijkBox1 = 0;
+    let persoonlijkBox1 = Number.isFinite(groepsloon) ? groepsloon : 0;
     let volledig = true;
     for (const a of meegenomen.filter((a) => a.jaren[jaar]?.actief)) {
       const ib = dossier.ib?.[jaar]?.perOnd?.[a.id] || {};
       const nodig = [];
       if (a.soort === 'IB' && !a.geconsolideerd) nodig.push(['sfw', 'saldo fiscale winst']);
-      if (loonbetalers.includes(a)) nodig.push(['loon', 'persoonlijk DGA-loon']);
+      if (loonbetalers.includes(a) && !Number.isFinite(groepsloon)) nodig.push(['loon', 'persoonlijk DGA-loon']);
       if (uitkerendeBvs.includes(a)) nodig.push(['dividend', 'persoonlijk ontvangen dividend']);
-      if (lloyds && nodig.length && !afgeslotenKalenderbron(dossier.ondernemingen.find((o) => o.id === a.id), jaar, checks)) volledig = false;
+      if (lloyds && (nodig.length || (Number.isFinite(groepsloon) && loonbetalers.includes(a)))
+        && !afgeslotenKalenderbron(dossier.ondernemingen.find((o) => o.id === a.id), jaar, checks)) volledig = false;
       for (const [veldnaam, label] of nodig) {
         if (!bedragIngevuld(ib[veldnaam]) || (veldnaam === 'dividend' && num(ib.dividend) < 0)) {
           checks.push(rekeninvoer(`Vul bij IB-aangifte ${jaar} voor ${a.naam} het ${label} in. Vul € 0 in bij een aangetoonde nul.`));
@@ -162,6 +175,7 @@ function zakelijkeJaarindicatie(dossier, nhg, stappen, checks, { gewogen = false
     }
     if (!volledig) return { ...resultaat(null, stappen, checks), geenReferentie: true };
     if (lloyds) box1 = persoonlijkBox1;
+    if (Number.isFinite(groepsloon)) stappen.push(stap(`Gezamenlijk DGA-loon ${jaar}`, 'Persoonlijk loon volgens de kalenderjaar-IB, eenmaal over de meegenomen vennootschappen', groepsloon));
     stappen.push(stap(`Zakelijke jaargrondslag ${jaar}`, `${fmt.eur(box1)} zakelijk box 1 + ${fmt.eur(box2)} persoonlijk dividend`, box1 + box2));
     verdeling.push({ box1, box2 });
   }
@@ -310,7 +324,34 @@ const achmeaRegels = [
   'Toets de sector op de gids. Horeca en autohandel hebben aanvullende eisen aan looptijd, vestiging en bedrijfsvoering. Zonder NHG geldt maximaal twee werkmaatschappijen per holding.',
 ];
 
-function berekenLloyds({ dossier, analyses, ctx, nhg, invoer }) {
+function berekenLloyds(args) {
+  const { dossier, ctx, invoer } = args;
+  const uit = berekenLloydsInkomen(args);
+  if (dossier.soort === 'NUL') return uit;
+  const onds = (dossier.ondernemingen || []).filter(onderneming);
+  const buitenlandseBetalers = onds.filter((o) => o.land && o.land !== 'NL' && (onds.length === 1 || ctx.T.some((jaar) => {
+    const ib = dossier.ib?.[jaar]?.perOnd?.[o.id] || {};
+    return num(ib.loon) !== 0 || num(ib.sfw) !== 0 || (invoer.gezamenlijkVolledigBelang && num(ib.dividend) > 0);
+  })));
+  const betaling = invoer.lloydsUitbetaling;
+  if (betaling && betaling !== 'eur_rekening') {
+    uit.bewijsVoorwaardeFout = 'Lloyds verlangt uitbetaling in euro op een EU/EER-IBAN van de aanvrager. De vastgelegde uitbetalingswijze voldoet hier niet aan.';
+    uit.checks.push(routeBeperking(uit.bewijsVoorwaardeFout));
+  }
+  if (buitenlandseBetalers.length) {
+    const namen = buitenlandseBetalers.map((o) => o.naam).join(', ');
+    if (!betaling) {
+      uit.bewijsVoorwaardeFout = `${namen}: bevestig uitbetaling in euro op de eigen EU/EER-rekening van de aanvrager.`;
+      uit.checks.push(open(uit.bewijsVoorwaardeFout));
+    }
+    if (!invoer.lloydsBuitenlandVoorgelegd) uit.checks.push(info(`Het buitenlandse inkomen uit ${namen} kan vooraf aan Lloyds worden voorgelegd.`));
+    const toelichting = 'Box 1 en box 2 tonen de fiscale loon-, winst- en dividendbestanddelen. Lloyds toetst het buitenlandse inkomen bij de hypotheekaanvraag in box 3.';
+    uit.rekenToelichting = [uit.rekenToelichting, toelichting].filter(Boolean).join(' ');
+  }
+  return uit;
+}
+
+function berekenLloydsInkomen({ dossier, analyses, ctx, nhg, invoer }) {
   const alle = dossier.ondernemingen || [];
   const onds = alle.filter(onderneming);
   const checks = [...persoonlijkeDuur(onds, ctx, invoer.nhg ? 12 : 24), ...sectorToets(invoer), ...dgaRoute(onds, ctx.datum)];
@@ -336,7 +377,14 @@ function berekenLloyds({ dossier, analyses, ctx, nhg, invoer }) {
     const bezit100 = invoer.gezamenlijkVolledigBelang === true;
     jaarreeks = ctx.T.map((jaar) => {
       const ib = dossier.ib?.[jaar]?.perOnd?.[o.id] || {};
-      if (o.jaren?.[jaar]?.meetellen === false || !definitief(jaar, o.jaren?.[jaar]) || !bedragIngevuld(ib.loon) || (bezit100 && !bedragIngevuld(ib.dividend))) return null;
+      if (o.startdatum > `${jaar}-12-31` || (o.einddatum && o.einddatum < `${jaar}-01-01`)) return null;
+      if (o.jaren?.[jaar]?.meetellen === false) return null;
+      if (o.jaren && !afgeslotenKalenderbron(o, jaar, checks)) return null;
+      if (!bedragIngevuld(ib.loon) || (bezit100 && !bedragIngevuld(ib.dividend))) {
+        const veldnaam = !bedragIngevuld(ib.loon) ? 'betaalde DGA-loon' : 'in privé ontvangen dividend';
+        checks.push(rekeninvoer(`Vul bij de IB-aangifte ${jaar} voor ${o.naam} het ${veldnaam} in.`));
+        return null;
+      }
       return { jaar, bedrag: num(ib.loon) + (bezit100 ? num(ib.dividend) : 0),
         formule: bezit100 ? `${fmt.getal(ib.loon)} loon + ${fmt.getal(ib.dividend)} uitgekeerd dividend` : 'Uitbetaald DGA-loon' };
     });
@@ -344,7 +392,16 @@ function berekenLloyds({ dossier, analyses, ctx, nhg, invoer }) {
   } else {
     jaarreeks = fiscaleJaarreeks(dossier, ctx, o);
   }
-  if (jaarreeks.some((rij) => !rij)) return resultaat(null, stappen, [...checks, open('Vul drie afgesloten kalenderjaren in voor deze indicatie. Bij twee jaar ondernemerschap beoordeelt de rekenexpert de beschikbare periode.')]);
+  if (jaarreeks.some((rij) => !rij)) {
+    const ontbrekend = ctx.T.filter((jaar, i) => !jaarreeks[i]);
+    const alleenVoorStart = ontbrekend.every((jaar) => `${jaar}-12-31` < o.startdatum);
+    if (alleenVoorStart && !checks.some((c) => c.routeBeperking)) {
+      checks.push(info(`${o.naam} startte op ${fmt.datum(o.startdatum)}. Lloyds laat de toegestane kortere historie beoordelen door de rekenexpert.`));
+      return { ...resultaat(null, stappen, checks), vergelijkOpNhg: true };
+    }
+    if (!checks.some((c) => c.rekeninvoer || c.routeBeperking)) checks.push(rekeninvoer(`${o.naam}: onderbouw de fiscale kalenderjaarinkomsten en de bijbehorende definitieve perioden voor ${ontbrekend.join(', ')}.`));
+    return resultaat(null, stappen, checks);
+  }
   jaarreeks.forEach((rij) => stappen.push(stap(`Inkomen ${rij.jaar}`, rij.formule, rij.bedrag)));
   const bedragen = jaarreeks.map((rij) => rij.bedrag);
   const uit = driejaarsResultaat(ctx.T, bedragen, stappen, checks);
@@ -609,19 +666,24 @@ function berekenTulpBunq({ dossier, ctx, nhg, invoer }, bunq) {
     return driejaarsResultaat(ctx.T, jaarreeks.map((rij) => rij.bedrag), stappen, checks, [1, 2, 3], false);
   }
   if (bestaand || checks.some((c) => c.status === 'niet_akkoord')) return { ...resultaat(null, stappen, checks), vergelijkOpNhg: true };
-  const jaarreeks = fiscaleJaarreeks(dossier, ctx, o);
-  const eersteJaar = jaarreeks[2];
-  if (!eersteJaar || ctx.T[2] !== Number(ingeschrevenSinds(o)?.slice(0, 4))) {
-    return { ...resultaat(null, stappen, [...checks, open('Deze startersindicatie gebruikt het eerste ondernemingsjaar en de twee voorafgaande loondienstjaren. Laat een afwijkende of gebroken periode beoordelen.')]), geenReferentie: true };
+  const eerste = Number(ingeschrevenSinds(o)?.slice(0, 4));
+  const starterJaren = [eerste - 2, eerste - 1, eerste];
+  const eersteJaar = fiscaleJaarreeks(dossier, { T: [eerste] }, o)[0];
+  if (!eersteJaar || ingeschrevenSinds(o) !== `${eerste}-01-01` || !ctx.T.includes(eerste)) {
+    const specificatie = Number.isInteger(eerste) && eerste > 0
+      ? `${o.naam}: onderbouw het inkomen over het eerste ondernemersjaar van ${fmt.datum(ingeschrevenSinds(o))} tot en met ${fmt.datum(addDaysISO(addMonthsISO(ingeschrevenSinds(o), 12), -1))}. Leg de jaaropgaven over ${eerste - 2} en ${eerste - 1} en het aansluitende loon tot de start voor aan de rekenexpert.`
+      : `${o.naam}: vul de inschrijfdatum, het eerste ondernemersjaar en de twee voorafgaande loonjaren in.`;
+    return { ...resultaat(null, stappen, [...checks, rekeninvoer(specificatie)]), geenReferentie: true };
   }
-  const vooraf = ctx.T.slice(0, 2).map((jaar) => dossier.ib?.[jaar]?.voorStart);
+  const vooraf = starterJaren.slice(0, 2).map((jaar) => dossier.ib?.[jaar]?.voorStart);
   if (vooraf.some((waarde) => !bedragIngevuld(waarde))) {
-    return { ...resultaat(null, stappen, [...checks, open('Vul de looninkomsten vóór start voor beide voorafgaande jaren in.')]), geenReferentie: true };
+    const ontbrekend = starterJaren.slice(0, 2).filter((jaar, i) => !bedragIngevuld(vooraf[i]));
+    return { ...resultaat(null, stappen, [...checks, rekeninvoer(`Vul de looninkomsten vóór start voor ${ontbrekend.join(', ')} in bij IB-aangifte.`)]), geenReferentie: true };
   }
   const reeks = [...vooraf.map(num), eersteJaar.bedrag];
-  ctx.T.forEach((jaar, i) => stappen.push(stap(`Inkomen ${jaar}`, i < 2 ? 'Loondienst vóór ondernemerschap' : 'Eerste ondernemingsjaar', reeks[i])));
+  starterJaren.forEach((jaar, i) => stappen.push(stap(`Inkomen ${jaar}`, i < 2 ? 'Loondienst vóór ondernemerschap' : 'Eerste ondernemingsjaar', reeks[i])));
   const actueelInLijn = vergelijkActueelJaar(reeks, invoer, stappen, checks);
-  const uit = driejaarsResultaat(ctx.T, reeks, stappen, checks);
+  const uit = driejaarsResultaat(starterJaren, reeks, stappen, checks);
   return { ...uit, berekendToetsinkomen: uit.bedrag, bedrag: actueelInLijn ? uit.bedrag : null };
 }
 
@@ -661,6 +723,10 @@ export const EXTRA_PROFIELEN = [
     bronUrl: 'https://www.lloydsbank.nl/informatie-voor-financieel-adviseurs/hypotheekgids/lbh-inkomen',
     basis: 'NHG', methode: 'extern', ikvGeldigheid: 6,
     extraVelden: [veld('gezamenlijkVolledigBelang', 'Aanvrager(s) bezitten samen 100% in de toetsjaren'),
+      veld('lloydsUitbetaling', 'Uitbetaling van het persoonlijk inkomen', 'keuze', { opties: {
+        eur_rekening: 'Euro op eigen EU/EER-IBAN', andere_valuta: 'In andere valuta', contant: 'Contant', andere_rekening: 'Op andere rekening',
+      } }),
+      veld('lloydsBuitenlandVoorgelegd', 'Buitenlands inkomen vooraf voorgelegd aan Lloyds'),
       veld('balansBeoordeeld', 'Positieve solvabiliteit en liquiditeit beoordeeld'), sectorVeld],
     regels: [
       'Minimaal twee jaar zelfstandig zonder NHG. De fiscale winst over drie kalenderjaren wordt gemiddeld met het laatste jaar als maximum.',

@@ -545,7 +545,7 @@ export function migreerOefenleerpunten(d) {
   const regels = tekst.split(/(\r?\n)/);
   const kop = regels.indexOf('Waar let je op?');
   if (kop < 0) return;
-  const standaard = standaardGroepsvoorbeeld(d.id)?.notities.algemeen.split('\n') || [];
+  const standaard = standaardOefenbron(d.id)?.notities.algemeen.split('\n') || [];
   for (const { begin, oud: oudeRegel } of oud.regels) {
     const positie = regels.indexOf(oudeRegel, kop + 1);
     const kandidaten = standaard.filter(regel => regel.startsWith(begin));
@@ -554,7 +554,9 @@ export function migreerOefenleerpunten(d) {
   d.notities.algemeen = regels.join('');
 }
 
-function standaardGroepsvoorbeeld(id) {
+function standaardOefenbron(id) {
+  if (id === 'dos_demo_renewi') return renewiRecords().find(d => d.id === id);
+  if (id.startsWith('dos_demo_praktijk_')) return praktijkRecords().find(d => d.id === id);
   return (id === 'dos_demo_bijzonder_getijwerk' ? concernRecords() : bijzondereRecords()).find(d => d.id === id);
 }
 
@@ -562,6 +564,9 @@ function standaardGroepsvoorbeeld(id) {
 // 0154 kende twee geleverde notitieversies. Bij 0150, 0154 en 0157 is ook de
 // oorspronkelijke invoer met alleen de actuele standaardnotitie herkenbaar.
 const historischeOefenbronnen = {
+  dos_demo_renewi: ['731c38cf521504f3a57a649604d008f9f22b92d2717323d067485cd5b68402b9'],
+  dos_demo_praktijk_ez: ['682e14cc51aec873d3e93e6c3a9c6fb5adc663ba72a42766c5682ca5f6519556'],
+  dos_demo_praktijk_nul: ['8014e3d0ff156bef800563ae47c7ea3e430a57871d2611e5613af7938f5e1399'],
   dos_demo_bijzonder_inbreng: ['ce9fc8b3ba4def9bc50c884a6c574b4208594a924a24a6cece424b7b1bdaafdc', '7177661cfc41758078240206ee0cf761ef7a5f1095ba3a2b8bd4197c4d93a58a'],
   dos_demo_bijzonder_verkoop: ['0b253f07ff676305a3ae85313ac6bded4313081a2b122cdcf8cc0e7c0c50a836'],
   'dos_demo_bijzonder_gebroken-boekjaar': ['1ee9237f48530d8f04c7d6f71b6a37d667a2024101016e55d4dd3607d4a23ff1', '2bf9bbc51d8967bdee58206ed2bc64d350388fa41f4dd0156120df0adb3798f8', '869cebbbb9a36967a53bc6b777efdc64a0c50deb34306bb485b9d9c1c2b498fe'],
@@ -571,7 +576,7 @@ const historischeOefenbronnen = {
 
 /** Alleen eerder lokaal ingevoegde, volledig ongewijzigde oefendossiers bijwerken. */
 export async function migreerLokaleOefenbronnen(record) {
-  if (!record?.demo || record.deleted || !Object.hasOwn(historischeOefenbronnen, record.id)
+  if (!record || record.deleted || !Object.hasOwn(historischeOefenbronnen, record.id)
     || record.version !== 1 || record.updated_at !== record.gewijzigd || !globalThis.crypto?.subtle) return;
   const { version, updated_at, ...inhoud } = record;
   const json = JSON.stringify(inhoud, (_, waarde) => {
@@ -583,15 +588,7 @@ export async function migreerLokaleOefenbronnen(record) {
   catch { return; }
   const hash = Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('');
   if (!historischeOefenbronnen[record.id].includes(hash)) return;
-  const standaard = standaardGroepsvoorbeeld(record.id);
-  record.ib = standaard.ib;
-  record.notities.algemeen = standaard.notities.algemeen;
-  if (record.id === 'dos_demo_bijzonder_inbreng') {
-    const oud = record.ondernemingen.find(o => o.id === 'ond_kuip_ez');
-    const opvolger = record.ondernemingen.find(o => o.id === 'ond_kuip_bv');
-    oud.einddatum = standaard.ondernemingen.find(o => o.id === oud.id).einddatum;
-    opvolger.voortzetting = standaard.ondernemingen.find(o => o.id === opvolger.id).voortzetting;
-  }
+  Object.assign(record, standaardOefenbron(record.id));
 }
 /** Alle oefendossiers die los van de basisdemo kunnen worden aangevuld. */
 export function oefenRecords() {

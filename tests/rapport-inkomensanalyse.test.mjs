@@ -67,6 +67,23 @@ test('Ontbrekend persoonlijk dividend bij Lloyds verwijst op alle drie de scherm
   }
 });
 
+test('Een nulverklaring en een inkomensanalyse met uitgesloten ondernemingen houden een verschillende uitkomst', () => {
+  const origineel = demoRecords().find((d) => d.nummer === 'ZIB-2026-0003');
+  assert.equal(origineel.soort, 'NUL');
+  assert.equal(bereken(origineel).rekenuitkomst.bedrag, 0);
+  const analyse = { ...origineel, soort: 'ANALYSE' };
+  const regels = vergelijkKaders(analyse);
+  const rapport = renderRapport(analyse, bereken(analyse));
+  for (const x of regels) {
+    assert.equal(x.rekenuitkomst.bedrag, null, x.kort);
+    assert.equal(x.openReden.titel, 'Geen ondernemingsinkomen ingezet', x.kort);
+    const ikv = vergelijkDossierVoorKader(analyse, x.id);
+    assert.match(renderInkomenTabel(ikv, bereken(ikv)), /Alle ondernemingen zijn uitgesloten/);
+    assert.match(renderAnalyseTabel(analyse, [x]), /Geen ondernemingsinkomen ingezet/);
+  }
+  assert.equal((rapport.match(/data-kop="Jaarinkomen"><strong>Geen ondernemingsinkomen ingezet/g) || []).length, 20);
+});
+
 test('NIBC toont het originele bedrag van de verklaring en het begrensde bedrag naast de eigen berekening', () => {
   const d = beleidsvoorbeeldVoor('NIBC');
   Object.assign(d.beleidsinvoer.NIBC, {

@@ -9,6 +9,66 @@ const dossiers = demoRecords().filter(d => d.type === 'dossier');
 const getijwerk = dossiers.find(d => d.id.endsWith('getijwerk'));
 const jaren = [2023, 2024, 2025];
 
+test('Het werkelijke aangifteloon van Brinkhof telt één keer op groepsniveau in de zakelijke jaarinkomens', () => {
+  const bron = dossiers.find(d => d.nummer === 'ZIB-2026-0130');
+  const gevallen = [
+    ['NHG', 164096, 0], ['ASN', 159629, 6166], ['KNAB', 168821.75, 4442.25], ['OPT', 0, 0],
+  ];
+  for (const [kader, box1, box2] of gevallen) {
+    const r = bereken(vergelijkDossierVoorKader(bron, kader));
+    assert.deepEqual(jaren.map(y => r.inkomen.groepsloon.perJaar[y].loon), [149040, 168540, 174708], kader);
+    assert.equal(r.inkomen.groepsloon.perJaar[2026].aanvulling, 106920);
+    assert.equal(r.rekenuitkomst.box1, box1, kader);
+    assert.equal(r.rekenuitkomst.box2, box2, kader);
+    assert.equal(r.rekenuitkomst.bedrag, box1 + box2, kader);
+  }
+});
+
+test('De periode en toedeling van het groepsloon bepalen of een uitsplitsing per BV nodig is', () => {
+  const d = structuredClone(vergelijkDossierVoorKader(dossiers.find(x => x.nummer === 'ZIB-2026-0130'), 'NHG'));
+  const loon = d.ib[2023].dgaGezamenlijk;
+  const bedrijf = d.ondernemingen[0];
+  const persoonlijk = d.ib[2023].perOnd[bedrijf.id];
+  persoonlijk.loon = loon.loon;
+  persoonlijk.bijtelling = loon.bijtelling;
+  assert.equal(bereken(d).rekenuitkomst.box1, 164096);
+  assert.equal(bereken(d).inkomen.groepsloon.perJaar[2023], undefined);
+  persoonlijk.loon -= 1000;
+  assert.equal(bereken(d).rekenuitkomst.bedrag, null);
+  assert.ok(bereken(d).bronpunten.some(p => p.jaar === 2023 && /uitsplitsing/.test(p.tekst)));
+  delete persoonlijk.loon;
+  loon.tot = '2023-06-30';
+  assert.equal(bereken(d).rekenuitkomst.bedrag, null);
+  loon.tot = '2023-12-31';
+  bedrijf.jaren[2023].meetellen = false;
+  assert.equal(bereken(d).rekenuitkomst.bedrag, null);
+  assert.ok(bereken(d).bronpunten.some(p => p.jaar === 2023 && /uitgesloten/.test(p.tekst)));
+});
+
+test('De bijtelling op gezamenlijk salaris volgt het kader en een expliciet nuljaar telt mee in het gemiddelde', () => {
+  const d = structuredClone(dossiers.find(x => x.nummer === 'ZIB-2026-0130'));
+  Object.assign(d.ib[2023].dgaGezamenlijk, { loon: 0, bijtelling: 0 });
+  Object.assign(d.ib[2024].dgaGezamenlijk, { loon: 120000, bijtelling: 24000 });
+  Object.assign(d.ib[2025].dgaGezamenlijk, { loon: 120000, bijtelling: 24000 });
+  const nhg = bereken(vergelijkDossierVoorKader(d, 'NHG'));
+  assert.deepEqual(jaren.map(y => nhg.inkomen.groepsloon.perJaar[y].inkomen), [0, 120000, 96000]);
+  assert.equal(nhg.rekenuitkomst.box1, 72000);
+  const asn = bereken(vergelijkDossierVoorKader(d, 'ASN'));
+  assert.deepEqual(jaren.map(y => asn.inkomen.groepsloon.perJaar[y].inkomen), [0, 120000, 114000]);
+  delete d.ib[2023].dgaGezamenlijk.loon;
+  assert.equal(bereken(vergelijkDossierVoorKader(d, 'NHG')).rekenuitkomst.bedrag, null);
+});
+
+test('Eén bekende winst maakt de ontbrekende twee aangiftejaren en het DGA-loon niet tot nul', () => {
+  const d = dossiers.find(x => x.nummer === 'ZIB-2026-0134');
+  for (const kader of ['ABN', 'ASN', 'KNAB', 'NHG', 'OPT']) {
+    const r = bereken(vergelijkDossierVoorKader(d, kader));
+    assert.equal(r.rekenuitkomst.bedrag, null, kader);
+    assert.deepEqual(r.ontbrekendeInkomensbronnen.filter(p => p.key === 'jaarinkomensbron').map(p => p.jaar), [2021, 2022], kader);
+    assert.deepEqual(r.ontbrekendeInkomensbronnen.filter(p => p.key === 'groepLoonbron').map(p => p.jaar), [2021, 2022, 2023], kader);
+  }
+});
+
 test('Eindbedragen uit berekening, vergelijking en rekengrondslag sluiten voor alle toetskaders en oefendossiers tot op de cent aan', () => {
   assert.equal(getijwerk.ondernemingen.length, 14);
   for (const d of dossiers) {

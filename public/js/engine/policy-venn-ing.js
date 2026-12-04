@@ -158,11 +158,11 @@ function berekenVenn({ dossier, analyses, ctx, nhg, invoer = {} }) {
   const toegestaneStructuur = ib ? onds.length === 1 && ['EZ', 'VOF'].includes(hoofd.rechtsvorm)
     : hoofd.rechtsvorm === 'BV' && (onds.length === 1 || (onds.length === 2 && dochter?.rechtsvorm === 'BV' && !(dochter.extraParents || []).length));
   if (!toegestaneStructuur) {
-    checks.push(check('niet_akkoord', 'Venn accepteert één eenmanszaak of vof, of een bv-structuur met maximaal één holding en één werkmaatschappij.'));
+    checks.push({ ...check('niet_akkoord', 'Venn accepteert één eenmanszaak of vof, of een bv-structuur met maximaal één holding en één werkmaatschappij.'), routeBeperking: true });
     return resultaat(null, { vergelijkOpNhg: true });
   }
   if (onds.some((o) => (o.land && o.land !== 'NL') || (o.belastingplichtig && o.belastingplichtig !== 'NL'))) {
-    checks.push(check('niet_akkoord', 'Venn verlangt een Nederlandse vestiging en belastingplicht.'));
+    checks.push({ ...check('niet_akkoord', 'Venn verlangt een Nederlandse vestiging en belastingplicht.'), routeBeperking: true });
   } else if (onds.some((o) => !o.land || !o.belastingplichtig)) {
     checks.push(check('attentie', 'Controleer de Nederlandse vestiging en belastingplicht van alle ondernemingen.'));
   }
@@ -186,7 +186,7 @@ function berekenVenn({ dossier, analyses, ctx, nhg, invoer = {} }) {
   }
   const aanvraagDatum = dossier.datumAanvraag || ctx.datum;
   if (!hoofdBron.startdatum) checks.push(check('attentie', 'Vul de inschrijfdatum bij de KvK in voor de 36-maandentoets.'));
-  else if (addMonthsISO(hoofdBron.startdatum, 36) > aanvraagDatum) checks.push(check('niet_akkoord', 'De onderneming is op de aanvraagdatum korter dan 36 maanden bij de KvK ingeschreven.'));
+  else if (addMonthsISO(hoofdBron.startdatum, 36) > aanvraagDatum) checks.push({ ...check('niet_akkoord', 'De onderneming is op de aanvraagdatum korter dan 36 maanden bij de KvK ingeschreven.'), routeBeperking: true });
   if (!ib && invoer.overwinst === true && dochter) {
     if (!dochter.startdatum) checks.push(check('attentie', 'Vul de inschrijfdatum van de werkmaatschappij in voordat je overwinst meeneemt.'));
     else if (addMonthsISO(dochter.startdatum, 36) > aanvraagDatum) checks.push(check('attentie', 'De werkmaatschappij is nog geen 36 maanden ingeschreven. Laat de rekenexpert beoordelen of overwinst mag meetellen.'));
@@ -201,7 +201,9 @@ function berekenVenn({ dossier, analyses, ctx, nhg, invoer = {} }) {
 
   const T = ctx.T;
   const jaren = T.map((y) => hoofd.jaren[y]);
-  if (jaren.some((j, i) => j?.van !== `${T[i]}-01-01` || j?.tot !== `${T[i]}-12-31`)) {
+  const vanafOprichting = (j, jaar) => ib && j?.van && j.van === hoofdBron.startdatum && j.van.startsWith(String(jaar))
+    && !hoofdBron.voortzetting && j.status === 'definitief' && heeftBedrag(j.ibOnd?.sfw);
+  if (jaren.some((j, i) => (j?.van !== `${T[i]}-01-01` && !vanafOprichting(j, T[i])) || j?.tot !== `${T[i]}-12-31`)) {
     checks.push(check('attentie', 'De 1-2-3-methode vraagt drie volledige kalenderjaren. Leg afwijkende verslagperioden voor aan de rekenexpert.'));
     return resultaat(null);
   }

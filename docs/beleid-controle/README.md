@@ -16,6 +16,8 @@ Voor een inkomensverklaring controleert ZIB de geregistreerde opsteller, afgifte
 
 ## Herhaalbare controles
 
+De 112 open inkomensanalyses uit versie `7b2275c` zijn per dossier en toetskader onderzocht. De dossiertabel vermeldt de teruggevonden invoer, herstelde berekeningen en ontbrekende bronnen. [Onderzoek open toetsinkomens](open-inkomensanalyses.md)
+
 De rekenvoorbeelden gebruiken bestaande fictieve dossiers met balans, winst-en-verliesrekening, benodigde specificaties en IB-aangifte. De afzonderlijke regressies toetsen onder meer de overgang van een eenmanszaak naar een BV, verschillende boekjaren, directe en indirecte belangen, bedragen vóór en ná een overname, en een concern met veertien ondernemingen. De twintig uitkomsten van hetzelfde dossier zijn te vergelijken onder **Berekening → Uitkomsten per toetskader**.
 
 De tests toetsen beschreven situaties en grenzen. De interne ABN- en ASN-kaders, het historische Knab-concept en bankbeleid dat een beslissing aan een specialist laat hebben de bronbeperkingen die in de afzonderlijke controles zijn vastgelegd. Een groen testresultaat vormt geen bevestiging van een individuele aanvraag door de geldverstrekker.

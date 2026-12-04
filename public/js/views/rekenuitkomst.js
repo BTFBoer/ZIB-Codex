@@ -3,6 +3,7 @@ import { esc, fmt, gemiddelde } from '../util.js';
 import { heeftControleperiode, kerninvoerPad } from './kerninvoer.js';
 import { icoon, pil } from './ui.js';
 import { rekenbedragLabel } from './uitkomst.js';
+import { redenOpenInkomen } from '../engine/reken-invoer.js';
 
 const LEEG = '—';
 const geld = (v) => Number.isFinite(v) ? fmt.eur(v, Number.isInteger(v) ? 0 : 2) : LEEG;
@@ -91,7 +92,11 @@ export function inkomensPosten(d, r, a, p) {
   const b2 = a.box2;
   const isVpb = a.soort === 'VPB';
   const gezamenlijk = isVpb && !!i?.dgaGezamenlijk;
-  const box1 = (y) => !gezamenlijk && heeftJaarinkomen(a, y) ? a.jaren[y].inkomen.totaal : null;
+  const box1 = (y) => {
+    const j = a.jaren[y];
+    const heeftGroepscorrectie = i?.groepsloon?.perJaar[y] && j?.actief && (j.inkomen.neg.length || j.inkomen.pos.length);
+    return !gezamenlijk && (heeftJaarinkomen(a, y) || heeftGroepscorrectie) ? j.inkomen.totaal : null;
+  };
   const dividend = (y) => {
     const j = a.jaren?.[y];
     if (!isVpb || !j?.actief) return null;
@@ -150,12 +155,14 @@ export function renderInkomenTabel(d, r, { links = true } = {}) {
   const bronDga = (jaar) => d.ib?.[jaar]?.dgaGezamenlijk;
   const heeftBronDga = analyse && jaren.some((jaar) => heeftBedrag(bronDga(jaar)?.loon));
   const dga = i?.dgaGezamenlijk;
+  const groepsloon = i?.groepsloon?.perJaar || {};
   const kader = analyse ? 'Ingevoerde bedragen' : r.kaderCfg.kort;
   const uitkomst = r.rekenuitkomst;
   const duurOpen = r.bronpunten?.some(p => p.key === 'persoonlijkeOndernemersduur');
   const kaderbedrag = r.soort === 'NUL' ? 0 : uitkomst?.bedrag;
+  const openReden = redenOpenInkomen(d, r);
   const kaderlabel = !analyse && r.soort !== 'NUL'
-    ? (Number.isFinite(kaderbedrag) ? rekenbedragLabel(r) : r.beleid?.checks.find((c) => c.rekeninvoer)?.tekst) : '';
+    ? (Number.isFinite(kaderbedrag) ? rekenbedragLabel(r) : openReden?.tekst) : '';
   const vastgesteld = r.vastgesteld;
   const abnModel = i?.abnVaststelling;
   const voorwaarden = !r.inkomensanalyse && !r.beleid;
@@ -197,7 +204,10 @@ export function renderInkomenTabel(d, r, { links = true } = {}) {
   }).join('');
   const dgaRij = dga ? `<tr><th scope="row">Gezamenlijk DGA-loon<small>Voor alle eigen vennootschappen</small></th>
     ${jaren.map((y) => geldcel(dga.perJaar?.[y]?.inkomen)).join('')}${geldcel(dga.berekend)}${C ? geldcel(dga.perJaar?.[C]?.geëxtrapoleerd) : ''}
-    ${geldcel(dga.inUitkomst ? dga.toetsinkomen : null)}${voorwaarden ? '<td></td>' : ''}</tr>` : '';
+    ${geldcel(dga.inUitkomst ? dga.toetsinkomen : null)}${voorwaarden ? '<td></td>' : ''}</tr>`
+    : jaren.some(y => groepsloon[y]) ? `<tr><th scope="row">Gezamenlijk DGA-loon<small>Bijdrage uit de IB-aangifte na correcties</small></th>
+      ${jaren.map(y => geldcel(groepsloon[y]?.aanvulling)).join('')}${geldcel(gem(r.T.map(y => groepsloon[y]?.aanvulling)))}
+      ${C ? geldcel(groepsloon[C]?.extr) : ''}${geldcel(null)}${voorwaarden ? '<td></td>' : ''}</tr>` : '';
   const bronDgaRij = heeftBronDga ? `<tr><th scope="row">Gezamenlijk bruto DGA-loon<small>Op aanvragerniveau</small></th>${jaren.map((y) => geldcel(heeftBedrag(bronDga(y)?.loon) ? Number(bronDga(y).loon) : null)).join('')}</tr>
     <tr><th scope="row">Bijtelling gezamenlijk DGA-loon</th>${jaren.map((y) => geldcel(heeftBedrag(bronDga(y)?.bijtelling) ? Number(bronDga(y).bijtelling) : null)).join('')}</tr>` : '';
   const persoon = (y) => {
@@ -212,7 +222,7 @@ export function renderInkomenTabel(d, r, { links = true } = {}) {
     if (r.inkomensanalyse || r.soort === 'NUL') return null;
     if (r.beleid) return r.beleid.perJaar?.[y];
     if (dga && !dga.inUitkomst) return null;
-    if (!Number.isFinite(persoon(y)) && !Number.isFinite(dga?.perJaar?.[y]?.inkomen) && !gegevens.some((x) => Number.isFinite(x.posten.jaarBedrag(y)))) return null;
+    if (!Number.isFinite(persoon(y)) && !Number.isFinite(dga?.perJaar?.[y]?.inkomen) && !groepsloon[y] && !gegevens.some((x) => Number.isFinite(x.posten.jaarBedrag(y)))) return null;
     return i?.perJaar?.[y] ?? (y === C ? i?.controleReal : null);
   };
   const jaartotalen = jaren.map(jaartotaal);
@@ -222,7 +232,8 @@ export function renderInkomenTabel(d, r, { links = true } = {}) {
   const somExtr = C && !r.inkomensanalyse
     ? (Number.isFinite(jaartotaal(C)) && Number.isFinite(i?.controleExtr) ? i.controleExtr
       : !r.beleid && r.familie === 'ABN' ? samen(...gegevens.map((x) => x.posten.extrapolatie)) : null) : null;
-  const totaal = r.inkomensanalyse ? LEEG : Number.isFinite(kaderbedrag) ? geld(kaderbedrag) : duurOpen ? 'Ondernemersduur onderbouwen' : 'Invoer aanvullen';
+  const totaal = r.inkomensanalyse ? LEEG : Number.isFinite(kaderbedrag) ? geld(kaderbedrag)
+    : openReden?.titel || (duurOpen ? 'Ondernemersduur onderbouwen' : 'Invoer aanvullen');
   const aantal = analyse ? jaren.length + 1 : r.T.length + (C ? 2 : 0) + (voorwaarden ? 4 : 3);
   const extraTotaal = (label, v) => `<tr><th scope="row" colspan="${aantal - (voorwaarden ? 2 : 1)}">${esc(label)}</th>${geldcel(v)}${voorwaarden ? '<td></td>' : ''}</tr>`;
   const herkomst = uitkomst?.indicatieBron === 'nhg-referentie' ? ' · NHG-referentie' : r.beleid ? ' · berekende indicatie' : ' · na dossiertoets';

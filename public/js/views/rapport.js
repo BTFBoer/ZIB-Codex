@@ -14,6 +14,7 @@ import { renderTrace } from './trace-view.js';
 import { kengetallenTabel, ondernemingenMatrix, weergaveOpties, stip } from './dossier.js';
 import { analyseBedragVoorDossier, analyseUitkomst } from './rekenwerkruimte.js';
 import { renderInkomenTabel } from './rekenuitkomst.js';
+import { redenOpenInkomen } from '../engine/reken-invoer.js';
 import { beleidUitkomst } from './beleid.js';
 import { geldExact, hoofduitkomst, rekenbedragLabel } from './uitkomst.js';
 import { geldverstrekkerNaam } from '../dossierbeleid.js';
@@ -178,11 +179,12 @@ function kernBlok(d, r, kader) {
   const resultaat = r.rekenuitkomst;
   const indicatie = !isNul && Number.isFinite(resultaat?.bedrag);
   const uitkomst = hoofduitkomst(r);
-  const label = indicatie ? rekenbedragLabel(r) : uitkomst.label;
+  const openReden = redenOpenInkomen(d, r);
+  const label = indicatie ? rekenbedragLabel(r) : openReden?.tekst || uitkomst.label;
   const zin = isNul ? r.nul?.conclusie : [resultaat?.boxBron, resultaat?.verdeling, resultaat?.toelichting].filter(Boolean).join(' · ');
   const bewijs = r.beleid?.bewijs && Number.isFinite(r.beleid.bedrag);
   const afwijkend = r.bron === 'afwijkend' && Number.isFinite(r.vastgesteld);
-  const berekendBedrag = esc(indicatie ? geldExact(resultaat.bedrag) : uitkomst.tekst);
+  const berekendBedrag = esc(indicatie ? geldExact(resultaat.bedrag) : openReden?.titel || uitkomst.tekst);
   const punten = kernPunten(d, r);
   const zichtbaar = punten.slice(0, PUNT_MAX);
   const rest = punten.length - zichtbaar.length;
@@ -194,7 +196,7 @@ function kernBlok(d, r, kader) {
       <div class="kern-label">${esc(label)}</div>
       <div class="bedrag-groot">${indicatie && r.status === 'niet_akkoord' ? `<del>${berekendBedrag}</del>` : berekendBedrag}</div>
       ${indicatie && Number.isFinite(resultaat.box1) && Number.isFinite(resultaat.box2) ? `<p class="rapport-boxen"><span>Box 1 <b>${esc(geldExact(resultaat.box1))}</b></span> <span>Box 2 <b>${esc(geldExact(resultaat.box2))}</b></span></p>` : ''}
-      ${indicatie && (bewijs || afwijkend) ? `<p>${bewijs ? 'Geregistreerde inkomensverklaring' : 'Afwijkende vaststelling'} <strong>${esc(geldExact(bewijs ? r.beleid.bewijs.bedrag : r.vastgesteld))}</strong>${bewijs && r.beleid.bedrag !== r.beleid.bewijs.bedrag ? ` · na toetsing ${esc(geldExact(r.beleid.bedrag))}` : ''}</p>` : ''}
+      ${(indicatie || openReden) && (bewijs || afwijkend) ? `<p>${bewijs ? 'Geregistreerde inkomensverklaring' : 'Afwijkende vaststelling'} <strong>${esc(geldExact(bewijs ? r.beleid.bewijs.bedrag : r.vastgesteld))}</strong>${bewijs && r.beleid.bedrag !== r.beleid.bewijs.bedrag ? ` · na toetsing ${esc(geldExact(r.beleid.bedrag))}` : ''}</p>` : ''}
       <div class="kern-oordeel">${pil(r.status, r.beleid && r.status === 'akkoord' ? 'Ter beoordeling' : undefined)} <span class="rapport-fiatstatus">${esc(status)}</span></div>
       ${zin ? `<p>${esc(zin)}</p>` : ''}
       ${r.beleid ? '' : `<p class="dempen klein">Geldig voor bindende offertes uitgebracht tot en met ${esc(fmt.datumLang(r.geldigTot))}.</p>`}

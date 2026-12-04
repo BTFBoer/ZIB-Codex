@@ -132,6 +132,7 @@ function heeftJaarcijfers(d) {
 }
 
 function geenBedrag(d, x) {
+  if (x.openReden) return [x.openReden.titel, x.openReden.tekst];
   if (x.duurOntbreekt) return ['Ondernemersduur onderbouwen', 'Vul de persoonlijke begindatum en onderbouwing in bij de algemene rekenkeuzes'];
   if (x.ontbrekendeRekeninvoer) return ['Invoer aanvullen', x.ontbrekendeRekeninvoer];
   if (!heeftJaarcijfers(d)) return GEEN_CIJFERS;

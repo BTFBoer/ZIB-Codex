@@ -2,7 +2,7 @@ import { VENN_ING } from './policy-venn-ing.js';
 import { RABO_NIBC } from './policy-rabo-nibc.js';
 import { EXTRA_PROFIELEN } from './policy-extra.js';
 import { addMonthsISO, geldigTot } from './periods.js';
-import { heeftBedrag, nhgInkomenBeschikbaar } from './financieel.js';
+import { heeftBedrag, inkomensbronnen, nhgInkomenBeschikbaar } from './financieel.js';
 import { fmt, isIngevuld, num, rond, rond2 } from '../util.js';
 import { beleidsinvoerMetRekenwijze } from './rekenwijze.js';
 import { begrensBoxen } from './toetsinkomen.js';
@@ -20,6 +20,13 @@ function geldigeDatum(v) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
   const d = new Date(`${v}T00:00:00Z`);
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+function ontbrekendeNhgBron(nhg) {
+  if (!nhg?.T || !nhg.ondernemingen) return null;
+  const groep = nhg.inkomen?.groepsloon;
+  const bronnen = inkomensbronnen(nhg.T, nhg.ondernemingen, groep);
+  return groep?.bronpunten?.find((p) => nhg.T.includes(p.jaar))?.tekst || bronnen.ontbreekt[0]?.tekst || null;
 }
 
 /** Bereken de route van de geldverstrekker; een bankverklaring is een bron, geen ZIB-berekening. */
@@ -107,6 +114,8 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
       meld('attentie', 'De datum van het bewijsstuk ligt na de berekeningsdatum.');
     } else if (bewijsOpstellerFout || bewijsVoorwaardeFout) {
       meld('attentie', bewijsOpstellerFout || bewijsVoorwaardeFout);
+      stappen.push({ label: 'Ingevoerde inkomensverklaring buiten de bewijsroute',
+        formule: `${opsteller} · ${fmt.datum(datum)} · ${bewijsOpstellerFout || bewijsVoorwaardeFout}`, waarde: rond2(num(invoer.ikvBedrag)) });
     } else if (bewijsDatumFout) {
       meld('attentie', bewijsDatumFout.tekst);
     } else {
@@ -130,6 +139,14 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
   const alleenIB = actief.length > 0 && actief.every((a) => a.soort === 'IB');
   const berekendeBasis = indicatie ?? grondslag.berekendToetsinkomen;
   const berekendToetsinkomen = Number.isFinite(berekendeBasis) ? Math.min(berekendeBasis, maximum ?? Infinity) : null;
+  if (berekendToetsinkomen === null) {
+    if (toegevoegd.length && toegevoegd.every((o) => o.meenemen === false || o.nulInkomen)) {
+      checks.unshift({ status: 'info', routeBeperking: true, tekst: 'Alle ondernemingen zijn uitgesloten van het ondernemersinkomen in dit dossier.' });
+    } else if (grondslag.vergelijkOpNhg || grondslag.balansgrondslag === 'NHG' || grondslag.methode === 'nhg') {
+      const tekst = ontbrekendeNhgBron(nhg);
+      if (tekst) checks.push({ status: 'attentie', rekeninvoer: true, tekst });
+    }
+  }
   if (Number.isFinite(berekendToetsinkomen) && berekendeBasis > berekendToetsinkomen) {
     stappen.push({ label: 'Begrenzing volgens de geldverstrekker', formule: `Maximaal ${fmt.eur(maximum)}`, waarde: berekendToetsinkomen });
   }
@@ -156,7 +173,8 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
   return {
     methode: extern ? 'extern' : grondslag.methode || (profiel.methode === 'extern' ? 'eigen' : profiel.methode),
     berekendToetsinkomen, rekenBron: berekendToetsinkomen === null ? null : referentie ? 'nhg-referentie' : grondslag.rekenBron || 'kader',
-    rekenToelichting: referentie ? 'ZIB berekent deze vergelijking op NHG-grondslag. De geldverstrekker of rekenexpert beoordeelt de specifieke aanvraag.' : grondslag.rekenToelichting || null,
+    rekenToelichting: [referentie && 'ZIB berekent deze vergelijking op NHG-grondslag. De geldverstrekker of rekenexpert beoordeelt de specifieke aanvraag.',
+      grondslag.rekenToelichting].filter(Boolean).join(' ') || null,
     bedrag, indicatie, indicatieBron: indicatie === null ? null : referentie ? 'nhg-referentie' : grondslag.rekenBron || 'kader',
     balansgrondslag: !grondslag.geenReferentie && !afwijzing &&
       (referentie || grondslag.balansgrondslag === 'NHG' || grondslag.methode === 'nhg' || profiel.methode === 'nhg') ? 'NHG' : null,

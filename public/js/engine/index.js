@@ -2,20 +2,20 @@ import { KADERS, KADER_VOLGORDE, kaderVoor } from './kaders.js';
 import * as P from './periods.js';
 import { analyseerOnderneming, box2NHG, box2ABN, box2ASN, box2OPT, slechtste } from './onderneming.js';
 import { toetsjaargrens, vereistenOp } from './vereisten.js';
-import { bedrijfsinkomenVoorJaar, dertigProcentToets, perOndernemingUit, rijPerOnderneming, totaalASN, totaalKNAB, totaalOPT } from './totaal.js';
+import { dertigProcentToets, ondernemingsinkomenPerJaar, perOndernemingUit, rijPerOnderneming, totaalASN, totaalKNAB, totaalOPT } from './totaal.js';
 import { ondernemersduur } from './ondernemersduur.js';
 import { handmatigeStartersmethode, kiesPeriode, maandenInJaar, overigVoorStarters, startersAfwijking, startersKeuze, startersPeriodes, startersStap, traceStartersmethode } from './startersmethode.js';
 import { beoordeelNul, kaderNul, zkLijst } from './nulverklaring.js';
 import { Trace, cel, g, p, lijstF, laagsteF } from './trace.js';
 import { documentenlijst } from '../schema/documenten.js';
-import { balansOntbreekt, heeftBedrag, heeftResultaatinvoer, nhgInkomenBeschikbaar, totalenJaar } from './financieel.js';
+import { balansOntbreekt, heeftBedrag, heeftResultaatinvoer, inkomensbronnen, totalenJaar } from './financieel.js';
 import { bedrijfsverloop } from './bedrijfsverloop.js';
 import { dividendVolgensBelang, controleerAandelenwijzigingen, resultaatPerFase, dividendPerFase } from './aandelenwijziging.js';
 import { controleerBronperioden } from './bronperioden.js';
 import { num, rond, rond2, gemiddelde, isIngevuld, todayISO, naamAanvrager } from '../util.js';
 import { toetsBeleidsprofiel } from './beleid.js';
-import { rekenInvoerStatus } from './reken-invoer.js';
-import { berekenDgaGezamenlijk, bronDgaGezamenlijk } from './abn-aanvrager.js';
+import { rekenInvoerStatus, redenOpenInkomen } from './reken-invoer.js';
+import { berekenDgaGezamenlijk, bronDgaGezamenlijk, loonUitGroepsaangifte } from './abn-aanvrager.js';
 import { kiesAbnVaststelling, vergelijkAbnBronmodel } from './abn-bronvergelijking.js';
 import { toetsinkomenNaBegrenzing } from './toetsinkomen.js';
 import { kaderMetSurplus, verdeelSurplusWerkkapitaal } from './surplus.js';
@@ -512,7 +512,7 @@ function totaalNHG(dossier, analyses, ctx, trace) {
       ingevuld: [ib.voorStart, ib.naast, ib.uitkeringen, ib.row].some(isIngevuld) };
   });
 
-  const ondJaar = (y, veld = 'totaal') => mee.reduce((s, a) => s + bedrijfsinkomenVoorJaar(a, y, C, veld), 0);
+  const ondJaar = ondernemingsinkomenPerJaar(mee, C, ctx.groepsloon);
   const TOT = {};
   T.forEach((y) => { TOT[y] = rond(ondJaar(y) + pers[y].totaal); });
   let factor = 1;
@@ -534,7 +534,7 @@ function totaalNHG(dossier, analyses, ctx, trace) {
     kolomLabels: Object.fromEntries(jaren.map((y) => [y, y === C ? `${y} (controlejaar)` : String(y)])),
     richtlijn: 'NHG: gemiddelde van de afgelopen 3 jaar met als maximum het laatste jaar; tussentijdse cijfers kunnen het inkomen alleen verlagen.',
   });
-  rijPerOnderneming(s, mee, jaren, C);
+  rijPerOnderneming(s, mee, jaren, C, ctx.groepsloon);
   const persRij = (label, key) => {
     if (jaren.some((y) => pers[y][key])) s.rij(label, Object.fromEntries(jaren.map((y) => [y, cel(pers[y][key])])));
   };
@@ -1427,7 +1427,12 @@ export function bereken(dossier, opties = {}) {
         perOnderneming: [], stappen: [], meldingen: beleid.checks.map(({ status, tekst }) => ({ niveau: status, tekst })) };
     } else {
       const totaalFn = { NHG: totaalNHG, ABN: totaalABN, ASN: totaalASN, KNAB: totaalKNAB, OPT: totaalOPT }[kader.totaal];
-      inkomen = totaalFn(dossier, analyses, ctx, trace, st);
+      if (kader.familie !== 'ABN') ctx.groepsloon = loonUitGroepsaangifte(dossier, ctx, analyses);
+      const loonpunten = ctx.groepsloon?.bronpunten || [];
+      openBron.push(...loonpunten);
+      const controleLoonOpen = C && loonpunten.some(p => p.jaar === C);
+      inkomen = totaalFn(dossier, analyses, controleLoonOpen ? { ...ctx, C: null, vervanging: false } : ctx, trace, st);
+      if (ctx.groepsloon) inkomen.groepsloon = ctx.groepsloon;
     }
     meldingen.push(...inkomen.meldingen);
     for (const punt of inkomen.abnBronVergelijking?.puntenOverdracht || []) {
@@ -1560,11 +1565,16 @@ export function bereken(dossier, opties = {}) {
     : inkomen?.abnVaststelling?.bedrag ?? (duurOntbreekt ? null : inkomen?.toetsinkomen);
   const alleenPersoonlijk = !analyses.some(a => a.meenemen !== false && !a.geconsolideerd && T.some(y => a.jaren[y]?.meegeteld))
     && T.every(y => inkomen?.persoonlijk?.[y]?.ingevuld);
-  const volledigeGrondslag = alleenPersoonlijk || nhgInkomenBeschikbaar({ T, ondernemingen: analyses, toetsinkomen: rekenwaarde });
-  const heeftInkomensbron = volledigeGrondslag || (kader.id !== 'NHG' && (rekenwaarde !== 0 || !!beleid || inkomen?.berekend > 0
-    || inkomen?.abnVaststelling?.bedrag === 0 || (kader.id === 'ABN' && T.every(jaar => heeftBedrag(bronDgaGezamenlijk(dossier, jaar)?.loon)))));
+  const eigenAbnGrondslag = Number.isFinite(inkomen?.abnVaststelling?.bedrag);
+  const loonbron = inkomen?.dgaGezamenlijk?.compleet ? { perJaar: inkomen.dgaGezamenlijk.perJaar, bronpunten: [] } : inkomen?.groepsloon;
+  const bronnen = soort === 'IKV' && !beleid && !eigenAbnGrondslag ? inkomensbronnen(T, analyses, loonbron) : null;
+  const heeftInkomensbron = !!beleid || eigenAbnGrondslag || alleenPersoonlijk || bronnen?.compleet;
   const berekendToetsinkomen = soort === 'NUL' ? 0 : Number.isFinite(rekenwaarde) && heeftInkomensbron ? rekenwaarde : null;
   const rekenuitkomst = toetsinkomenNaBegrenzing(kader, berekendToetsinkomen, inkomen, beleid, inkomensanalyse ? 'ANALYSE' : soort);
+  if (bronnen && !heeftInkomensbron && vastgesteld > 0 && bron === 'berekend') {
+    vastgesteld = null;
+    bron = 'open';
+  }
   if ((openVerloop.length || openBron.length) && soort === 'IKV' && bron !== 'afwijkend' && bron !== 'verklaring') {
     vastgesteld = null;
     bron = 'open';
@@ -1648,6 +1658,7 @@ export function bereken(dossier, opties = {}) {
     meldingen,
     bedrijfsverloop: openVerloop,
     bronpunten: openBron,
+    ontbrekendeInkomensbronnen: alleenPersoonlijk ? [] : bronnen?.ontbreekt || [],
     vastgesteld: inkomensanalyse ? null : vastgesteld,
     bron: inkomensanalyse ? 'analyse' : bron,
     berekendToetsinkomen: rekenuitkomst.bedrag,
@@ -1727,17 +1738,14 @@ export function vergelijkKaders(dossier, ids = KADER_VOLGORDE) {
       const invoer = rekenInvoerStatus(invoerDossier, r);
       const invoerBlokkeert = invoer.dossier.some((punt) => punt.blokkeert)
         || invoer.ondernemingen.some((o) => o.punten.some((punt) => punt.blokkeert));
-      const bronpunt = [...invoer.ondernemingen.flatMap((o) => o.punten), ...invoer.dossier]
-        .find((p) => p.blokkeert && !p.key?.startsWith('ikv') && p.key !== 'datumBindendAanbod');
-      const ontbrekendeRekeninvoer = r.beleid?.checks.find((c) => c.rekeninvoer)?.tekst
-        || (bronpunt ? [bronpunt.label, bronpunt.jaren?.join(', ')].filter(Boolean).join(' · ') : null);
+      const openReden = redenOpenInkomen(invoerDossier, r, invoer);
       const abn = r.inkomen?.abnBronVergelijking;
       return {
         id, kort: r.kaderCfg.kort, naam: r.kaderNaam, versie: r.kaderVersie, nhg: r.kaderCfg.nhg,
         status: r.status, bron: r.bron, berekend: r.berekend, toetsinkomen: r.toetsinkomen, vastgesteld: r.vastgesteld,
         berekendToetsinkomen: r.berekendToetsinkomen,
         rekenuitkomst: r.rekenuitkomst,
-        ontbrekendeRekeninvoer,
+        openReden, ontbrekendeRekeninvoer: openReden?.tekst || null,
         duurOntbreekt: r.bronpunten.some((p) => p.key === 'persoonlijkeOndernemersduur'),
         beleid: r.beleid ? {
           bedrag: r.beleid.bedrag, bewijsBedrag: r.beleid.bewijs?.bedrag ?? null, indicatie: r.beleid.indicatie, methode: r.beleid.methode, bewijs: !!r.beleid.bewijs,

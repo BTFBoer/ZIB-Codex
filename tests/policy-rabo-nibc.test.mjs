@@ -110,6 +110,19 @@ test('NIBC past een startersafslag toe op de IKV zonder NHG en vereist meer dan 
   assert.equal(uit({ nibcMethode: 'gewogen', nibcAanboddatum: '2027-07-15' }).bedrag, null);
 });
 
+test('NIBC beoordeelt drie aanwezige jaarcijfers en het werkelijk gebruikte loon voor de kort-zelfstandigenregel', () => {
+  const zaak = { ...analyse, start: '2023-05-01', jaren: { ...jaren, 2023: { ...jaren[2023], van: '2023-05-01' } } };
+  const bron = { ...nhg, ondernemingen: [zaak], inkomen: { ...nhg.inkomen, persoonlijk: { 2023: { voorStart: 14000 } } } };
+  const uit = () => nibc.bereken({ dossier, analyses: [zaak], ctx: { ...ctx, datum: '2026-09-01' }, nhg: bron, invoer: {} });
+  assert.equal(uit().externFactor, 1, 'de definitieve rekening vanaf de start op 1 mei telt als jaarcijfers');
+  zaak.jaren[2023].heeftResultaatinvoer = false;
+  assert.equal(uit().externFactor, 0.9, 'twee rekeningen plus werkelijk gebruikt loon vóór de start');
+  bron.inkomen.persoonlijk[2023].voorStart = 0;
+  assert.equal(uit().externFactor, 1, 'een ontbrekende jaarrekening is op zichzelf onvoldoende');
+  bron.inkomen.persoonlijk[2025] = { voorStart: 14000 };
+  assert.equal(uit().externFactor, 1, 'loon van na de start vult de voorafgaande historie niet aan');
+});
+
 test('NIBC-ratioafwijking levert alleen een route voor voorleggen en blokkeert vanaf twee miljoen euro', () => {
   const resultaat = nibc.bereken({
     dossier, analyses: [analyse], ctx, nhg, invoer: { nibcMethode: 'ratios', nibcHypotheekbedrag: 2000000 },

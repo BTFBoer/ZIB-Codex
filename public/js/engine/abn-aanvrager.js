@@ -1,5 +1,5 @@
 import { gemiddelde, rond, rond2 } from '../util.js';
-import { heeftBedrag } from './financieel.js';
+import { bijtellingNaDrempel, heeftBedrag } from './financieel.js';
 import { extrapolatiefactor } from './periods.js';
 
 function isDatum(waarde) {
@@ -20,13 +20,11 @@ export function bronDgaGezamenlijk(d, jaar) {
   return archief?.bronnen?.loon?.locatie && archief?.bronnen?.bijtelling?.locatie ? archief : null;
 }
 
-/** Alleen afgesloten, beschikbare boekjaren dragen bij aan gemiddelde en laatste-jaarplafond. */
-export function berekenDgaGezamenlijk(d, { T, C, datum }, analyses, perHoofd) {
+function fiscaleLoonjaren(d, { T, C, datum }, analyses) {
   const jaren = [...T, ...(C ? [C] : [])];
   const ingevoerd = jaren.map((y) => [y, bronDgaGezamenlijk(d, y)]);
   if (!ingevoerd.some(([, b]) => b && (heeftBedrag(b.loon) || heeftBedrag(b.bijtelling)))) return null;
   const werk = analyses.filter((a) => a.soort === 'VPB' && !a.geconsolideerd);
-  const hoofden = perHoofd.filter((h) => h.soort === 'VPB');
   const blokkades = [];
   let strijdigeToedeling = false;
   const perJaar = {};
@@ -48,9 +46,65 @@ export function berekenDgaGezamenlijk(d, { T, C, datum }, analyses, perHoofd) {
     const tot = bron?.tot || (jaar === C ? '' : `${jaar}-12-31`);
     const periodeBekend = isDatum(van) && isDatum(tot) && van <= tot && (!datum || tot <= datum) && Number(tot.slice(0, 4)) === jaar;
     perJaar[jaar] = { loon, bijtelling: bijtelling === null ? null : Math.abs(bijtelling), inkomen,
-      van, tot, periodeBekend, vergelekenMetOndernemingen: gelijk,
+      van, tot, periodeBekend, loonPerBvAanwezig: bronPerOnderneming.length > 0, vergelekenMetOndernemingen: gelijk,
       geëxtrapoleerd: jaar === C && periodeBekend && inkomen !== null && (!overlap || gelijk) ? rond(inkomen * extrapolatiefactor(van, tot)) : null };
   }
+  return { perJaar, blokkades, strijdigeToedeling, werk };
+}
+
+/** Tel persoonlijk aangegeven groepsloon zelfstandig mee in de zakelijke jaarbedragen. */
+export function loonUitGroepsaangifte(dossier, ctx, analyses) {
+  const bron = fiscaleLoonjaren(dossier, ctx, analyses);
+  if (!bron) return null;
+  const { T, C, kader } = ctx;
+  const perJaar = {};
+  const bronpunten = [];
+  for (const [y, j] of Object.entries(bron.perJaar)) {
+    const jaar = Number(y);
+    const actief = bron.werk.filter(a => a.jaren[jaar]?.actief);
+    const relevant = actief.filter(a => a.meenemen && (jaar === C || a.jaren[jaar].meegeteld));
+    if (!relevant.length) continue;
+    if (j.loon === null && j.bijtelling === null && j.loonPerBvAanwezig) continue;
+    let reden = '';
+    const begin = relevant.map(a => a.start || `${jaar}-01-01`).sort()[0];
+    const eind = relevant.map(a => dossier.ondernemingen.find(o => o.id === a.id)?.einddatum || `${jaar}-12-31`).sort().at(-1);
+    const gehelePeriode = j.van <= (begin > `${jaar}-01-01` ? begin : `${jaar}-01-01`)
+      && (jaar === C || j.tot >= (eind < `${jaar}-12-31` ? eind : `${jaar}-12-31`));
+    if (!j.periodeBekend || j.inkomen === null || Number(j.van.slice(0, 4)) !== jaar) {
+      reden = 'Vul het gezamenlijke bruto DGA-loon, de bijtelling en de bijbehorende kalenderperiode in.';
+    } else if (!gehelePeriode) {
+      reden = 'De aangegeven loonperiode dekt de actieve toetsperiode niet. Onderbouw het loon over de hele periode.';
+    } else if (j.loonPerBvAanwezig) {
+      if (j.vergelekenMetOndernemingen) continue; // Het loon zit al in de ondernemingsinkomens.
+      reden = 'Sluit het gezamenlijke DGA-loon en de bijtelling aan op de uitsplitsing per onderneming.';
+    } else if (relevant.length !== actief.length || relevant.some(a => Number.isFinite(a.afwijkendInkomen))) {
+      reden = 'Splits het gezamenlijke loon uit naar BV om de uitgesloten of afwijkend vastgestelde inkomsten te onderscheiden.';
+    }
+    if (reden) {
+      bronpunten.push({ key: 'groepLoonbron', jaar, label: `DGA-loon uit de gezamenlijke IB-aangifte ${jaar}`, tekst: `${jaar}: ${reden}`,
+        paneel: 'ib', bind: `ib.${jaar}.dgaGezamenlijk.loon` });
+      continue;
+    }
+    const corrigeerAuto = kader.bijtellingDGA === 'alle' || jaar === T.at(-1) || jaar === C;
+    const aftrek = corrigeerAuto ? bijtellingNaDrempel(j.bijtelling, j.loon, kader.bijtellingDrempel) : 0;
+    // Los opgegeven bijtelling kan al als correctie in het ondernemingsinkomen zitten.
+    const alVerrekend = relevant.reduce((som, a) => som + a.jaren[jaar].inkomen.neg
+      .filter(x => x.label.startsWith('Bijtelling privégebruik auto')).reduce((t, x) => t + x.bedrag, 0), 0);
+    const inkomen = j.loon - aftrek;
+    const aanvulling = inkomen + alVerrekend;
+    const factor = jaar === C ? extrapolatiefactor(j.van, j.tot) : 1;
+    perJaar[jaar] = { loon: j.loon, bijtelling: j.bijtelling, inkomen, aanvulling, extr: rond(aanvulling * factor), van: j.van, tot: j.tot };
+  }
+  return { perJaar, bronpunten };
+}
+
+/** Alleen afgesloten, beschikbare boekjaren dragen bij aan gemiddelde en laatste-jaarplafond. */
+export function berekenDgaGezamenlijk(d, ctx, analyses, perHoofd) {
+  const bron = fiscaleLoonjaren(d, ctx, analyses);
+  if (!bron) return null;
+  const { T } = ctx;
+  const { perJaar, blokkades, strijdigeToedeling, werk } = bron;
+  const hoofden = perHoofd.filter((h) => h.soort === 'VPB');
   const hoofdenMee = hoofden.filter((h) => !h.nul && h.bron !== 'geen');
   if (!hoofdenMee.length || hoofdenMee.length !== hoofden.length) {
     blokkades.push('Het gezamenlijke DGA-loon kan niet betrouwbaar worden toegerekend bij een uitgesloten of ontbrekende BV.');

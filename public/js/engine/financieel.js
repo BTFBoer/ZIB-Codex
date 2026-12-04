@@ -1,4 +1,8 @@
-import { num, isIngevuld } from '../util.js';
+import { num, isIngevuld, rond } from '../util.js';
+
+export function bijtellingNaDrempel(bijtelling, basis, drempel = 0) {
+  return drempel ? Math.max(0, rond(bijtelling - drempel * Math.max(0, basis))) : bijtelling;
+}
 
 export function heeftBedrag(v) {
   return (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(Number(v));
@@ -68,24 +72,40 @@ export function heeftResultaatVoorBelasting(jd = {}) {
     || (heeftBedrag(agg.nettowinst) && heeftBedrag(agg.vpb));
 }
 
-/**
- * Alleen de actieve, meegetelde ondernemingsjaren bepalen of de NHG-bedragen onderbouwd zijn.
- * Het DGA-loon komt vaak uit één vennootschap in de groep: per jaar volstaat loon bij een van de vennootschappen.
- */
+/** Toets de inkomensbronnen per actief toetsjaar; benoem ook de open periode bij een gedeeltelijke reeks. */
+export function inkomensbronnen(toetsjaren, analyses, groepsloon) {
+  const mee = analyses.filter((a) => a.meenemen !== false && !a.geconsolideerd);
+  const ontbreekt = [];
+  let actief = false;
+  // De geregistreerde loonbron wijst de loonbetalende vennootschap aan, ook
+  // wanneer het gekozen toetsjaar haar bijdrage aan het totaal uitsluit.
+  const loonInGroep = (y) => Number.isFinite(groepsloon?.perJaar[y]?.inkomen) || mee.some((a) => a.soort === 'VPB'
+    && (heeftBedrag(a.jaren?.[y]?.ibOnd?.loon) || heeftBedrag(a.jaren?.[y]?.vwRuw?.salarisDGA)));
+  for (const jaar of toetsjaren) {
+    let loonpunt = false;
+    for (const a of mee) {
+      const j = a.jaren?.[jaar];
+      if (j?.actief === false || j?.meegeteld === false) continue;
+      if (j) actief = true;
+      if (Number.isFinite(a.afwijkendInkomen)) continue;
+      if (a.soort === 'VPB') {
+        if (loonpunt || loonInGroep(jaar) || groepsloon?.bronpunten.some(p => p.jaar === jaar)) continue;
+        loonpunt = true;
+        ontbreekt.push({ jaar, key: 'groepLoonbron', label: `Fiscaal DGA-loon ${jaar}`, paneel: 'ib', bind: `ib.${jaar}.dgaGezamenlijk.loon`,
+          tekst: `Vul bij de IB-aangifte ${jaar} het persoonlijke DGA-loon uit de meegenomen vennootschappen in bij de loonbetaler of bij gezamenlijk DGA-loon.` });
+      } else if (!j?.heeftResultaatinvoer && !heeftBedrag(j?.ibOnd?.sfw)) {
+        ontbreekt.push({ jaar, key: 'jaarinkomensbron', ondId: a.id, label: `Saldo fiscale winst of jaarresultaat ${jaar}`, paneel: 'ib', bind: `ib.${jaar}.perOnd.${a.id}.sfw`,
+          tekst: `Vul voor ${a.naam} het saldo fiscale winst uit de IB-aangifte of het resultaat uit de jaarstukken van ${jaar} in.` });
+      }
+    }
+  }
+  return { actief, ontbreekt, compleet: actief && !ontbreekt.length && !groepsloon?.bronpunten.some(p => toetsjaren.includes(p.jaar)) };
+}
+
 export function nhgInkomenBeschikbaar(nhg) {
   if (!Number.isFinite(nhg?.toetsinkomen)) return false;
   if (!nhg.ondernemingen || !nhg.T) return true;
-  const mee = nhg.ondernemingen.filter((a) => a.meenemen !== false && !a.geconsolideerd);
-  const teltMee = (a, y) => a.jaren?.[y] && a.jaren[y].actief !== false && a.jaren[y].meegeteld !== false;
-  // De geregistreerde loonbron wijst de loonbetalende vennootschap aan, ook
-  // wanneer het gekozen toetsjaar haar bijdrage aan het totaal uitsluit.
-  const loonInGroep = (y) => mee.some((a) => a.soort === 'VPB'
-    && (heeftBedrag(a.jaren?.[y]?.ibOnd?.loon) || heeftBedrag(a.jaren?.[y]?.vwRuw?.salarisDGA)));
-  return mee.some((a) => nhg.T.some((y) => teltMee(a, y))) && mee.every((a) => nhg.T.every((y) => {
-    const j = a.jaren?.[y];
-    if (j?.actief === false || j?.meegeteld === false || Number.isFinite(a.afwijkendInkomen)) return true;
-    return a.soort === 'VPB' ? loonInGroep(y) : j?.heeftResultaatinvoer || heeftBedrag(j?.ibOnd?.sfw);
-  }));
+  return inkomensbronnen(nhg.T, nhg.ondernemingen, nhg.inkomen?.groepsloon).compleet;
 }
 
 /** Diversen-post met terugval op een V&W-post wanneer de post leeg is gelaten. */

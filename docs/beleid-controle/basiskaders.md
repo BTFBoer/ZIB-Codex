@@ -52,6 +52,8 @@ Gecontroleerd op 3 december 2026. De toets betreft de standaardinstellingen. Gew
 
 ## Reproduceerbare controles
 
+Bij oefendossier ZIB-2026-0130 vermeldt de IB-aangifte op aanvragerniveau € 149.040 in 2023, € 168.540 in 2024 en € 174.708 in 2025, telkens met € 0 bijtelling. De NHG-basis voor een DGA is het gemiddelde box 1-inkomen uit de onderneming over de drie toetsjaren, begrensd door het laatste jaar. Het gemiddelde van deze drie bedragen is € 164.096. Het gerealiseerde loon van € 106.920 in het eerste halfjaar van 2026 geeft geen verlaging. Bij een fiscaal uitgesplitste aangifte telt dit loon eenmaal mee. Een afwijkend jaartotaal of een uitgesloten BV vraagt om specifieke toedeling aan de loonbetalers. [NHG, Toetskaders IKV 01.2026, p. 2](https://www.nhg.nl/media/3xolrfrr/toetskaders-inkomensverklaring-ondernemer-plus-toelichting-plus-documentenlijst-2026-1-samenvoeging-geen-wijziging.pdf#page=2)
+
 - `tests/beleidscontrole-basiskaders.test.mjs` voert de voorbeelden hierboven door de normale dossierberekening, inclusief broninvoer voor BV en eenmanszaak, gemengde IKV met een verliesgevende tweede onderneming en vastgelegde correcties.
 - `tests/geldverstrekkermatrix.test.mjs` controleert de twintig profieluitkomsten voor hetzelfde bestaande oefendossier, twee NHG-voorbeelden, de nuldossiers en een onverdeeld bronboekjaar in het veertienbedrijvenconcern.
 - `tests/kaders.test.mjs` en `tests/engine.test.mjs` bevatten aanvullende controles op winst, liquiditeit, solvabiliteit, uitgekeerd dividend, overwinst, starters, grensgevallen en groepen.

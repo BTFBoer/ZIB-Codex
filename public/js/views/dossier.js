@@ -725,15 +725,15 @@ function tabIB(d, r, ondId) {
   const actief = ondernemingen.find((o) => o.id === ondId) || (ondernemingen.length === 1 ? ondernemingen[0] : null);
   const kop = `<tr><th scope="col">Post</th>${jaren.map((y) => `<th scope="col"><div class="jaarkop"><b>${y}${y === kandidaatC ? ' (lopend jaar)' : ''}</b></div></th>`).join('')}</tr>`;
   let body = '';
-  const dga = r.kader === 'ABN' && (d.ondernemingen || []).some((o) => soortOndernemer(o.rechtsvorm) === 'VPB');
+  const dga = ondernemingen.some((o) => soortOndernemer(o.rechtsvorm) === 'VPB');
   if (dga) {
     body += `<tr class="kop"><td colspan="${jaren.length + 1}">Gezamenlijk DGA-loon van de aanvrager</td></tr>`;
     for (const [k, label] of [['loon', 'Gezamenlijk bruto DGA-loon'], ['bijtelling', 'Bijtelling privégebruik auto (gezamenlijk)']]) {
       body += `<tr><th class="ind1" scope="row">${label}</th>${jaren.map((y) => `<td class="invoer">${bedrag(`ib.${y}.dgaGezamenlijk.${k}`, bronDgaGezamenlijk(d, y)?.[k], { label: `${label} ${y}` })}</td>`).join('')}</tr>`;
     }
     for (const [k, label] of [['van', 'Gezamenlijk DGA-loon vanaf'], ['tot', 'Gezamenlijk DGA-loon tot en met']]) {
-      body += `<tr><th class="ind1" scope="row">${label}</th>${jaren.map((y) => y === kandidaatC
-        ? `<td>${veld(`${label} ${y}`, `ib.${y}.dgaGezamenlijk.${k}`, bronDgaGezamenlijk(d, y)?.[k], { type: 'datum' })}</td>` : '<td></td>').join('')}</tr>`;
+      body += `<tr><th class="ind1" scope="row">${label}</th>${jaren.map((y) =>
+        `<td>${veld(`${label} ${y}`, `ib.${y}.dgaGezamenlijk.${k}`, bronDgaGezamenlijk(d, y)?.[k], { type: 'datum' })}</td>`).join('')}</tr>`;
     }
   }
   (actief ? [actief] : ondernemingen).forEach((o) => {

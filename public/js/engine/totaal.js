@@ -173,10 +173,20 @@ export function bedrijfsinkomenVoorJaar(a, jaar, controlejaar, veld = 'totaal') 
   return jaar === controlejaar || j?.meegeteld !== false ? num(j?.inkomen?.[veld]) : 0;
 }
 
-export function rijPerOnderneming(s, mee, jaren, C, veld = 'totaal') {
+export function ondernemingsinkomenPerJaar(mee, C, groepsloon) {
+  return (jaar, veld = 'totaal') => {
+    const loon = groepsloon?.perJaar[jaar];
+    return mee.reduce((som, a) => som + bedrijfsinkomenVoorJaar(a, jaar, C, veld), 0)
+      + num(veld === 'extr' ? loon?.extr : loon?.aanvulling);
+  };
+}
+
+export function rijPerOnderneming(s, mee, jaren, C, groepsloon) {
   mee.forEach((a) => {
-    s.rij(`Box 1 inkomen ${a.naam}`, Object.fromEntries(jaren.map((y) => [y, cel(rond(bedrijfsinkomenVoorJaar(a, y, C, veld)))])));
+    s.rij(`Box 1 inkomen ${a.naam}`, Object.fromEntries(jaren.map((y) => [y, cel(rond(bedrijfsinkomenVoorJaar(a, y, C)))])));
   });
+  if (jaren.some(y => groepsloon?.perJaar[y])) s.rij('DGA-loon uit de gezamenlijke IB-aangifte na correcties',
+    Object.fromEntries(jaren.map(y => [y, cel(groepsloon.perJaar[y]?.aanvulling ?? null)])));
 }
 
 function persRijen(s, pers, jaren) {
@@ -239,7 +249,7 @@ export function totaalASN(dossier, analyses, ctx, trace) {
   const jaren = C ? [...T, C] : [...T];
   const relevant = inst.relevantDienstverband === true;
   const pers = persoonlijkInkomen(dossier, jaren, kader, { voorStart: relevant });
-  const ondJaar = (y, veld = 'totaal') => mee.reduce((s, a) => s + bedrijfsinkomenVoorJaar(a, y, C, veld), 0);
+  const ondJaar = ondernemingsinkomenPerJaar(mee, C, ctx.groepsloon);
   const TOT = {};
   T.forEach((y) => { TOT[y] = rond(ondJaar(y) + pers[y].totaal); });
   const cj = C ? controlejaarCijfers(mee, C, pers, T3, ondJaar) : null;
@@ -260,7 +270,7 @@ export function totaalASN(dossier, analyses, ctx, trace) {
     kolomLabels: Object.fromEntries(jaren.map((y) => [y, y === C ? `${y} (lopend jaar)` : String(y)])),
     richtlijn: '§3.1/3.2: gemiddelde van 3 boekjaren (IB: saldo fiscale winst; DGA: loon, een verlies van de BV telt mee); maximaal het laatste jaar, voor een DGA plus het resultaat na Vpb van dat jaar.',
   });
-  rijPerOnderneming(s, mee, jaren, C);
+  rijPerOnderneming(s, mee, jaren, C, ctx.groepsloon);
   persRijen(s, pers, jaren);
   const totRij = Object.fromEntries(T.map((y) => [y, cel(TOT[y])]));
   if (cj) totRij[C] = cel(cj.cReal, 'gerealiseerd');
@@ -391,7 +401,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
   const jaren = C ? [...T, C] : [...T];
   const relevant = inst.relevantDienstverband === true;
   const pers = persoonlijkInkomen(dossier, jaren, kader, { voorStart: relevant });
-  const ondJaar = (y, veld = 'totaal') => mee.reduce((s, a) => s + bedrijfsinkomenVoorJaar(a, y, C, veld), 0);
+  const ondJaar = ondernemingsinkomenPerJaar(mee, C, ctx.groepsloon);
   // B.4.1: dividend telt per jaar mee in het totaalinkomen, maximaal de winst vóór belasting × belang van dat jaar.
   const divDeel = (a, y) => a.jaren[y]?.meegeteld === false ? 0
     : Math.max(0, Math.min(num(a.jaren[y]?.ibOnd?.dividend), rond(Math.max(0, a.jaren[y]?.winst.RVBcor ?? 0) * (a.jaren[y]?.aandeel ?? a.aandeel))));
@@ -430,7 +440,7 @@ export function totaalKNAB(dossier, analyses, ctx, trace) {
     kolomLabels: Object.fromEntries(jaren.map((y) => [y, y === C ? `${y} (controlejaar)` : String(y)])),
     richtlijn: `Weging ${wl} (${wegingBron}): (${getalT(gw[0])} × oudste + ${getalT(gw[1])} × middelste + ${getalT(gw[2])} × laatste jaar) / ${somW}, maximaal het laatste jaar en maximaal ${pctT(kader.methode123.maxBoven111)} boven het gewone gemiddelde (B.1.1.2)${maxNHGTekst}. Lopend jaar conform NHG.`,
   });
-  rijPerOnderneming(s, mee, jaren, C);
+  rijPerOnderneming(s, mee, jaren, C, ctx.groepsloon);
   persRijen(s, pers, jaren);
   if (T.some((y) => divJaar(y))) s.rij('Dividend (per jaar, max. winst vóór belasting × belang)', Object.fromEntries(T.map((y) => [y, cel(divJaar(y))])));
   const totRij = Object.fromEntries(T.map((y) => [y, cel(TOT[y])]));
@@ -615,7 +625,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
   const jaren = C ? [...T, C] : [...T];
   const relevant = inst.relevantDienstverband === true;
   const pers = persoonlijkInkomen(dossier, jaren, kader, { voorStart: relevant });
-  const ondJaar = (y, veld = 'totaal') => mee.reduce((s, a) => s + bedrijfsinkomenVoorJaar(a, y, C, veld), 0);
+  const ondJaar = ondernemingsinkomenPerJaar(mee, C, ctx.groepsloon);
   const cj = C ? controlejaarCijfers(mee, C, pers, T3, ondJaar) : null;
   const stappen = [];
   const meldingen = [];
@@ -645,7 +655,7 @@ export function totaalOPT(dossier, analyses, ctx, trace) {
     kolomLabels: Object.fromEntries(jaren.map((y) => [y, y === C ? `${y} (geëxtrapoleerd)` : String(y)])),
     richtlijn: 'Economisch inkomen = box 1 + aandeel in de winst na Vpb van vennootschappen met zeggenschap (zonder resultaat deelnemingen) + bestendig dividend uit minderheidsbelangen. Weging 1-2-3, maximaal 10% boven het gemiddelde en maximaal het laatste jaar.',
   });
-  rijPerOnderneming(s, mee, jaren, C, 'totaal');
+  rijPerOnderneming(s, mee, jaren, C, ctx.groepsloon);
   persRijen(s, pers, jaren);
   look.forEach((a) => s.rij(`Aandeel winst na Vpb ${a.naam} (belang ${p(ctx.belangVan?.(a.id, T3) ?? a.aandeel)})`, Object.fromEntries(jaren.map((y) => [y, cel(num(a.box2.P[y]))]))));
   minderheid.forEach((m) => s.rij(`Dividend minderheidsbelang ${m.naam}${m.trackrecord ? '' : ' (geen trackrecord: telt niet)'}`, Object.fromEntries(T.map((y) => [y, cel(num(m.perJaar[y]))]))));

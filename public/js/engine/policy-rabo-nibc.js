@@ -158,11 +158,11 @@ function berekenRabo({ dossier, analyses, ctx, nhg, invoer }) {
   if (bedrijven.some((a) => !['EZ', 'VOF', 'MTS', 'CV'].includes(a.rechtsvorm))) return { ...resultaat, vergelijkOpNhg: true };
   if (bedrijven.some((a) => !volledigeJaren(a, T))) {
     const duur = ctx.persoonlijkeDuur || ondernemersduur(ctx.dossierMetHistorie || dossier, ctx.datum);
-    const starter = duur.beschikbaar && duur.start > `${T[0]}-01-01`;
+    const korteHistorie = duur.start > `${T[0]}-01-01`;
     for (const a of bedrijven) {
       const ontbrekend = T.filter((y) => {
         const j = a.jaren[y];
-        if (!starter) return !volledigJaar(j);
+        if (!korteHistorie) return !volledigJaar(j);
         if (`${y}-12-31` < duur.start) return false;
         // Een correct vastgelegd kort eerste jaar hoort bij de starter. Een
         // ontbrekend, voorlopig of bewust uitgesloten jaar is geen korte historie.
@@ -171,13 +171,13 @@ function berekenRabo({ dossier, analyses, ctx, nhg, invoer }) {
       });
       if (ontbrekend.length) checks.push({ ...melding(`${a.naam}: vul de definitieve, meegetelde jaarresultaten en juiste boekjaarperioden in voor ${ontbrekend.join(', ')}.`), rekeninvoer: true });
     }
-    if (!starter || checks.some((c) => c.rekeninvoer)) return resultaat;
+    if (!korteHistorie || checks.some((c) => c.rekeninvoer)) return resultaat;
     const [a] = bedrijven;
     const bron = dossier.ondernemingen?.find((o) => o.id === a.id);
     const zzp = bedrijven.length === 1 && a.rechtsvorm === 'EZ' && geldigBedrag(bron?.medewerkers) && Number(bron.medewerkers) === 0;
     const aantal = duur.maanden > 24 ? 2 : 1;
     const jaren = T.slice(-aantal);
-    if (zzp && duur.maanden > 12 && jaren.every((y) => volledigJaar(a.jaren[y]))) {
+    if (zzp && duur.beschikbaar && duur.maanden > 12 && jaren.every((y) => volledigJaar(a.jaren[y]))) {
       const reeks = jaren.map((y) => a.jaren[y].inkomen.totaal);
       const bedrag = Math.max(0, rond(Math.min(gemiddelde(reeks), reeks.at(-1))));
       stappen.push(stap('Rabobank · starter zonder personeel', aantal === 1 ? `Eén volledig boekjaar (${jaren[0]})` : `${gemiddeldeFormule(reeks)}, maximaal het laatste boekjaar`, bedrag));
@@ -253,8 +253,16 @@ function berekenNIBC({ dossier, analyses, ctx, nhg, invoer }) {
   const persoon = aanboddatum === ctx.datum && ctx.persoonlijkeDuur ? ctx.persoonlijkeDuur : ondernemersduur(bronDossier, aanboddatum);
   const heeft12Maanden = persoon.start && aanboddatum >= addMonthsISO(persoon.start, 12);
   const heeftMeerDan36Maanden = persoon.start && aanboddatum > addMonthsISO(persoon.start, 36);
-  const kortZelfstandig = (heeft12Maanden && persoon.beschikbaar)
-    || (bedrijven.some((a) => !volledigeJaren(a, T)) && T.some((jaar) => num(nhg?.inkomen?.persoonlijk?.[jaar]?.voorStart) > 0));
+  // §5.2.1 telt beschikbare jaarcijfers. Ook een definitieve eerste jaarrekening
+  // met de feitelijke startdatum kan een toetsjaar onderbouwen.
+  const jaarcijfersBeschikbaar = (jaar) => bedrijven.some((a) => {
+    const j = a.jaren?.[jaar];
+    return j?.actief && j.status === 'definitief' && j.heeftResultaatinvoer;
+  });
+  const minderDanDrieJaarcijfers = T.filter(jaarcijfersBeschikbaar).length < 3;
+  const aanvullendLoon = T.some((jaar) => jaar <= persoon.startY && num(nhg?.inkomen?.persoonlijk?.[jaar]?.voorStart) > 0
+    && (!jaarcijfersBeschikbaar(jaar) || (jaar === persoon.startY && persoon.start > `${jaar}-01-01`)));
+  const kortZelfstandig = heeft12Maanden && (persoon.beschikbaar || (minderDanDrieJaarcijfers && aanvullendLoon));
   const basis = { ...basisNIBC(nhg, kortZelfstandig, metNhg), datumBindendAanbod };
   const { checks, stappen } = basis;
   if (dossier.soort === 'NUL') return { ...basis, bedrag: null };

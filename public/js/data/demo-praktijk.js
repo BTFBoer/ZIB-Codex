@@ -19,8 +19,45 @@ const SBI = {
   ond_prk_kuiper: '70.22 Organisatie-adviesbureaus',
 };
 
+// Terpstra, in de bestaande oefenschaal. De kolommen volgen de verslagperioden
+// 2021, 2022, 2023 en januari–mei 2024 uit het uitgebreide EZ-rapport.
+const terpstraBalans = {
+  mvaOverig: [0, 43128, 39478, 35620], voorraden: [0, 0, 5000, 5000],
+  debiteuren: [0, 10666, 11280, 20592], vordOverig: [9760, 42, 3202, 420],
+  liquideMiddelen: [36054, 12622, 1490, 20640], evKapitaal: [44416, 66458, 50220, 77792],
+  klCrediteuren: [46, 0, 9542, 2], klOverig: [1352, 0, 688, 4478],
+};
+const terpstraResultaat = {
+  omzet: [80446, 136456, 157132, 73408], inkoopwaarde: [32, 9564, 2434, 0],
+  afschrijvingMVA: [0, 2906, 8696, 3856], autokosten: [514, 7382, 20648, 4000],
+  verkoopkosten: [3114, 14976, 1884, 4230], kantoorkosten: [4098, 5900, 4654, 2404],
+  algemeneKosten: [1378, 5052, 4250, 2298], financieleLasten: [34, 502, 508, 210],
+};
+
+function vulTerpstraBronnen(d) {
+  const [onderneming] = d.ondernemingen;
+  const jaren = onderneming.jaren;
+  onderneming.medewerkers = 0;
+  for (const [i, y] of [2021, 2022, 2023, 2024].entries()) {
+    const kolom = (rubrieken) => Object.fromEntries(Object.entries(rubrieken).map(([k, v]) => [k, v[i]]));
+    jaren[y].balans = kolom(terpstraBalans);
+    jaren[y].vw = kolom(terpstraResultaat);
+    // Balans en W&V leveren de BZI-totalen voortaan rechtstreeks.
+    delete jaren[y].bzi;
+  }
+  jaren[2024].vw.prognose = 124642;
+  d.ib[2021].voorStart = 36350;
+  for (const [jaar, bedrag] of [[2021, 67434], [2022, 63652], [2023, 115490]]) d.ib[jaar].box3 = bedrag;
+  d.broncontrole.controlepunten.push('Broninvoer volgens het uitgebreide EZ-rapport in de oefenschaal: ' +
+    'zzp’er p. 7, IB pp. 17–18, balans pp. 33–38, winst-en-verliesrekening pp. 39–43. De prognose op p. 43 betreft het volledige jaar 2024.');
+}
+
 export function praktijkRecords() {
   const dossiers = structuredClone(DOSSIERS);
   dossiers.forEach((d) => d.ondernemingen.forEach((o) => { o.sbi = SBI[o.id] || ''; }));
+  vulTerpstraBronnen(dossiers.find((d) => d.id === 'dos_demo_praktijk_ez'));
+  const nul = dossiers.find((d) => d.id === 'dos_demo_praktijk_nul');
+  nul.ib[2023].naast = 64902;
+  nul.broncontrole.controlepunten.push('Het uitgebreide nulrapport p. 23 specificeert het loon naast de onderneming en het resultaat uit overige werkzaamheden per kalenderjaar.');
   return dossiers;
 }

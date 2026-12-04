@@ -60,9 +60,9 @@ export function rekenInvoerStatus(d, r) {
       key, label: LABELS[key], paneel: 'invoer', bind: `ib.${ontbreekt[0]}.${key}`, jaren: ontbreekt, melding, blokkeert: true,
     });
   };
-  for (const p of r.bronpunten || []) {
+  for (const p of [...(r.bronpunten || []), ...(r.ontbrekendeInkomensbronnen || [])]) {
     if (!p.ondId && p.bind) {
-      dossier.push({ key: p.key, label: p.label, paneel: p.paneel, bind: p.bind, melding: p.tekst, blokkeert: true });
+      dossier.push({ key: p.key, label: p.label, jaren: p.jaar ? [p.jaar] : [], paneel: p.paneel, bind: p.bind, melding: p.tekst, blokkeert: true });
       continue;
     }
     const groep = byId.get(p.ondId);
@@ -110,7 +110,9 @@ export function rekenInvoerStatus(d, r) {
   // Het DGA-loon komt vaak uit één vennootschap in de groep. Vraag het bij het hoofdbedrijf en alleen voor de
   // jaren waarin nergens in de groep loon staat; een dochter zonder loon is geen ontbrekende invoer.
   const heeftLoon = (o, y) => heeftBedrag(ib(o, y).loon) || heeftBedrag(jaarBron(o, y).vw?.salarisDGA);
-  const loonOntbreekt = (o, jaren) => (o.parentId ? [] : jaren.filter((y) => !onds.some((x) => vpb(x) && heeftLoon(x, y))));
+  const loonOntbreekt = (o, jaren) => (o.parentId ? [] : jaren.filter((y) =>
+    !r.inkomen?.groepsloon?.perJaar[y] && !r.inkomen?.groepsloon?.bronpunten.some(p => p.jaar === y)
+    && !onds.some((x) => vpb(x) && heeftLoon(x, y))));
   const heeft36Maanden = (o) => {
     const start = o.startdatum || o.startActiviteiten;
     return parseISO(start) && r.datum >= addMonthsISO(start, 36);
@@ -349,3 +351,38 @@ export function rekenInvoerStatus(d, r) {
 }
 
 export const invoerBehoefte = rekenInvoerStatus;
+
+/** Verklaar een open inkomensberekening vanuit de gekozen route en de bijbehorende broninvoer. */
+export function redenOpenInkomen(d, r, invoer) {
+  if (Number.isFinite(r.rekenuitkomst?.bedrag) || r.inkomensanalyse || r.soort === 'NUL') return null;
+  const gekozen = d.ondernemingen || [];
+  if (gekozen.length && gekozen.every((o) => o.meenemen === false || o.nulInkomen)
+    && d.beleidsinvoer?.[r.kader]?.raboRoute !== 'row') {
+    return { titel: 'Geen ondernemingsinkomen ingezet',
+      tekst: 'Alle ondernemingen zijn uitgesloten van het toetsinkomen. Voor een inkomensanalyse is een onderneming met meetellend inkomen nodig.' };
+  }
+  const duur = r.bronpunten?.find((p) => p.key === 'persoonlijkeOndernemersduur');
+  if (duur) return { titel: 'Ondernemersduur onderbouwen', tekst: duur.tekst || 'Onderbouw de persoonlijke startdatum van de aanvrager bij de algemene rekenkeuzes.' };
+  const checks = r.beleid?.checks || [];
+  const route = checks.find((p) => p.routeBeperking);
+  if (route) return { titel: 'Buiten deze rekenroute', tekst: route.tekst };
+  const bron = checks.find((p) => p.rekeninvoer);
+  if (bron) return { titel: 'Invoer aanvullen', tekst: bron.tekst };
+  if (r.ontbrekendeInkomensbronnen?.length) {
+    const perBron = new Map();
+    for (const p of r.ontbrekendeInkomensbronnen) {
+      const groep = [gekozen.find((o) => o.id === p.ondId)?.naam,
+        p.label.replace(` ${p.jaar}`, '')].filter(Boolean).join(' · ');
+      if (!perBron.has(groep)) perBron.set(groep, new Set());
+      perBron.get(groep).add(p.jaar);
+    }
+    return { titel: 'Invoer aanvullen', tekst: [...perBron].map(([label, jaren]) => `${label} · ${[...jaren].join(', ')}`).join('. ') };
+  }
+  const status = invoer || rekenInvoerStatus(d, r);
+  const bronpunt = status.ondernemingen.flatMap((o) => o.punten.filter((p) => p.blokkeert)
+    .map((p) => ({ ...p, naam: o.naam }))).concat(status.dossier)
+    .find((p) => p.blokkeert && !p.key?.startsWith('ikv') && p.key !== 'datumBindendAanbod');
+  if (bronpunt) return { titel: 'Invoer aanvullen',
+    tekst: [bronpunt.naam, bronpunt.label, bronpunt.jaren?.join(', ')].filter(Boolean).join(' · ') };
+  return null;
+}

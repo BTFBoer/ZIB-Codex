@@ -7,6 +7,83 @@ const concern = demoRecords().find((d) => d.id === 'dos_demo_bijzonder_getijwerk
 const dossierVoor = (kader) => vergelijkDossierVoorKader(structuredClone(concern), kader);
 const bedragen = (r) => [r.rekenuitkomst.box1, r.rekenuitkomst.box2, r.rekenuitkomst.bedrag];
 
+test('De drie afgesloten IB-kalenderjaren bevatten alle winst vanaf de start in mei', () => {
+  const d = demoRecords().find((o) => o.nummer === 'ZIB-2026-0132');
+  for (const [kader, bedrag] of Object.entries({ ATTENS: 91836, DYNAMIC: 91836, LLOYDS: 91836, NN: 91836, VENN: 98966 })) {
+    const ikv = vergelijkDossierVoorKader(d, kader);
+    assert.deepEqual(bedragen(bereken(ikv)), [bedrag, 0, bedrag], kader);
+    const gat = structuredClone(ikv);
+    gat.ondernemingen[0].jaren[2021].van = '2021-06-01';
+    assert.equal(bereken(gat).rekenuitkomst.bedrag, null, kader);
+  }
+  const rabo = bereken(vergelijkDossierVoorKader(d, 'RABO'));
+  assert.equal(rabo.rekenuitkomst.indicatieBron, 'nhg-referentie');
+  assert.equal(rabo.rekenuitkomst.bedrag, bereken(vergelijkDossierVoorKader(d, 'NHG')).rekenuitkomst.bedrag);
+  const nibc = bereken(vergelijkDossierVoorKader(d, 'NIBC'));
+  assert.deepEqual(bedragen(nibc), [103953, 0, 103953]);
+  assert.ok(!nibc.beleid.stappen.some((s) => s.label.includes('afslag voor kort-zelfstandigen')));
+});
+
+test('Lloyds gebruikt werkelijk kalenderloon wanneer de drie verantwoorde BV-boekjaren op 31 maart sluiten', () => {
+  const d = vergelijkDossierVoorKader(demoRecords().find((o) => o.nummer === 'ZIB-2026-0103'), 'LLOYDS');
+  d.beleidsinvoer = { ...d.beleidsinvoer, LLOYDS: { ...d.beleidsinvoer?.LLOYDS, gezamenlijkVolledigBelang: true } };
+  assert.deepEqual(bedragen(bereken(d)), [396000, 4566667, 4962667]);
+  const buitenlands = bereken(d);
+  assert.match(buitenlands.rekenuitkomst.toelichting, /buitenlandse inkomen.*box 3/);
+  assert.ok(buitenlands.beleid.checks.some((c) => c.tekst.includes('vooraf aan Lloyds')));
+  d.beleidsinvoer.LLOYDS = { ...d.beleidsinvoer.LLOYDS, ikvBedrag: 120000, ikvOpsteller: 'Raadhuys', ikvDatum: '2026-10-19' };
+  const onduidelijk = bereken(d);
+  assert.equal(onduidelijk.beleid.bedrag, null);
+  assert.ok(onduidelijk.beleid.stappen.some((s) => s.label.includes('buiten de bewijsroute') && s.waarde === 120000));
+  const buitenValuta = structuredClone(d);
+  buitenValuta.beleidsinvoer.LLOYDS.lloydsUitbetaling = 'andere_valuta';
+  const afgewezen = bereken(buitenValuta);
+  assert.equal(afgewezen.status, 'niet_akkoord');
+  assert.equal(afgewezen.beleid.bedrag, null);
+  assert.deepEqual(bedragen(afgewezen), [396000, 4566667, 4962667]);
+  assert.ok(afgewezen.beleid.checks.some((c) => c.routeBeperking && c.tekst.includes('uitbetalingswijze')));
+  d.beleidsinvoer.LLOYDS.lloydsUitbetaling = 'eur_rekening';
+  assert.equal(bereken(d).beleid.bedrag, 120000, 'voorleggen aan de bank is optioneel');
+  d.beleidsinvoer.LLOYDS.gezamenlijkVolledigBelang = false;
+  assert.deepEqual(bedragen(bereken(d)), [396000, 0, 396000]);
+  const bv = d.ondernemingen[0];
+  bv.jaren[2024].van = '2024-05-01';
+  assert.equal(bereken(d).rekenuitkomst.bedrag, null, 'tussen de twee jaarrekeningen ontbreekt april 2024');
+  bv.jaren[2024].van = '2024-04-01';
+  delete d.ib[2024].perOnd[bv.id].loon;
+  assert.equal(bereken(d).rekenuitkomst.bedrag, null, 'een groepsjaarrekening vervangt de privéaangifte niet');
+});
+
+test('Bij Brinkhof blijft het onderbouwde groepsloon één persoonlijk bedrag en dividend een afzonderlijke post', () => {
+  const d = demoRecords().find((o) => o.nummer === 'ZIB-2026-0130');
+  for (const [kader, verwacht] of Object.entries({
+    DYNAMIC: [164096, 120000, 284096], LLOYDS: [164096, 0, 164096], BIJBOUWE: [164096, 0, 164096],
+  })) {
+    const ikv = vergelijkDossierVoorKader(d, kader);
+    const r = bereken(ikv);
+    assert.deepEqual(bedragen(r), verwacht, kader);
+    assert.equal(r.beleid.stappen.filter((s) => s.label.startsWith('Gezamenlijk DGA-loon')).length, 3, kader);
+    const strijdig = structuredClone(ikv);
+    strijdig.ib[2023].perOnd.ond_prk_brinkhof.loon = 190000;
+    assert.equal(bereken(strijdig).rekenuitkomst.bedrag, null, kader);
+  }
+});
+
+test('De starter met een deeljaar krijgt de perioden voor loon en eerste ondernemersjaar te zien', () => {
+  const d = demoRecords().find((o) => o.nummer === 'ZIB-2026-0004');
+  for (const kader of ['BUNQ', 'TULP']) {
+    const r = bereken(vergelijkDossierVoorKader(d, kader));
+    assert.equal(r.rekenuitkomst.bedrag, null);
+    assert.match(r.beleid.checks.find((c) => c.rekeninvoer)?.tekst, /01-04-2024 tot en met 31-03-2025.*2022 en 2023/);
+  }
+  const lloyds = bereken(vergelijkDossierVoorKader(d, 'LLOYDS'));
+  assert.equal(lloyds.rekenuitkomst.bedrag, 26833);
+  assert.equal(lloyds.rekenuitkomst.indicatieBron, 'nhg-referentie');
+  const teKort = bereken(vergelijkDossierVoorKader(d, 'VENN'));
+  assert.equal(teKort.rekenuitkomst.bedrag, null);
+  assert.ok(teKort.beleid.checks.some((c) => c.routeBeperking && c.tekst.includes('36 maanden')));
+});
+
 test('De weging van het concern gebruikt de zakelijke jaarbedragen en het persoonlijk ontvangen dividend', () => {
   const d = dossierVoor('BUNQ');
   d.instellingen.rekenwijze = '123';
