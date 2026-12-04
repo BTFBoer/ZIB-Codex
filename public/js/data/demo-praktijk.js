@@ -56,6 +56,9 @@ function vulTerpstraBronnen(d) {
 
 function vulWoltersBronnen(d) {
   const [styling, vof] = d.ondernemingen;
+  // De oorspronkelijke import zette het resultaat t/m mei in de kalenderjaarkolom van de IB.
+  const tussentijdsRow = d.ib[2024].row;
+  delete d.ib[2024].row;
   d.ib[2023].naast = 64902;
   d.ib[2023].perOnd = { [styling.id]: { uitsluitendRow: true } };
   styling.jaren[2024] = { status: 'tussentijds', van: '2024-01-01', tot: '2024-05-31' };
@@ -79,7 +82,8 @@ function vulWoltersBronnen(d) {
       toelichting: 'Het resultaat over 2023 komt uit de definitieve IB-aangifte. Het bedrag over 2024 betreft uitsluitend de tussentijdse opgave tot en met 31 mei.',
       posten: [
         { post: 'Netto ROW in de IB-aangifte', periode: '2023', bedrag: -2614 },
-        { post: 'Netto ROW volgens de tussentijdse cijfers', periode: '1 januari t/m 31 mei 2024', bedrag: 296 },
+        { post: 'Netto ROW volgens de tussentijdse cijfers', soort: 'tussentijdsRow', van: '2024-01-01', tot: '2024-05-31',
+          periode: '1 januari t/m 31 mei 2024', bedrag: tussentijdsRow },
       ] },
   ];
   d.broncontrole.controlepunten.push('Volgens p. 9–10 ontbraken bij Wolters Styling een balans en een afzonderlijke winst-en-verliesrekening. Bar & Bites meldde op dat moment nog geen schulden. Voor beide activiteiten werd een risicobeoordeling afgegeven.');

@@ -48,6 +48,7 @@ function eerdereVersie(standaard, metLoon = false) {
   } else {
     delete d.broncontrole.specificaties;
     if (d.nummer === 'ZIB-2026-0133') {
+      d.ib[2024].row = 296;
       delete d.ondernemingen[0].jaren[2024];
       delete d.ib[2023].perOnd;
       if (metLoon) {
@@ -100,12 +101,49 @@ test('Wolters: de specificatie verklaart ROW per periode en genereert geen tweed
   const d = praktijkRecords().find(x => x.nummer === 'ZIB-2026-0133');
   const [styling, vof] = d.ondernemingen;
   assert.deepEqual(d.ib[2023].perOnd[styling.id], { uitsluitendRow: true });
-  assert.deepEqual([d.ib[2023].naast, d.ib[2023].row, d.ib[2024].row], [64902, 440 - 3054, 296]);
+  assert.deepEqual([d.ib[2023].naast, d.ib[2023].row, d.ib[2024].row], [64902, 440 - 3054, undefined]);
   assert.deepEqual(styling.jaren, { 2024: { status: 'tussentijds', van: '2024-01-01', tot: '2024-05-31' } });
   assert.deepEqual(vof.jaren, {});
   assert.match(renderBronspecificaties(d, 'ib'), /1 januari t\/m 31 mei 2024/);
   assert.match(renderBronspecificaties(d, 'vw', vof.id), /Eerste kwartaal 2024/);
   assert.match(renderBronspecificaties(d, 'ib', vof.id), /1 januari t\/m 31 mei 2024/);
+});
+
+test('Wolters: de opgave tot mei blijft een bronfragment wanneer 2024 een volledig Rabobank-toetsjaar wordt', () => {
+  const d = praktijkRecords().find(x => x.nummer === 'ZIB-2026-0133');
+  const nul = bereken(d);
+  assert.equal(nul.vastgesteld, 0);
+  assert.equal(nul.nul.ongedektVerliesJaar, 0);
+  const regel = d.broncontrole.specificaties.find(s => s.tab === 'ib').posten.find(p => p.soort === 'tussentijdsRow');
+  assert.deepEqual([regel.bedrag, regel.van, regel.tot], [296, '2024-01-01', '2024-05-31']);
+  const later = { ...d, soort: 'IKV', kader: 'RABO', berekeningsdatum: '2025-09-01', ondernemingen: [],
+    instellingen: { ...d.instellingen, laatsteToetsjaar: 2024 }, beleidsinvoer: { RABO: { raboRoute: 'row' } } };
+  later.ib[2022] = { row: 4200 };
+  const open = bereken(later);
+  assert.deepEqual(open.T, [2022, 2023, 2024]);
+  assert.equal(open.rekenuitkomst.bedrag, null);
+  later.ib[2024].row = 3650;
+  const compleet = bereken(later);
+  assert.deepEqual(compleet.beleid.perJaar, { 2022: 4200, 2023: -2614, 2024: 3650 });
+  assert.equal(compleet.rekenuitkomst.bedrag, Math.round((4200 - 2614 + 3650) / 3));
+});
+
+test('Wolters: migreer de eerder geleverde bronkolom zonder een bewerkte aangifte aan te passen', async () => {
+  const standaard = praktijkRecords().find(x => x.nummer === 'ZIB-2026-0133');
+  const vorig = { ...structuredClone(standaard), version: 1, updated_at: standaard.gewijzigd };
+  vorig.ib[2024].row = 296;
+  const regel = vorig.broncontrole.specificaties.find(s => s.tab === 'ib').posten.at(-1);
+  delete regel.soort;
+  delete regel.van;
+  delete regel.tot;
+  const bijgesteld = structuredClone(vorig);
+  bijgesteld.ib[2024].row = 3650;
+  const verwacht = structuredClone(bijgesteld);
+  await migreerLokaleOefenbronnen(vorig);
+  await migreerLokaleOefenbronnen(vorig);
+  assert.deepEqual(vorig, { ...standaard, version: 1, updated_at: standaard.gewijzigd });
+  await migreerLokaleOefenbronnen(bijgesteld);
+  assert.deepEqual(bijgesteld, verwacht);
 });
 
 test('Praktijkplein: de gespecificeerde schulden ondersteunen alleen de betreffende balansposten', () => {
