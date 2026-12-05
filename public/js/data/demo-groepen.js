@@ -234,7 +234,7 @@ function echtpaar() {
     leerpunten: [
       'Ieder heeft 50%: alleen samen is er een meerderheid. De statuten regelen de zeggenschap; leg de onderbouwing daarvan vast.',
       'Als beiden in de aanvraag zitten, tel het inkomen van beide holdings mee. Hier vraagt alleen de aanvraagster aan.',
-      'Venn accepteert maximaal één holding en één werkmaatschappij. Deze groep is groter: ZIB toont een indicatie en zet de reden bij Fiattering. Kies bij Klantgegevens de soort Inkomensanalyse om te zien welke geldverstrekkers de structuur wel accepteren.',
+      'Venn accepteert maximaal één holding en één werkmaatschappij. Deze groep is groter: InCoyle toont een indicatie en zet de reden bij Fiattering. Kies bij Klantgegevens de soort Inkomensanalyse om te zien welke geldverstrekkers de structuur wel accepteren.',
     ],
   });
 }
@@ -282,7 +282,7 @@ function buyIn() {
     },
     structuur: 'R. Bouwman\n    > 100% RB Participaties B.V.\n        > 51% AeroScan Holding B.V. (2023: 15%, 2024: 30%, 2025: 51%)\n            > 100% AeroScan Inspecties B.V.',
     leerpunten: [
-      'Het belang groeit van 15% naar 51%. De overwinst rekent ZIB met het belang in het laatste toetsjaar, door de hele keten: 100% × 51% × 100% = 51% in AeroScan Inspecties.',
+      'Het belang groeit van 15% naar 51%. De overwinst rekent InCoyle met het belang in het laatste toetsjaar, door de hele keten: 100% × 51% × 100% = 51% in AeroScan Inspecties.',
       'Intern dividend telt niet dubbel: wat AeroScan Inspecties aan de holding uitkeert, is daar geen overwinst meer en telt alleen nog bij de ontvangende vennootschap.',
       'De meerderheid bestaat pas sinds 2025. Dividend en overwinst combineren mag alleen met een onderbouwing van de rekenexpert: leg vast waarom dit past bij de verdiencapaciteit.',
       'De aankoop van de aandelen is gefinancierd in de holding: kijk naar de solvabiliteit en de aflossingen.',
@@ -428,7 +428,7 @@ function mengvorm() {
     leerpunten: [
       'Inkomen uit onderneming (v.o.f.) en inkomen als DGA lopen door elkaar. Elke vorm heeft eigen regels.',
       'ASN Bank kijkt naar maximaal drie entiteiten. Dit dossier heeft er meer: als bestaande relatie is dat een aandachtspunt, anders een afwijzing.',
-      'Foodtruck Rijs maakt verlies en heeft een negatief eigen vermogen. De onderneming staat op 0-inkomen, maar vormt een risico: daarom geeft ZIB onder ASN Bank geen inkomen af en blijft het berekende bedrag zichtbaar. Onderzoek of een kapitaalstorting vanuit de holding dat risico wegneemt.',
+      'Foodtruck Rijs maakt verlies en heeft een negatief eigen vermogen. De onderneming staat op 0-inkomen, maar vormt een risico: daarom geeft InCoyle onder ASN Bank geen inkomen af en blijft het berekende bedrag zichtbaar. Onderzoek of een kapitaalstorting vanuit de holding dat risico wegneemt.',
       'Bij de v.o.f. is de aanvrager hoofdelijk aansprakelijk voor alle schulden.',
     ],
   });

@@ -1,7 +1,8 @@
 // Opmaak van de documenten: stijlblad, omslag, inhoudsopgave en de financiële staten (4-kolommenopmaak).
 import { eur, esc, datum, datumKort } from './pdf-basis.mjs';
+import { monogram, woordmerk } from '../../public/js/views/merk.js';
 
-export const VOETTEKST = 'Fictief oefendocument voor ZIB · geen bestaande onderneming';
+export const VOETTEKST = 'Fictief oefendocument voor InCoyle · geen bestaande onderneming';
 const cssTekst = (s) => String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 
 export function stijlblad({ kopLinks, kopRechts }) {
@@ -36,8 +37,11 @@ section.omslag + section > h1, .deel + h1 { margin-top: 0; }
 .omslag { height: 247mm; display: flex; flex-direction: column; }
 .omslag .adres { margin-top: 18mm; font-size: 10.5pt; line-height: 1.5; }
 .omslag .adres .naam { font-size: 15pt; font-weight: bold; margin-bottom: 1.5mm; }
-.omslag .titelblok { margin-top: 62mm; border-top: 0.8pt solid #161616; padding-top: 6mm; }
-.omslag .titel { font-size: 21pt; font-weight: bold; margin-bottom: 4mm; }
+.omslag .titelblok { margin-top: 62mm; border-top: 1.5pt solid #C2995C; padding-top: 6mm; }
+.omslag .titel { color: #0D2B23; font-size: 21pt; font-weight: bold; margin-bottom: 4mm; }
+.omslag .rapport-merk { display: flex; align-items: center; gap: 2mm; color: #0D2B23; }
+.omslag .incoyle-monogram { width: 7mm; height: 9mm; }
+.omslag .incoyle-woordmerk { width: 23mm; height: 8mm; }
 .omslag .periode { font-size: 11pt; margin-bottom: 1.5mm; }
 .omslag .eenheid { font-size: 10pt; color: #444; }
 .omslag .onder { margin-top: auto; font-size: 8.3pt; color: #333; border: 0.6pt solid #888; padding: 3.5mm 4mm; line-height: 1.45; }
@@ -143,9 +147,10 @@ export function kop(niveau, nr, tekst, toc) {
   return `<h${niveau}>${mk}${esc(tekst)}</h${niveau}>`;
 }
 
-export function omslag({ naam, adresRegels, titel, periode, eenheid = "bedragen in euro's", gegevens = [], onder }) {
+export function omslag({ naam, merk = false, adresRegels, titel, periode, eenheid = "bedragen in euro's", gegevens = [], onder }) {
+  const afzender = merk ? `<div class="rapport-merk" role="img" aria-label="InCoyle">${monogram()}${woordmerk()}</div>` : esc(naam);
   return `<section class="omslag">
-  <div class="adres"><div class="naam">${esc(naam)}</div>${adresRegels.map((r) => `<div>${esc(r)}</div>`).join('')}</div>
+  <div class="adres"><div class="naam">${afzender}</div>${adresRegels.map((r) => `<div>${esc(r)}</div>`).join('')}</div>
   <div class="titelblok"><div class="titel">${esc(titel)}</div><div class="periode">${esc(periode)}</div><div class="eenheid">${esc(eenheid)}</div>
   ${gegevens.length ? `<table class="gegevens">${gegevens.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>` : ''}</div>
   <div class="onder">${onder}</div>

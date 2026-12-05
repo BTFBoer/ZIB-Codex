@@ -55,11 +55,11 @@ function opdrachtCons(ctx) {
   const { v, o, groep } = ctx;
   const leden = groep.slice(1).map((g) => g.o.naam);
   return alineas([
-    `Dit document is een fictieve geconsolideerde jaarrekening. Het is gemaakt als oefenmateriaal voor ZIB, het programma waarmee hypotheekacceptanten het duurzaam zakelijk inkomen van ondernemers en directeuren-grootaandeelhouders (DGA's) bepalen. Het hoort bij oefendossier ${v.nummer} (${persoonNaam(v.aanvrager)}).`,
+    `Dit document is een fictieve geconsolideerde jaarrekening. Het is gemaakt als oefenmateriaal voor InCoyle, het programma waarmee hypotheekacceptanten het duurzaam zakelijk inkomen van ondernemers en directeuren-grootaandeelhouders (DGA's) bepalen. Het hoort bij oefendossier ${v.nummer} (${persoonNaam(v.aanvrager)}).`,
     'De ondernemingen, de personen, de adressen, de registratienummers en alle bedragen zijn verzonnen. Er is geen accountantskantoor bij betrokken. Er is dus geen samenstellingsverklaring, geen beoordelingsverklaring en geen controleverklaring afgegeven.',
     `In een geconsolideerde jaarrekening staan de cijfers van ${o.naam} en haar groepsmaatschappijen samen, alsof het één onderneming is. Leveringen, management fees, huur, rente, dividend, rekening-courantposities en leningen tussen de groepsmaatschappijen vallen tegen elkaar weg.`,
-  ]) + '<h2>Gebruik in ZIB</h2>' + alineas([
-    `In het oefendossier staat ${o.naam} met de geconsolideerde cijfers uit dit document. ${leden.join(', ').replace(/, ([^,]*)$/, ' en $1')} ${leden.length > 1 ? 'staan' : 'staat'} in ZIB op "geconsolideerd": hun eigen cijfers tellen dan niet nog een keer mee.`,
+  ]) + '<h2>Gebruik in InCoyle</h2>' + alineas([
+    `In het oefendossier staat ${o.naam} met de geconsolideerde cijfers uit dit document. ${leden.join(', ').replace(/, ([^,]*)$/, ' en $1')} ${leden.length > 1 ? 'staan' : 'staat'} in InCoyle op "geconsolideerd": hun eigen cijfers tellen dan niet nog een keer mee.`,
     `De enkelvoudige jaarrekeningen van ${o.naam} en van de groepsmaatschappijen staan in aparte documenten. Het document "Overzicht voorbeelddossiers.pdf" beschrijft per dossier het verhaal, de structuur en waar je als acceptant op let.`,
   ]);
 }
@@ -367,7 +367,7 @@ export function geconsolideerdHtml(ctx, toc) {
   const sec = (nr, t, inhoud, { nieuw = true, sub } = {}) => `<section class="${nieuw ? 'nieuw' : ''}">${sub ? `<div class="deel">${esc(sub)}</div>` : ''}${kop(1, nr, t, toc)}${inhoud}</section>`;
   const balansDelen = `<section class="nieuw"><div class="deel">Geconsolideerde jaarrekening</div>${kop(1, 3, balansTitel, toc)}<p class="grijs">(na verwerking van het resultaat)</p><h2>Activa</h2>${bal.activa}</section>
 <section class="nieuw"><h1>${esc(balansTitel)}</h1><p class="grijs">(na verwerking van het resultaat)</p><h2>Passiva</h2>${bal.passiva}${derdenAltijd ? '<p class="voetnoot">Groepsvermogen = eigen vermogen plus aandeel derden. Zie de toelichting op de geconsolideerde balans.</p>' : ''}</section>`;
-  let body = omslag({ naam: o.naam, adresRegels: adresRegels(o), titel, periode: `boekjaar ${periodeTekst(per)}`, gegevens: omslagGegevens(ctx, [['Consolidatie', `${o.naam} en ${TELWOORD[ctx.groep.length - 1]} groepsmaatschappij${ctx.groep.length - 1 === 1 ? '' : 'en'}`]]), onder: `<strong>Fictief oefendocument voor ZIB.</strong> Dit document hoort bij oefendossier ${esc(ctx.v.nummer)}. De ondernemingen, de personen en alle bedragen zijn verzonnen. Er is geen accountant bij betrokken: dit document bevat geen samenstellingsverklaring, beoordelingsverklaring of controleverklaring.` });
+  let body = omslag({ naam: o.naam, adresRegels: adresRegels(o), titel, periode: `boekjaar ${periodeTekst(per)}`, gegevens: omslagGegevens(ctx, [['Consolidatie', `${o.naam} en ${TELWOORD[ctx.groep.length - 1]} groepsmaatschappij${ctx.groep.length - 1 === 1 ? '' : 'en'}`]]), onder: `<strong>Fictief oefendocument voor InCoyle.</strong> Dit document hoort bij oefendossier ${esc(ctx.v.nummer)}. De ondernemingen, de personen en alle bedragen zijn verzonnen. Er is geen accountant bij betrokken: dit document bevat geen samenstellingsverklaring, beoordelingsverklaring of controleverklaring.` });
   body += inhoudsopgave(items, toc);
   body += sec(1, 'Opdracht en verantwoording', opdrachtCons(ctx), { sub: 'Rapport' });
   body += sec(2, 'Algemeen', algemeenCons(ctx));

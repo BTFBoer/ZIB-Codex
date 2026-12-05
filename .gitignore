@@ -8,4 +8,5 @@ _site/
 *.log
 # Back-ups en exports bevatten persoonsgegevens: nooit committen
 zib-backup-*.json
+[Ii]n[Cc]oyle-backup-*.json
 backups/

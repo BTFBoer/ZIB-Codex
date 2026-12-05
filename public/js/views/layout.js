@@ -1,3 +1,4 @@
+import { monogram, woordmerk } from './merk.js';
 import { esc, fmt, todayISO } from '../util.js';
 import { state, lijst } from '../state.js';
 import { drive } from '../store/drive.js';
@@ -73,7 +74,7 @@ export function balk(actief) {
   const meerActief = MENU_MEER.some(([, , key]) => key === actief);
   return `<header class="balk"><div class="balk-binnen">
     <button type="button" class="naar-inhoud" data-actie="naar-inhoud">Naar werkblad</button>
-    <a class="woordmerk" href="#/klanten" title="Naar aanvragen"><span class="woordmerk-teken" aria-hidden="true">${icoon('reken')}</span><span class="woordmerk-tekst"><b>ZIB</b><span>Zakelijk inkomen</span></span></a>
+    <a class="woordmerk" href="#/klanten" title="Naar aanvragen" aria-label="InCoyle – naar aanvragen">${monogram()}${woordmerk()}</a>
     <nav class="menu" aria-label="Hoofdmenu">
       ${MENU_HOOFD.map((m) => menuLink(m, actief, extra(m[2]))).join('')}
       <details class="uitklap menu-meer">

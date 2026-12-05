@@ -30,8 +30,8 @@ test('BZI-vergelijking: werkboekbedragen voor indicatie en Woonbeleid, uitkomst 
   assert.equal(metBzi.berekend, r.berekend);
   assert.equal(metBzi.toetsinkomen, r.toetsinkomen);
   assert.equal(metBzi.vastgesteld, r.vastgesteld);
-  assert.match(renderBziInvoer(d, metBzi), /− € 128\.400 t\.o\.v\. ZIB/);
-  assert.equal(bziVerschil(128400, 128400), 'Gelijk aan ZIB');
+  assert.match(renderBziInvoer(d, metBzi), /− € 128\.400 t\.o\.v\. InCoyle/);
+  assert.equal(bziVerschil(128400, 128400), 'Gelijk aan InCoyle');
 });
 
 test('BZI-export: numerieke bedragen, veilige tekst en het juiste belang per boekjaar', () => {

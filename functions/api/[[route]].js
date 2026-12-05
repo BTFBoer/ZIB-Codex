@@ -176,7 +176,7 @@ export async function handelApiVerzoek(context, identificeer) {
     if (!env.DB) return json({ fout: 'D1-binding "DB" ontbreekt. Koppel de database in de Pages-instellingen.' }, 500);
     const user = await identificeer(request, env);
     if (!user) return json({ fout: 'Niet ingelogd of Cloudflare Access is niet ingesteld.' }, 401);
-    if (user.toegang === false) return json({ fout: `${user.email} heeft geen toegang tot deze ZIB-omgeving.` }, 403);
+    if (user.toegang === false) return json({ fout: `${user.email} heeft geen toegang tot deze InCoyle-omgeving.` }, 403);
 
     switch (seg[0]) {
       case 'me':

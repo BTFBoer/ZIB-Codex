@@ -29,7 +29,7 @@ export async function laadPriveStart() {
     const d = p.dossier;
     d.aangemaakt = nowISO();
     d.statusDatum = d.aangemaakt;
-    d.historie = [{ at: d.aangemaakt, door: 'ZIB · broninvoer', actie: `${p.wijzigingen.length} velden voorbereid uit aangeleverde bronbestanden; herbeoordeling vereist.` }];
+    d.historie = [{ at: d.aangemaakt, door: 'InCoyle · broninvoer', actie: `${p.wijzigingen.length} velden voorbereid uit aangeleverde bronbestanden; herbeoordeling vereist.` }];
     if (!await bewaarDossier(d)) compleet = false;
   }
   if (compleet) try { localStorage.setItem(sleutel, '1'); } catch { /* niet beschikbaar */ }
@@ -45,7 +45,7 @@ function uitkomsten(p) {
     const excel = [['horizontaal', 'Horizontaal'], ['verticaal', 'Verticaal']].filter(([k]) => Number.isFinite(vergelijking?.[k]))
       .map(([k, label]) => `${label} ${fmt.eur(vergelijking[k], 2)}`).join(' · ');
     return `<p><strong>Uitkomst:</strong> ${esc(uitkomst.tekst)}${uitkomst.label ? ` (${esc(uitkomst.label)})` : ''} · ${esc(r.kaderCfg.kort)}.${esc(controle)}</p>${excel ? `<p><strong>Herberekening Excel-methode:</strong> ${esc(excel)}</p>` : ''}`;
-  } catch { return '<p>ZIB kan met deze invoer nog geen uitkomst geven.</p>'; }
+  } catch { return '<p>InCoyle kan met deze invoer nog geen uitkomst geven.</p>'; }
 }
 
 export function initBroncijfersImport(ververs) {

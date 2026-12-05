@@ -295,9 +295,15 @@ export function losConflictOp(keuze) {
 }
 
 export function volgendDossiernummer(jaar = new Date().getFullYear()) {
-  const prefix = `ZIB-${jaar}-`;
+  const prefix = `InCoyle-${jaar}-`;
+  const oudPrefix = `ZIB-${jaar}-`;
   const max = lijst('dossier')
-    .map((d) => (String(d.nummer || '').startsWith(prefix) ? Number(String(d.nummer).slice(prefix.length)) : 0))
+    .map((d) => {
+      const nummer = String(d.nummer || '');
+      if (nummer.startsWith(prefix)) return Number(nummer.slice(prefix.length));
+      if (nummer.startsWith(oudPrefix)) return Number(nummer.slice(oudPrefix.length));
+      return 0;
+    })
     .reduce((a, b) => Math.max(a, Number.isFinite(b) ? b : 0), 0);
   return `${prefix}${String(max + 1).padStart(4, '0')}`;
 }

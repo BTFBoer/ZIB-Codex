@@ -1147,7 +1147,7 @@ export function bereken(dossier, opties = {}) {
       && a.jaren[C]?.actief && !a.jaren[C].heeftResultaatinvoer && !isIngevuld(a.jaren[C].ibOnd?.loon));
     if (ctx.controleInkomenOntbreekt.length) {
       const namen = ctx.controleInkomenOntbreekt.map((a) => a.naam).join(', ');
-      meldingen.push({ niveau: 'attentie', tekst: `Inkomenstoets ${C} open voor ${namen}. Vul het resultaat of het DGA-loon over de periode in. Tot die tijd toont ZIB de berekening op basis van de afgesloten toetsjaren.` });
+      meldingen.push({ niveau: 'attentie', tekst: `Inkomenstoets ${C} open voor ${namen}. Vul het resultaat of het DGA-loon over de periode in. Tot die tijd toont InCoyle de berekening op basis van de afgesloten toetsjaren.` });
     }
   }
 

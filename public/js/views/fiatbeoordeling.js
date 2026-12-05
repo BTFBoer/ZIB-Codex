@@ -60,7 +60,7 @@ function beoordelingPerOnderneming(d, r) {
       tekst: `Voor volledige overwinst is ${fmt.eur(a.box2.benodigdVoorOverwinst)} aanvullende balansversterking nodig.`, href: dossierLink(d, 'berekening') });
     if (h && isIngevuld(o?.bziWerkelijk) && Math.abs(num(o.bziWerkelijk) - h.berekend) >= 0.01) {
       c.push({ label: 'BZI-verschil', status: 'attentie',
-        tekst: `ZIB-indicatie ${fmt.eur(h.berekend)}. Werkelijk in BZI ${fmt.eur(num(o.bziWerkelijk))}. Verschil ${fmt.eur(num(o.bziWerkelijk) - h.berekend, 2)}.`,
+        tekst: `InCoyle-indicatie ${fmt.eur(h.berekend)}. Werkelijk in BZI ${fmt.eur(num(o.bziWerkelijk))}. Verschil ${fmt.eur(num(o.bziWerkelijk) - h.berekend, 2)}.`,
         href: dossierLink(d, 'bziinvoer'), linkTekst: 'BZI-invoer openen' });
     }
     return groep(a.naam || 'Onderneming', c);
@@ -114,7 +114,7 @@ function inkomensWijziging(d, r, o, blokkade, { open = false } = {}) {
   const titel = o?.naam || 'Totaal dossier';
   const h = o && r.inkomen?.perHoofdbedrijf?.find((x) => x.id === o.id);
   const p = o && !h ? r.inkomen?.perOnderneming?.find((x) => x.id === o.id) : null;
-  const waarden = h ? `ZIB-indicatie ${fmt.eur(h.berekend)} · Woonbeleid ${fmt.eur(h.woonbeleidVoorAfslag)}`
+  const waarden = h ? `InCoyle-indicatie ${fmt.eur(h.berekend)} · Woonbeleid ${fmt.eur(h.woonbeleidVoorAfslag)}`
     : p ? `Berekend gemiddeld jaarinkomen ${fmt.eur(p.gemiddelde)}${p.box2 ? ` · box 2 ${fmt.eur(p.box2)}` : ''}. Een overrule vervangt het inkomen van deze onderneming in alle jaren.`
       : o ? 'Bij een 0-inkomen blijft de onderneming alleen in de risicobeoordeling.' : `Berekend inkomen ${fmt.eur(r.berekend)}`;
   return `<details class="stappen fiat-inkomenswijziging"${gekozen !== 'berekend' || open ? ' open' : ''}>

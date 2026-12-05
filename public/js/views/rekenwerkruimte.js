@@ -233,7 +233,7 @@ function ondernemingAanpassen(d, r, a) {
     <div class="reken-paneel-kop"><h2 id="reken-aanpassen-titel">Aanpassen voor ${esc(a.naam)}</h2></div>
     <div class="reken-aanpassen">
       <h3>Rekenwaarde aanpassen</h3>
-      <p class="reken-neutraal">Leg per jaar een correctie op het resultaat of de balans vast. ZIB rekent daarna opnieuw; de correctie staat in de rekenstappen en het rapport.</p>
+      <p class="reken-neutraal">Leg per jaar een correctie op het resultaat of de balans vast. InCoyle rekent daarna opnieuw; de correctie staat in de rekenstappen en het rapport.</p>
       <div class="raster-2">${correcties('winst', 'Correcties op het resultaat', WINST_CORRECTIES, 'winstCorrecties')}${correcties('vermogen', 'Correcties op de balans', VERMOGENS_CORRECTIES, 'vermogensCorrecties')}</div>
       <h3>Inkomen overrulen of 0-inkomen afgeven</h3>
       ${besluit || '<p class="reken-neutraal">Bij dit toetskader stelt de geldverstrekker of de rekenexpert het inkomen vast. Een besluit per onderneming is daarom niet beschikbaar; gebruik de invoer van het beleid.</p>'}

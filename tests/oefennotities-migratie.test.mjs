@@ -3,8 +3,8 @@ import test from 'node:test';
 import { bijzondereRecords } from '../public/js/data/demo-bijzonder.js';
 import { concernRecords } from '../public/js/data/demo-concern.js';
 import { praktijkRecords } from '../public/js/data/demo-praktijk.js';
-import { migreerLokaleOefenbronnen } from '../public/js/data/demo.js';
-import { exporteer, migreer, start, state } from '../public/js/state.js';
+import { demoRecords, migreerLokaleOefenbronnen } from '../public/js/data/demo.js';
+import { exporteer, migreer, start, state, volgendDossiernummer } from '../public/js/state.js';
 import { LocalAdapter } from '../public/js/store/local.js';
 
 // Eerder geleverde teksten uit de twee oefendossiers, onafhankelijk van de migratieregels.
@@ -21,6 +21,7 @@ const geleverd = {
 const oudGetijwerk = '- De uitkomst bij opening van de ABN AMRO-berekening luidt ‘Nog te bepalen’. Gebruik de administratieve specificatie van Weidekroon Licenties B.V. voor de uitsplitsing van de jaarrekening 2024/2025. De zes maanden in 2024 en de twaalf maanden in 2025 hebben elk een eigen winst-en-verliesrekening en eindbalans. Controleer daarna het effect op de inkomensanalyse.';
 
 function oorspronkelijkeInvoer(d) {
+  d.notities.algemeen = d.notities.algemeen.replaceAll('InCoyle', 'ZIB');
   const jaren = [2023, 2024, 2025, 2026];
   const ondernemingen = jaar => d.ib[jaar].perOnd;
   switch (d.nummer) {
@@ -158,6 +159,29 @@ test('De versie-update bewaart de herkende bron in lokale opslag en export en ee
     assert.equal(backup.find(r => r.id === verwijderd.id).deleted, true);
     assert.equal(bewaard.find(r => r.id === verwijderd.id).deleted, true);
   }
+});
+
+test('De twaalf ongewijzigde oefendossiers uit de vorige huisstijl krijgen hun nieuwe standaardtekst', async () => {
+  const dossiers = demoRecords().filter(d => d.type === 'dossier' && JSON.stringify(d).includes('InCoyle'));
+  assert.equal(dossiers.length, 12);
+  for (const d of dossiers) {
+    const actueel = { ...d, version: 1, updated_at: d.gewijzigd };
+    const oud = JSON.parse(JSON.stringify(actueel).replaceAll('InCoyle', 'ZIB'));
+    assert.ok(await migreerLokaleOefenbronnen(oud), d.id);
+    assert.deepEqual(oud, actueel);
+  }
+});
+
+test('InCoyle-dossiernummers sluiten per jaar aan op de reeks met beide voorvoegsels', t => {
+  const vorige = state.records;
+  state.records = new Map();
+  t.after(() => { state.records = vorige; });
+  for (const nummer of ['ZIB-2026-0008', 'ZIB-2025-0099', 'Eigen-2026-1000']) {
+    state.records.set(nummer, { nummer, type: 'dossier' });
+  }
+  assert.equal(volgendDossiernummer(2026), 'InCoyle-2026-0009');
+  state.records.set('nieuw', { nummer: 'InCoyle-2026-0010', type: 'dossier' });
+  assert.equal(volgendDossiernummer(2026), 'InCoyle-2026-0011');
 });
 
 function oefenversies(nummer) {

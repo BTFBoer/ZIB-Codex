@@ -1,18 +1,18 @@
 # Cloudopslag: optioneel voor centraal werken
 
-De website van ZIB staat op GitHub Pages en draait zonder server (zie de [README](../README.md)). Dossiers staan dan alleen in de browser (localStorage en IndexedDB). Browsergegevens wissen, een ander apparaat of een kapotte laptop betekent dat alles weg is, dus maak regelmatig een back-up via Downloads. Wil je met meerdere gebruikers centraal werken, dan koppel je een centrale opslag.
+Op GitHub Pages draait de website van InCoyle zonder server (zie de [README](../README.md)). Dossiers staan dan alleen in de browser (localStorage en IndexedDB). Browsergegevens wissen, een ander apparaat of een kapotte laptop betekent dat alles weg is, dus maak regelmatig een back-up via Downloads. Wil je met meerdere gebruikers centraal werken, dan koppel je een centrale opslag.
 
 ## Welke cloud?
 
 | Criterium | Cloudflare Pages + D1 + R2 + Access | Supabase (Postgres) | GitHub Pages + browseropslag (standaard) |
 |---|---|---|---|
-| Bescherming tegen dataverlies | Point-in-time-herstel (Time Travel) 7 dagen gratis, 30 dagen op Workers Paid; plus versiegeschiedenis per record in ZIB | Dagelijkse back-ups pas vanaf Pro (circa $25/maand); gratis projecten pauzeren na een week inactiviteit | Geen: alles staat in één browser |
+| Bescherming tegen dataverlies | Point-in-time-herstel (Time Travel) 7 dagen gratis, 30 dagen op Workers Paid; plus versiegeschiedenis per record in InCoyle | Dagelijkse back-ups pas vanaf Pro (circa $25/maand); gratis projecten pauzeren na een week inactiviteit | Geen: alles staat in één browser |
 | Gegevenslocatie | Database en bestanden met EU-jurisdictie (instelbaar bij aanmaken) | EU-regio te kiezen | Lokaal op het apparaat |
 | Inloggen | Cloudflare Access voor de hele site (gratis tot 50 gebruikers), met e-mailcode of SSO | Eigen login inbouwen (Supabase Auth) | Geen |
 | Privérepository | Kan vanuit een privérepository publiceren | n.v.t. | Pages vanuit privérepo vereist GitHub Pro, en de site blijft dan toch publiek |
 | Werk voor jou | Eén platform, deze repository bevat alle code | Extra SDK, beleid (RLS) en login bouwen | Geen |
 
-ZIB bevat de code voor de Cloudflare-route volledig: de API (`functions/`), het databaseschema (`migrations/`) en de configuratie (`wrangler.toml`).
+InCoyle bevat de code voor de Cloudflare-route volledig: de API (`functions/`), het databaseschema (`migrations/`) en de configuratie (`wrangler.toml`).
 
 > Werk je met echte klantgegevens voor een bank of andere werkgever, dan beslist die werkgever waar de gegevens mogen staan. Een persoonlijk Cloudflare- of GitHub-account is daar in de regel niet voor goedgekeurd. Gebruik deze route dan voor testen met fictieve dossiers, en vraag IT/privacy naar een goedgekeurde omgeving (bijvoorbeeld de eigen Azure-tenant van de werkgever). Zie ook [PRIVACY.md](PRIVACY.md).
 
@@ -20,9 +20,9 @@ ZIB bevat de code voor de Cloudflare-route volledig: de API (`functions/`), het 
 
 De demo op claude.ai kan dossiers bewaren in je eigen Google Drive, via de Google Drive-koppeling van claude.ai. Op de pagina Downloads kies je **Google Drive koppelen** en sta je de koppeling toe.
 
-- ZIB maakt de map `ZIB` en zet daar bij elke opslag een nieuw bestand `ZIB-gegevens <tijd>.json` neer. De koppeling kan een bestaand bestand niet overschrijven; daarom zijn het versies. De tien nieuwste blijven staan, oudere gaan naar de prullenbak (30 dagen terug te halen): per keer opslaan hooguit tien, dus een achterstand loopt in een paar keer terug. Bestanden met een andere naam in de map laat ZIB met rust.
-- De zoekfunctie van de koppeling geeft haar antwoord in pagina's en standaard op relevantie. ZIB vraagt daarom om de laatst gewijzigde versie eerst en leest alle pagina's, zodat de nieuwste versie altijd wordt gevonden.
-- Na een wijziging slaat ZIB binnen ongeveer twintig seconden op. Bij het openen haalt ZIB de nieuwste versie op en voegt die samen met wat in de browser staat: per dossier wint de nieuwste wijziging, ook een verwijdering.
+- InCoyle gebruikt de eerder gekoppelde map, ook als die nog `ZIB` heet. Voor een nieuwe koppeling zonder bestaande dossiermap maakt de app de map `InCoyle`. Bij elke opslag komt daar een nieuw bestand `InCoyle-gegevens <tijd>.json`. De koppeling kan een bestaand bestand niet overschrijven; daarom zijn het versies. De tien nieuwste blijven staan, oudere gaan naar de prullenbak (30 dagen terug te halen): per keer opslaan hooguit tien, dus een achterstand loopt in een paar keer terug. Bestanden met een andere naam in de map laat InCoyle met rust.
+- De zoekfunctie van de koppeling geeft haar antwoord in pagina's en standaard op relevantie. InCoyle vraagt daarom om de laatst gewijzigde versie eerst en leest alle pagina's, zodat de nieuwste versie altijd wordt gevonden.
+- Na een wijziging slaat InCoyle binnen ongeveer twintig seconden op. Bij het openen haalt InCoyle de nieuwste versie op en voegt die samen met wat in de browser staat: per dossier wint de nieuwste wijziging, ook een verwijdering.
 - Geüploade documenten (pdf's) gaan niet mee; die blijven in de browser.
 - Werk je op twee apparaten tegelijk aan hetzelfde dossier, dan wint de laatste opslag. Gebruik het als persoonlijke opslag voor één gebruiker.
 - Alleen voor fictieve of geanonimiseerde dossiers: een persoonlijke Google Drive is geen goedgekeurde plek voor klantgegevens.
@@ -49,7 +49,7 @@ Dashboard → **R2 → Create bucket**: naam `zib-documenten`, jurisdictie **EU*
 ### 3. Pages-project koppelen aan GitHub
 
 1. Dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
-2. Geef de Cloudflare-app op GitHub toegang tot `BTFBoer/ZIB` (ook als de repository privé is) en kies branch `main`.
+2. Geef de Cloudflare-app op GitHub toegang tot `BTFBoer/ZIB-Codex` (ook als de repository privé is) en kies branch `main`.
 3. Build command: leeg laten. Build output directory: `public`.
 4. Deploy. Pages leest de koppelingen met de database (`DB`) en de bestandsopslag (`FILES`) uit `wrangler.toml`; dat bestand is de bron van waarheid, dus die velden zie je in het dashboard alleen-lezen.
 
@@ -81,7 +81,7 @@ In de lokale versie kies je **Downloads → Back-up downloaden**. In de cloudver
 
 ## Back-ups en herstel
 
-ZIB beschermt gegevens in drie lagen:
+InCoyle beschermt gegevens in drie lagen:
 
 1. **Versiegeschiedenis per record.** Elke wijziging bewaart de vorige versie in `record_versions`. In een dossier: Fiattering → *Eerdere versies van dit dossier* → terugzetten. Verwijderen is zacht: het record blijft herstelbaar.
 2. **Conflictdetectie.** Wijzigen twee mensen tegelijk hetzelfde dossier, dan krijgt de tweede een melding en kiest welke versie blijft. Er wordt niets stil overschreven.

@@ -11,6 +11,8 @@ test('De website voor GitHub Pages is compleet en beveiligd', () => {
   try {
     execFileSync(process.execPath, ['scripts/build-pages.mjs', doel], { stdio: 'pipe' });
     const pagina = readFileSync(path.join(doel, 'index.html'), 'utf8');
+    assert.match(pagina, /<title>InCoyle \| Zakelijk inkomen<\/title>/);
+    assert.match(readFileSync(path.join(doel, 'favicon.svg'), 'utf8'), /<title[^>]*>InCoyle/);
     assert.match(pagina, /http-equiv="Content-Security-Policy"/);
     assert.match(pagina, /script-src 'self'/);
     assert.match(pagina, /noindex, nofollow/);

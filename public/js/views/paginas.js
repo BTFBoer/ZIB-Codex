@@ -1,3 +1,4 @@
+import { gestapeldLogo } from './merk.js';
 import { esc, fmt, naamAanvrager, todayISO } from '../util.js';
 import { lijst, get, state, opslagvoorkeur, mijnNaam } from '../state.js';
 import { alfabetisch, kaderLabel, SOORTEN, KADERS, BASIS_KADERS, KADER_VOLGORDE, PARAM_LABELS, leesPad } from '../engine/kaders.js';
@@ -73,7 +74,7 @@ export function renderMeekijken() {
 
 // ---------------------------------------------------------------------------
 export function renderEmail(vooraf = {}) {
-  return `${paginakop('E-mail versturen', 'Opstellen in ZIB en verzenden met je eigen e-mailprogramma. Bijlagen voeg je daar toe.')}
+  return `${paginakop('E-mail versturen', 'Opstellen in InCoyle en verzenden met je eigen e-mailprogramma. Bijlagen voeg je daar toe.')}
     <div class="paneel">${emailFormulier(vooraf)}
       <div class="acties" style="margin-top:12px"><button class="knop" data-actie="email-verzend">${icoon('mail')}Openen in e-mailprogramma</button></div></div>`;
 }
@@ -85,38 +86,38 @@ export function emailFormulier({ aan = '', bcc = '', onderwerp = '', bericht = '
     <label class="veld"><span>BCC</span><input name="bcc" type="email" multiple value="${esc(bcc)}" autocomplete="off"></label>
     <label class="veld"><span>Onderwerp *</span><input name="onderwerp" value="${esc(onderwerp)}" autocomplete="off"></label>
     <label class="veld"><span>Bericht</span><textarea name="bericht" rows="10">${esc(bericht)}</textarea></label>
-    <p class="dempen klein">Toegestane bijlagen voeg je in je e-mailprogramma toe; ZIB verstuurt zelf geen e-mail en bewaart het bericht niet.</p>
+    <p class="dempen klein">Toegestane bijlagen voeg je in je e-mailprogramma toe; InCoyle verstuurt zelf geen e-mail en bewaart het bericht niet.</p>
   </div>`;
 }
 
 // ---------------------------------------------------------------------------
 const FAQ = [
-  ['Welke toetskaders zitten in ZIB?',
+  ['Welke toetskaders zitten in InCoyle?',
     'Je kiest en bewaart het toetskader per dossier bij Klantgegevens. Met NHG geldt het NHG-toetskader. Kies Inkomensanalyse als je de uitkomsten van alle geldverstrekkers naast elkaar wilt zien. Onder Toetskaders vind je de bron en de rekenroute per geldverstrekker.'],
   ['Wat is het Optimaal toetskader en waarom zo?',
     'Een poging om het inkomen zo eerlijk en realistisch mogelijk te bepalen: wat de ondernemer werkelijk verdient en duurzaam kan onttrekken, zonder de toevalligheden van één kader. Een DGA met zeggenschap telt loon plus zijn aandeel in de winst na Vpb (dividend komt uit dezelfde winst en telt niet nog eens), maar alleen voor zover die winst na een dubbele balanstoets en uit vrije reserves uitkeerbaar is. Recente jaren wegen zwaarder (1-2-3, maximaal 10% boven het gemiddelde en maximaal het laatste jaar). Een lager lopend jaar weegt mee naar rato van de lengte van de periode, sterke schommelingen kosten een afslag, en dividend uit een minderheidsbelang telt alleen met een trackrecord en tot de winst van de deelneming. Starters met relevante ervaring krijgen geen afslag. De parameters zijn per dossier instelbaar.'],
   ['Wat is de holdingroute (ABN AMRO 3.63)?',
-    'Als de persoonlijke holding structureel dividend ontvangt uit een minderheidsdeelneming, is het inkomen het DGA-loon plus het ontvangen dividend: het gemiddelde over drie jaar, maximaal het laatste jaar. Uitkering en winst van de holding zelf tellen dan niet mee, anders telt hetzelfde geld dubbel. Zet de holdingroute aan bij de onderneming; ZIB gebruikt het ontvangen dividend uit de geldstromen (of het uitgekeerde interne dividend naar rato van het belang).'],
+    'Als de persoonlijke holding structureel dividend ontvangt uit een minderheidsdeelneming, is het inkomen het DGA-loon plus het ontvangen dividend: het gemiddelde over drie jaar, maximaal het laatste jaar. Uitkering en winst van de holding zelf tellen dan niet mee, anders telt hetzelfde geld dubbel. Zet de holdingroute aan bij de onderneming; InCoyle gebruikt het ontvangen dividend uit de geldstromen (of het uitgekeerde interne dividend naar rato van het belang).'],
   ['Wanneer kies ik een herrubricering in plaats van "Overig – passivazijde (kortlopend)"?',
     'Als alleen de looptijd van een schuld anders is dan op de balans (bijvoorbeeld een voorfinanciering die vanaf volgend jaar langlopend is): de herrubricering verlaagt het kort vreemd vermogen maar laat het aansprakelijk vermogen ongemoeid. "Overig – passivazijde (kortlopend)" telt de schuld daarnaast als eigen vermogen, zoals bij een achtergestelde lening.'],
-  ['Wat is het verschil tussen het NHG-kader en het ABN AMRO Woonbeleid in ZIB?',
+  ['Wat is het verschil tussen het NHG-kader en het ABN AMRO Woonbeleid in InCoyle?',
     'NHG: gemiddelde van 3 jaar met maximum laatste jaar; tussentijdse cijfers kunnen alleen verlagen; solvabiliteit ≥ 25% volgens het bandbreedtemodel; positieve balanscorrecties (box 3, stille reserves, FOR, achtergestelde leningen) zijn toegestaan; box 2 via route 1, route 2 (25% afslag) of een gemotiveerde combinatie. ABN AMRO: laagste van gemiddelde en laatste jaar; starters 75% (1-2 boekjaren) of 90% (2-3 boekjaren) met de prognose als maximum; solvabiliteit ≥ 20%; correcties vooral negatief (immateriële activa, R/C en lening directie) plus de cashflowcorrectie.'],
   ['Wanneer gebruik ik een 0-verklaring?',
-    'Als het inkomen uit de onderneming niet nodig is voor de aanvraag, bijvoorbeeld bij een fulltime loondienstinkomen naast een kleine onderneming. Je beoordeelt of de onderneming aan haar verplichtingen kan voldoen, of er zekerheden of verplichtingen zijn die de hypotheek raken en of de kasstroom de verplichtingen draagt. Een ongedekt verlies leidt tot een correctie op de maandlast. Het NHG-kader kent geen 0-verklaring; ZIB toetst dan aan de NHG-normen en vermeldt dat het Woonbeleid leidend is.'],
+    'Als het inkomen uit de onderneming niet nodig is voor de aanvraag, bijvoorbeeld bij een fulltime loondienstinkomen naast een kleine onderneming. Je beoordeelt of de onderneming aan haar verplichtingen kan voldoen, of er zekerheden of verplichtingen zijn die de hypotheek raken en of de kasstroom de verplichtingen draagt. Een ongedekt verlies leidt tot een correctie op de maandlast. Het NHG-kader kent geen 0-verklaring; InCoyle toetst dan aan de NHG-normen en vermeldt dat het Woonbeleid leidend is.'],
   ['Wat doet de vervanging van het oudste jaar?',
-    'Bij NHG mag vanaf 1 april het feitelijk behaalde tussentijdse resultaat het oudste jaar vervangen (met tussentijdse balans, W&V en OB-aangiften). ZIB rekent de stappen uit het toetskader na: aftoppen op het laatste volledige jaar, toets op het gerealiseerde resultaat, en toets op het geëxtrapoleerde resultaat. Het laagste bedrag geldt.'],
+    'Bij NHG mag vanaf 1 april het feitelijk behaalde tussentijdse resultaat het oudste jaar vervangen (met tussentijdse balans, W&V en OB-aangiften). InCoyle rekent de stappen uit het toetskader na: aftoppen op het laatste volledige jaar, toets op het gerealiseerde resultaat, en toets op het geëxtrapoleerde resultaat. Het laagste bedrag geldt.'],
   ['Hoe werkt het bandbreedtemodel?',
     'Laatste jaar ≥ 30%: akkoord. Tussen 25% en 30% met een daling van meer dan 10%: tussentijdse cijfers moeten een trendbreuk laten zien. Tussen 20% en 25%: tussentijdse cijfers met ≥ 25% nodig. Onder 20%: geen inkomensverklaring.'],
   ['Waarom wijkt het berekend inkomen af van het toetsinkomen bij ABN AMRO?',
-    'Het berekend inkomen is het gemiddelde DGA-inkomen (of de gemiddelde saldo fiscale winst) na correcties plus het gemiddelde dividend over de meegetelde jaren, zoals in de rekentool van de bank. ZIB toetst daarnaast aan het Woonbeleid: het laagste van gemiddelde en laatste boekjaar, de starterafslag van 25% of 10% (die het acceptatiesysteem toepast) en het dividendplafond. Is het Woonbeleid lager, dan stelt ZIB voor een afwijkend inkomen vast te leggen.'],
+    'Het berekend inkomen is het gemiddelde DGA-inkomen (of de gemiddelde saldo fiscale winst) na correcties plus het gemiddelde dividend over de meegetelde jaren, zoals in de rekentool van de bank. InCoyle toetst daarnaast aan het Woonbeleid: het laagste van gemiddelde en laatste boekjaar, de starterafslag van 25% of 10% (die het acceptatiesysteem toepast) en het dividendplafond. Is het Woonbeleid lager, dan stelt InCoyle voor een afwijkend inkomen vast te leggen.'],
   ['Hoe werkt de dubbele balanstoets bij overwinst?',
-    'Als overwinst (niet-uitgekeerde winst) tot het inkomen wordt gerekend, gaan we ervan uit dat die als dividend uitgekeerd had kunnen worden. ZIB stelt daarom ook een balans op waarin de overwinst fictief is onttrokken aan het eigen vermogen, het balanstotaal en de vlottende activa, en toetst of de onderneming dan nog aan de normen voldoet. Maximale overwinst solvabiliteit: (aansprakelijk vermogen - norm × balanstotaal) / (1 - norm); liquiditeit: vlottende activa - 1 × kort vreemd vermogen (current ratio ≥ 1), of het gemiddelde werkkapitaal met als maximum het laatste jaar. De laagste uitkomst begrenst de overwinst. NHG schrijft de toets voor (25%, gemiddeld werkkapitaal, afslag 25%). Bij ABN AMRO (Woonbeleid 3.63, niet-uitgekeerd dividend) stel je per hoofdbedrijf in: de solvabiliteitsnorm (standaard 20%), de liquiditeitstoets, of je alle toetsjaren toetst, of ook de tussentijdse balans meetelt en of eerdere fictieve onttrekkingen cumulatief meetellen. Verder gelden: zelfstandige bevoegdheid (100% of aangetoond, bijvoorbeeld een dividendbeleid), minimaal 3 boekjaren, winst in het laatste jaar, een onderbouwde vrije kasstroom en de balanstest (vrij uitkeerbare reserves). De rekentool van de bank rekent geen niet-uitgekeerd dividend mee: ZIB stelt dan een afwijkend inkomen voor, met de volledige rekenkundige onderbouwing in de conclusie.'],
+    'Als overwinst (niet-uitgekeerde winst) tot het inkomen wordt gerekend, gaan we ervan uit dat die als dividend uitgekeerd had kunnen worden. InCoyle stelt daarom ook een balans op waarin de overwinst fictief is onttrokken aan het eigen vermogen, het balanstotaal en de vlottende activa, en toetst of de onderneming dan nog aan de normen voldoet. Maximale overwinst solvabiliteit: (aansprakelijk vermogen - norm × balanstotaal) / (1 - norm); liquiditeit: vlottende activa - 1 × kort vreemd vermogen (current ratio ≥ 1), of het gemiddelde werkkapitaal met als maximum het laatste jaar. De laagste uitkomst begrenst de overwinst. NHG schrijft de toets voor (25%, gemiddeld werkkapitaal, afslag 25%). Bij ABN AMRO (Woonbeleid 3.63, niet-uitgekeerd dividend) stel je per hoofdbedrijf in: de solvabiliteitsnorm (standaard 20%), de liquiditeitstoets, of je alle toetsjaren toetst, of ook de tussentijdse balans meetelt en of eerdere fictieve onttrekkingen cumulatief meetellen. Verder gelden: zelfstandige bevoegdheid (100% of aangetoond, bijvoorbeeld een dividendbeleid), minimaal 3 boekjaren, winst in het laatste jaar, een onderbouwde vrije kasstroom en de balanstest (vrij uitkeerbare reserves). De rekentool van de bank rekent geen niet-uitgekeerd dividend mee: InCoyle stelt dan een afwijkend inkomen voor, met de volledige rekenkundige onderbouwing in de conclusie.'],
   ['Wat staat er op het tabblad BZI-invoer?',
     'De uitkomst van de (gedetailleerde) berekening vertaald naar de velden van de rekentool van de bank, per bedrijf in de volgorde van die tool: vinkje per jaar, status, belang, DGA-inkomen, bijtelling en dividend, omzet en nettowinst, management fee en het interne dividend aan de aandeelhouder, de correcties per type, eigen vermogen, balanstotaal, vlottende activa en kort vreemd vermogen. Daaronder staan de uitkomsten die de rekentool moet laten zien (ter controle) en het advies: berekend inkomen of een afwijkend inkomen met onderbouwing. Met "Kopieer als tabel" plak je een bedrijf in Excel.'],
   ['Hoe bewaar ik dossiers in Google Drive?',
-    'In de demo op claude.ai: Downloads → Google Drive → Google Drive koppelen, en sta de koppeling toe. ZIB bewaart je dossiers dan als bestand in de map ZIB in je Google Drive, met de tien nieuwste versies. Na een wijziging slaat ZIB binnen ongeveer twintig seconden op; bij het openen op een ander apparaat haalt ZIB de nieuwste versie op en voegt die samen met wat in die browser staat (per dossier wint de nieuwste wijziging). Bewaar daar alleen fictieve of geanonimiseerde dossiers.'],
+    'In de demo op claude.ai: Downloads → Google Drive → Google Drive koppelen, en sta de koppeling toe. InCoyle bewaart je dossiers dan als bestand in je dossiermap in Google Drive, met de tien nieuwste versies. Na een wijziging slaat InCoyle binnen ongeveer twintig seconden op; bij het openen op een ander apparaat haalt InCoyle de nieuwste versie op en voegt die samen met wat in die browser staat (per dossier wint de nieuwste wijziging). Bewaar daar alleen fictieve of geanonimiseerde dossiers.'],
   ['Hoe leg ik een STAK, certificaathouders of andere aandeelhouders vast?',
-    'Bij het organogram (Bedrijven of Klantgegevens) voeg je partijen toe die niet in de berekening meetellen: personen, een STAK (met de bestuurder in de toelichting) of de holding van een medeaandeelhouder. Met lijnen leg je vast wie welk belang heeft; certificaten tekent ZIB gestippeld. Geeft een STAK certificaten uit voor meer vennootschappen, kies dan bij elke certificaathouder "Certificaten van": elke vennootschap krijgt met haar certificaathouders een eigen kleur. ZIB controleert of de belangen per vennootschap optellen tot 100%, toont het organogram grafisch en als tekst, en de partijen zijn te kiezen als tegenpartij bij de geldstromen (bijvoorbeeld een management fee aan de holding van een medeaandeelhouder). Eerdere structuren leg je vast als situatie; bij "Invoegen in notities" komen ze onder elkaar met de huidige situatie als laatste.'],
+    'Bij het organogram (Bedrijven of Klantgegevens) voeg je partijen toe die niet in de berekening meetellen: personen, een STAK (met de bestuurder in de toelichting) of de holding van een medeaandeelhouder. Met lijnen leg je vast wie welk belang heeft; certificaten tekent InCoyle gestippeld. Geeft een STAK certificaten uit voor meer vennootschappen, kies dan bij elke certificaathouder "Certificaten van": elke vennootschap krijgt met haar certificaathouders een eigen kleur. InCoyle controleert of de belangen per vennootschap optellen tot 100%, toont het organogram grafisch en als tekst, en de partijen zijn te kiezen als tegenpartij bij de geldstromen (bijvoorbeeld een management fee aan de holding van een medeaandeelhouder). Eerdere structuren leg je vast als situatie; bij "Invoegen in notities" komen ze onder elkaar met de huidige situatie als laatste.'],
   ['Kan ik de volgorde van de jaarkolommen wijzigen?',
     'In de invoer (balans, V&W, diversen, IB-aangifte, de stappen per bedrijf en BZI-invoer) staat het meest recente jaar links en het oudste jaar rechts, net als in de rekentool van de bank; in Mijn gegevens kies je voor de invoer eventueel de omgekeerde volgorde. Overzichten lopen altijd van oud naar nieuw: de inkomensvaststelling, kengetallen, rekenstappen, samenvatting, het rapport en de dossiernotities.'],
   ['Wat is het verschil tussen de BZI- en de ViiZ-weergave?',
@@ -126,9 +127,9 @@ const FAQ = [
   ['Hoe bepaal ik het DGA-inkomen in het lopende jaar?',
     'Gebruik de rekenknop bij het DGA-inkomen van het lopende jaar: maandsalaris × 12 × (1 + vakantiegeld) [+ 13e maand] / 12 × het aantal maanden van de tussentijdse cijfers. Zo vergelijk je het loon over dezelfde periode als de tussentijdse winst. De berekening komt in de notities terecht via "Concept uit invoer" en "Organogram invoegen".'],
   ['Wat doe ik met een G-rekening of een R/C directie?',
-    'Een G-rekening is niet vrij beschikbaar: vul bij de liquide middelen het "waarvan niet ter vrije beschikking"-bedrag in (of in de BZI-weergave via de rekenknop bij de vlottende activa). ZIB corrigeert dan de vlottende activa. Een rekening-courant van de DGA wordt bij ABN AMRO altijd op de activazijde gecorrigeerd; bij NHG vanaf € 17.500. Een handmatige correctie van hetzelfde type vervangt de automatische.'],
+    'Een G-rekening is niet vrij beschikbaar: vul bij de liquide middelen het "waarvan niet ter vrije beschikking"-bedrag in (of in de BZI-weergave via de rekenknop bij de vlottende activa). InCoyle corrigeert dan de vlottende activa. Een rekening-courant van de DGA wordt bij ABN AMRO altijd op de activazijde gecorrigeerd; bij NHG vanaf € 17.500. Een handmatige correctie van hetzelfde type vervangt de automatische.'],
   ['Hoe werkt het importeren van een grootboek?',
-    'Plak of upload een saldibalans met rekeningnummer, omschrijving en saldo (debet positief, credit negatief) of met aparte kolommen debet en credit. ZIB verdeelt de rekeningen volgens het decimale rekeningschema over de invoerposten, telt het resultaat van het boekjaar bij het eigen vermogen en toont eerst een voorbeeld. Rekeningen voor kostenverdeling (rubriek 5 en 6) en tussenrekeningen worden niet overgenomen.'],
+    'Plak of upload een saldibalans met rekeningnummer, omschrijving en saldo (debet positief, credit negatief) of met aparte kolommen debet en credit. InCoyle verdeelt de rekeningen volgens het decimale rekeningschema over de invoerposten, telt het resultaat van het boekjaar bij het eigen vermogen en toont eerst een voorbeeld. Rekeningen voor kostenverdeling (rubriek 5 en 6) en tussenrekeningen worden niet overgenomen.'],
   ['Hoe voorkom ik dat gegevens verloren gaan?',
     'Op de website staan je dossiers alleen in je eigen browser, op dit apparaat. Maak daarom regelmatig een back-up via Downloads en bewaar die op een beveiligde plek. Met een back-up zet je je dossiers ook over naar een andere browser of een ander apparaat.'],
   ['Mag ik echte klantgegevens invoeren?',
@@ -175,7 +176,7 @@ export function renderToetskaders(geselecteerd = '') {
     const k = KADERS[id];
     const p = k.beleid;
     const wijzen = rekenwijzenVoor(id);
-    const route = id === 'OPT' ? 'ZIB-referentiekader' : id === 'NHG' ? 'NHG-toetskader'
+    const route = id === 'OPT' ? 'InCoyle-referentiekader' : id === 'NHG' ? 'NHG-toetskader'
       : ['ATTENS', 'SYNTRUS', 'RABO', 'NIBC', 'BUNQ'].includes(id) ? 'Afhankelijk van de aanvraag'
         : p?.methode === 'extern' ? 'Verklaring of bankbeoordeling' : p?.methode === 'nhg' ? 'NHG als rekenbasis' : 'Eigen rekenregels';
     routes.add(route);
@@ -205,13 +206,13 @@ export function renderToetskaders(geselecteerd = '') {
       <p class="filter-leeg" id="beleid-leeg" hidden>Geen toetskader gevonden. <button type="button" class="knop link klein" data-actie="wis-kaderfilter">Wis filters</button></p>
       <div class="beleid-catalogus">${kaarten}</div>
     </section>
-    <details class="stappen paneel kader-kaart"><summary>Rekenregels naast elkaar (toetskaders met een eigen rekenkern in ZIB)</summary><div class="inhoud">
+    <details class="stappen paneel kader-kaart"><summary>Rekenregels naast elkaar (toetskaders met een eigen rekenkern in InCoyle)</summary><div class="inhoud">
       <div class="scroll"><table class="tabel compact"><thead><tr><th></th>${basis.map((id) => `<th><a href="#/toetskaders" data-actie="naar-kader" data-kader="${id}">${esc(KADERS[id].kort)}</a></th>`).join('')}</tr></thead><tbody>${rijen}</tbody></table></div>
     </div></details>`;
 }
 
 export function renderFAQ() {
-  return `${paginakop('FAQ', 'Veelgestelde vragen over de rekenregels en het gebruik van ZIB.')}
+  return `${paginakop('FAQ', 'Veelgestelde vragen over de rekenregels en het gebruik van InCoyle.')}
     ${FAQ.filter(([v]) => globalThis.ZIB_ARTIFACT || !v.includes('Google Drive')).map(([v, a]) => `<details class="stappen"><summary>${esc(v)}</summary><div class="inhoud"><p>${esc(a)}</p></div></details>`).join('')}`;
 }
 
@@ -231,7 +232,7 @@ export function renderHulp() {
         <p><b>Lijsten:</b> filter per kolom in de rij onder de kolomkoppen, of met de snelfilters (te laat, binnen twee dagen, spoed, open taken, mijn dossiers). Met Kolommen kies je welke kolommen je ziet. Een rode uiterste datum is verstreken, een oranje valt binnen twee dagen.</p>
         <p><b>Nieuwe aanvraag:</b> knop bovenaan de aanvragenlijst. Kies de soort aanvraag (met of zonder NHG, inkomensverklaring of 0-verklaring).</p>
         <p><b>Voortgang:</b> de stip voor een tabblad laat zien of het compleet is (rond), aandacht vraagt (ruit), een fout bevat (vierkant) of nog leeg is (ring). Onder elk tabblad staan Vorige en Volgende om het dossier van links naar rechts te doorlopen.</p>
-        <p><b>Invoer:</b> met Enter en de pijltjes omhoog en omlaag loop je door een kolom. Een kolom of blok uit een spreadsheet plak je in één keer: ZIB toont eerst wat waar terechtkomt.</p>
+        <p><b>Invoer:</b> met Enter en de pijltjes omhoog en omlaag loop je door een kolom. Een kolom of blok uit een spreadsheet plak je in één keer: InCoyle toont eerst wat waar terechtkomt.</p>
         <p><b>Volgorde van de jaren:</b> in de invoer staat het meest recente jaar links (van nieuw naar oud); overzichten zoals de berekening, de samenvatting en het rapport lopen van oud naar nieuw.</p>
         <p><b>ViiZ-weergave (standaard, ook voor ABN AMRO):</b> tabbladen Klantgegevens, Balans, V&W, Diversen, IB-aangifte, Berekening en BZI-invoer. Schakel in Balans en V&W naar de uitgebreide modus om posten open te klappen, of importeer een grootboek. Het tabblad BZI-invoer zet de uitkomst klaar voor de rekentool van de bank.</p>
         <p><b>BZI-weergave:</b> de stappen van de rekentool van de bank: Algemeen, Bedrijven, per bedrijf de cijfers per jaar met correcties, Boekhouders, Geldstromen en verplichtingen, Samenvatting. De notities staan rechts. Kies in Mijn gegevens of ABN AMRO-dossiers standaard in deze weergave openen.</p>
@@ -261,12 +262,12 @@ function paneelDrive() {
     gekoppeld || drive.status === 'bezig'
       ? `<button class="knop" data-actie="drive-sync"${drive.status === 'bezig' ? ' disabled' : ''}>Nu opslaan en ophalen</button>`
       : '<button class="knop" data-actie="drive-koppel">Google Drive koppelen</button>',
-    drive.mapUrl ? `<a class="knop sec" href="${esc(drive.mapUrl)}" target="_blank" rel="noopener">Map ZIB openen in Google Drive</a>` : '',
+    drive.mapUrl ? `<a class="knop sec" href="${esc(drive.mapUrl)}" target="_blank" rel="noopener">Dossiermap openen in Google Drive</a>` : '',
     drive.toestemming === 'denied' ? '<button class="knop sec" data-actie="drive-rechten">Rechten beheren</button>' : '',
     gekoppeld ? '<button class="knop link" data-actie="drive-uit">Ontkoppelen in deze browser</button>' : '',
   ].join('');
   return `<div class="paneel" id="drive"><div class="paginakop" style="margin:0 0 8px"><h2>Google Drive</h2>${status}</div>
-    <p>ZIB bewaart je dossiers als bestand in de map <b>ZIB</b> in je Google Drive. Elke opslag is een nieuwe versie; de tien nieuwste blijven staan, oudere gaan naar de prullenbak (30 dagen terug te halen). Bij het openen haalt ZIB de nieuwste versie op en voegt die samen met wat in deze browser staat: per dossier wint de nieuwste wijziging. Na een wijziging slaat ZIB binnen ongeveer twintig seconden op.</p>
+    <p>InCoyle bewaart je dossiers als bestand in je dossiermap in Google Drive. Elke opslag is een nieuwe versie; de tien nieuwste blijven staan, oudere gaan naar de prullenbak (30 dagen terug te halen). Bij het openen haalt InCoyle de nieuwste versie op en voegt die samen met wat in deze browser staat: per dossier wint de nieuwste wijziging. Na een wijziging slaat InCoyle binnen ongeveer twintig seconden op.</p>
     ${drive.bestand ? `<p class="dempen klein">Laatste versie: ${esc(drive.bestand)}${drive.versies ? ` · ${drive.versies} ${drive.versies === 1 ? 'versie' : 'versies'} in de map` : ''}${drive.versies > 10 && drive.opruimen !== 'geweigerd' ? '; de oudste gaan de komende keren naar de prullenbak tot er tien over zijn' : ''}</p>` : ''}
     ${drive.opruimen === 'geweigerd' ? '<p class="dempen klein">Oude versies naar de prullenbak verplaatsen is voor deze pagina niet toegestaan; ze blijven in de map staan. Je gegevens zijn wel opgeslagen.</p>' : ''}
     ${drive.status === 'fout' ? melding('niet_akkoord', esc(drive.melding)) : ''}
@@ -278,7 +279,7 @@ function paneelDrive() {
 export function renderDownloads() {
   return `${paginakop('Downloads', 'Back-ups, sjablonen en documentenlijsten.')}
     ${state.modus === 'lokaal' ? `<section class="paneel"><h2>Echte dossiers privé inlezen</h2>
-      <p>Lees een ZIB-broncijfersbestand in om echte dossiers toe te voegen. Het bestand wordt alleen in deze browser verwerkt: er gaat niets naar een server en de gegevens staan niet op de website.</p>
+      <p>Lees een InCoyle-broncijfersbestand in om echte dossiers toe te voegen. Het bestand wordt alleen in deze browser verwerkt: er gaat niets naar een server en de gegevens staan niet op de website.</p>
       <label class="knop sec">Broncijfers kiezen<input type="file" accept="application/json,.json" data-broncijfers-bestand class="sr"></label>
       <p class="dempen klein" style="margin-top:10px">Gebruik dit alleen op je eigen, beveiligde apparaat en maak daarna een back-up. Zet een broncijfersbestand nooit in de openbare repository.</p></section>` : ''}
     ${paneelDrive()}
@@ -298,7 +299,7 @@ export function renderDownloads() {
     ${renderRubrieken()}`;
 }
 
-/** Naslag: invoerposten voor alle rubrieken van het decimale rekeningschema en de ZIB-post waarop ze landen. */
+/** Naslag: invoerposten voor alle rubrieken van het decimale rekeningschema en de InCoyle-post waarop ze landen. */
 export function renderRubrieken() {
   const post = (nr) => {
     const p = postVoorRekening(nr, 1);
@@ -308,8 +309,8 @@ export function renderRubrieken() {
     return p.k === pc.k ? label(p) : `debet ${label(p)}<br>credit ${label(pc)}`;
   };
   return `<details class="stappen paneel-details"><summary>Invoerposten voor alle rubrieken (decimaal rekeningschema)</summary><div class="inhoud">
-    <p class="dempen klein">Naslag voor het invoeren of importeren van een grootboek: per rekening de post in ZIB. Opmerkingen bij de import verschijnen in het voorbeeld.</p>
-    <div class="scroll"><table class="tabel compact"><thead><tr><th>Rubriek</th><th>Subrubriek</th><th>Rekening</th><th>Post in ZIB</th></tr></thead><tbody>
+    <p class="dempen klein">Naslag voor het invoeren of importeren van een grootboek: per rekening de post in InCoyle. Opmerkingen bij de import verschijnen in het voorbeeld.</p>
+    <div class="scroll"><table class="tabel compact"><thead><tr><th>Rubriek</th><th>Subrubriek</th><th>Rekening</th><th>Post in InCoyle</th></tr></thead><tbody>
     ${RUBRIEKEN.map((rb) => rb.sub.map((s, si) => s.rekeningen.map(([nr, l], ri) => `<tr>
       <td>${si === 0 && ri === 0 ? `<b>${esc(rb.nr)} ${esc(rb.label)}</b>` : ''}</td><td>${ri === 0 ? `${esc(s.nr)} ${esc(s.label)}` : ''}</td>
       <td class="nowrap">${esc(nr)} ${esc(l)}</td><td>${post(nr)}</td></tr>`).join('')).join('')).join('')}
@@ -365,21 +366,24 @@ export function renderMijnGegevens() {
         ${state.modus === 'lokaal' ? `<div class="acties" style="margin-top:12px">${globalThis.ZIB_LOCAL_PRIVATE ? '' : '<button class="knop sec" data-actie="demo-laden">Demodossiers laden</button>'}
           <button class="knop gevaar" data-actie="lokaal-wissen">Alle lokale gegevens wissen</button></div>` : ''}
       </div>
-      <div class="paneel"><h2>Over ZIB</h2><p>De <a href="#/toetskaders">toetskaders</a> tonen per geldverstrekker de rekenroute, bewijsstukken en beleidsbron. De beoordeling en motivering blijven bij de acceptant.</p></div>
+      <div class="paneel"><h2>Over InCoyle</h2><p>De <a href="#/toetskaders">toetskaders</a> tonen per geldverstrekker de rekenroute, bewijsstukken en beleidsbron. De beoordeling en motivering blijven bij de acceptant.</p></div>
     </div>`;
 }
 
 // ---------------------------------------------------------------------------
 export function renderLogin() {
-  return `<div class="inloggen"><div class="paneel">
-    <div class="woordmerk-groot">ZIB</div>
-    <p class="dempen" style="margin:10px 0 18px">Bepaling van bestendig zakelijk inkomen volgens NHG en het beleid van ${KADER_VOLGORDE.length - 2} geldverstrekkers, naast elkaar en zonder voorkeur.</p>
-    <div class="raster-3" style="grid-template-columns:1fr">
-      <label class="veld"><span>Naam</span><input id="login-naam" type="text" autocomplete="name" placeholder="Bijv. A. de Groot"></label>
-      <label class="veld"><span>Initialen</span><input id="login-initialen" type="text" placeholder="AdG"></label>
-      <label class="veld"><span>Accreditatie (lokale demo)</span><select id="login-accreditatie">${ACCREDITATIES.map((a) => `<option${a === 'Medium' ? ' selected' : ''}>${a}</option>`).join('')}</select></label>
+  return `<main class="inloggen"><div class="paneel inloggen-paneel">
+    <div class="inloggen-merk">${gestapeldLogo()}</div>
+    <div class="inloggen-formulier">
+      <h1>Aanmelden</h1>
+      <p class="dempen" style="margin:10px 0 18px">Bepaling van bestendig zakelijk inkomen volgens NHG en het beleid van ${KADER_VOLGORDE.length - 2} geldverstrekkers, naast elkaar en zonder voorkeur.</p>
+      <div class="raster-3" style="grid-template-columns:1fr">
+        <label class="veld"><span>Naam</span><input id="login-naam" type="text" autocomplete="name" placeholder="Bijv. A. de Groot"></label>
+        <label class="veld"><span>Initialen</span><input id="login-initialen" type="text" placeholder="AdG"></label>
+        <label class="veld"><span>Accreditatie (lokale demo)</span><select id="login-accreditatie">${ACCREDITATIES.map((a) => `<option${a === 'Medium' ? ' selected' : ''}>${a}</option>`).join('')}</select></label>
+      </div>
+      <div class="acties" style="margin-top:16px"><button class="knop" data-actie="login">Aanmelden</button></div>
+      <p class="dempen klein" style="margin-top:14px">Aanmelden legt alleen je naam vast in deze browser. Er is geen wachtwoord nodig en er gaat niets naar een server.</p>
     </div>
-    <div class="acties" style="margin-top:16px"><button class="knop" data-actie="login">Aanmelden</button></div>
-    <p class="dempen klein" style="margin-top:14px">Aanmelden legt alleen je naam vast in deze browser. Er is geen wachtwoord nodig en er gaat niets naar een server.</p>
-  </div></div>`;
+  </div></main>`;
 }

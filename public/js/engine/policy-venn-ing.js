@@ -311,7 +311,7 @@ function ingRekeningCourant(dossier, invoer, stappen, checks) {
       : `Minimum 3% × ${fmt.eur(num(limiet))}. Werkelijke last nog te bevestigen.`;
   const maandlast = jaarlast / 12;
   const tekst = `${grondslag}. ${fmt.eur(maandlast, 2)} per maand volgens ING §3.1.4.`;
-  if (!bekend) checks.push(check('attentie', 'Vul de werkelijke jaarlast van rekening-courant directie in. ZIB toont nu de berekende minimumlast.'));
+  if (!bekend) checks.push(check('attentie', 'Vul de werkelijke jaarlast van rekening-courant directie in. InCoyle toont nu de berekende minimumlast.'));
   if (invoer.rcAflossingAangetoond === true && !uitzondering) checks.push(check('attentie', 'Onderbouw aflossing ineens uit privévermogen na de hypotheek of uit een duurzame dividenduitkering.'));
   stappen.push(stap('ING · rekening-courant directie per maand', `${grondslag}. Jaarlast / 12. Opnemen bij de financieringslast.`, maandlast));
   return { maandlast, saldo: num(saldo), tekst };

@@ -97,7 +97,7 @@ function indeling(graaf) {
   return { knopen, byId, lijnen, breedte: Math.ceil(maxX), hoogte: Math.ceil(maxY) };
 }
 
-const KLEUREN = { inkt: '#1f2d2b', grijs: '#5f6b69', lijn: '#9aa6a3', accent: '#00716b', vlak: '#ffffff', mint: '#e6f2ef', extern: '#f4f6f5' };
+const KLEUREN = { inkt: '#0D2B23', grijs: '#526057', lijn: '#899186', accent: '#2a5948', vlak: '#fffefa', mint: '#e8ede7', extern: '#f3f5ef' };
 // Kleuren per certificaatklasse (STAK → vennootschap) voor de losse afbeelding; in de app via de tokens --og-k0..4.
 const KLASSE_KLEUREN = ['#c0392b', '#2563c9', '#7b4bb7', '#a86a12', '#2f855a'];
 
@@ -189,7 +189,7 @@ export function paneelOrganogram(d, { bewerken = false, titel = 'Organogram' } =
           <td><span class="pct-veld"><input inputmode="decimal" value="${isIngevuld(l.pct) ? esc(String(l.pct).replace('.', ',')) : ''}" data-bind="organogram.lijnen.${i}.pct" data-type="pct" data-render="1" aria-label="Belang (%)"><i>%</i></span></td>
           <td>${keuze(null, `organogram.lijnen.${i}.soort`, SOORT_LIJN, l.soort || 'aandelen', { render: true })}</td>
           <td>${l.soort === 'certificaten' ? keuze(null, `organogram.lijnen.${i}.voor`, certOpties(graaf, l.naar, knoopOpties), l.voor || '', { leeg: 'Alle', render: true }) : ''}</td>
-          <td><button type="button" class="knop link klein" data-actie="og-lijn-weg" data-index="${i}" title="Verwijderen">${icoon('prullenbak')}</button></td></tr>`).join('') || '<tr><td colspan="6" class="dempen">Nog geen lijnen. De lijnen tussen de aanvrager en de ondernemingen in de berekening tekent ZIB zelf.</td></tr>'}
+          <td><button type="button" class="knop link klein" data-actie="og-lijn-weg" data-index="${i}" title="Verwijderen">${icoon('prullenbak')}</button></td></tr>`).join('') || '<tr><td colspan="6" class="dempen">Nog geen lijnen. De lijnen tussen de aanvrager en de ondernemingen in de berekening tekent InCoyle zelf.</td></tr>'}
       </tbody></table></div>
       <p class="dempen klein">Administreert een STAK aandelen in meer vennootschappen, kies dan bij elke certificaathouder van welke vennootschap de certificaten zijn. Het organogram toont elke vennootschap met haar certificaathouders in een eigen kleur.</p>
       <div class="acties" style="margin-top:8px"><button class="knop sec klein" data-actie="og-lijn-toevoegen">${icoon('plus')}Lijn toevoegen</button></div>

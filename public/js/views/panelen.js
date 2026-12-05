@@ -121,7 +121,7 @@ export function paneelLoondienst(d, r) {
       ${veld('Actueel dienstverband (%)', 'loondienst.actueelPct', ld.actueelPct, { type: 'pct', render: true })}
       ${veld('Actueel loondienstinkomen op jaarbasis', 'loondienst.loonJaar', ld.loonJaar, { type: 'getal', render: true })}
       ${['KNAB', 'NIBC'].includes(r.kader) || d.soort === 'ANALYSE' ? veld('Contracturen per week', 'loondienst.urenPerWeek', ld.urenPerWeek, {
-        type: 'getal', render: true, hint: 'Vul de werkelijke uren in voor de 32-uurstoets. Zonder uren gebruikt ZIB het ingevulde percentage.',
+        type: 'getal', render: true, hint: 'Vul de werkelijke uren in voor de 32-uurstoets. Zonder uren gebruikt InCoyle het ingevulde percentage.',
       }) : ''}
     </div>
     ${(r.kader === 'NHG' || d.soort === 'ANALYSE') && num(ld.actueelPct) >= 80 && num(ld.actueelPct) < 100

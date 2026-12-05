@@ -164,7 +164,7 @@ export function voorbeeldGetijwerk() {
       'Op 1 juli 2024 gaan de activiteiten van de eenmanszaak voor rekening van de op te richten Weidekroon Ontwerp B.V. verder. De notariële oprichting volgt op 1 oktober. De slotbalans van de eenmanszaak vormt de openingsbalans van de B.V.',
       'De aanvrager ontvangt € 9.000 voor werkzaamheden in de voorperiode juli tot en met september 2024. Deze vergoeding is als overige kosten verwerkt in het eerste boekjaar van de B.V. en opgenomen in de persoonlijke IB 2024 onder resultaat uit overige werkzaamheden. Het DGA-loon uit de ontwerp-B.V. over oktober tot en met december bedraagt € 5.400.',
       'Op 1 januari 2025 verkoopt Getijwerk Beheer B.V. 60% van Getijwerk Planning B.V. voor € 600.000. De verkoopkosten bedragen € 12.000. Het resterende belang van 40% deelt vanaf 2025 mee in de uitkeringen.',
-      'De subgroep Systemen verstrekt naast de enkelvoudige jaarrekeningen een consolidatie. ZIB bevat voor elke onderneming de enkelvoudige cijfers. Vergelijk de consolidatie afzonderlijk om de eliminaties te controleren.',
+      'De subgroep Systemen verstrekt naast de enkelvoudige jaarrekeningen een consolidatie. InCoyle bevat voor elke onderneming de enkelvoudige cijfers. Vergelijk de consolidatie afzonderlijk om de eliminaties te controleren.',
       'Weidekroon Licenties B.V. heeft een verlengd eerste boekjaar van 1 juli 2024 tot en met 31 december 2025. De omzet van € 111.600 betreft achttien maanden. De volgende tussentijdse omzet van € 55.800 betreft negen maanden.',
     ],
     leerpunten:({model,zib,euro})=>[

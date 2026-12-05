@@ -168,7 +168,7 @@ export const KADERS = {
       'Starters: 75% (1-2 boekjaren) of 90% (2-3 boekjaren) van het gemiddelde, maximaal de prognose (RA/AA)',
     ],
     bron: 'ABN AMRO Woonbeleid, onderdeel Inkomen > Onderneming',
-    bronStatus: 'Intern beleid van ABN AMRO; in ZIB vertaald in eigen woorden. Eigen interpretatie, geen officiële publicatie.',
+    bronStatus: 'Intern beleid van ABN AMRO; in InCoyle vertaald in eigen woorden. Eigen interpretatie, geen officiële publicatie.',
     regels: [
       'Berekend inkomen (BZI) per hoofdbedrijf: gemiddeld DGA-inkomen of saldo fiscale winst na correcties, plus gemiddeld dividend tot maximaal de gemiddelde nettowinst × belang.',
       'Toets Woonbeleid: laagste van gemiddelde en laatste boekjaar; starters 75% / 90%, maximaal de prognose (3.57/3.62).',
@@ -248,7 +248,7 @@ export const KADERS = {
       '§3.11 Loondienst ≥ 80%: inkomen uit onderneming maximaal 30% van het loondienstinkomen.',
     ],
     aannames: [
-      '§3.2 noemt winst na Vpb én dividend; ZIB telt beide op en begrenst het totaal op loon plus winst na Vpb van het laatste jaar, zodat een uitgekeerde winst niet dubbel telt.',
+      '§3.2 noemt winst na Vpb én dividend; InCoyle telt beide op en begrenst het totaal op loon plus winst na Vpb van het laatste jaar, zodat een uitgekeerde winst niet dubbel telt.',
       'De dubbele balanstoets (§3.2) wordt uitgevoerd op de meest recente balans met current ratio ≥ 1 en solvabiliteit ≥ 20% na onttrekking.',
       'Het lopende jaar is bij ASN geen verplichte toets; een lager geëxtrapoleerd inkomen geeft een attentie.',
     ],
@@ -326,7 +326,7 @@ export const KADERS = {
     ],
     aannames: [
       '1-3-4 is gelezen als (1 × oudste + 3 × middelste + 4 × laatste jaar) / 8, naar analogie van de 1-2-3-definitie in het concept; de acceptatiegids definieert de methode niet en knab.nl zegt alleen dat de laatste jaren zwaarder wegen. Zet de weging op 1-2-3 om het concept van 2024 te volgen.',
-      'De grenzen van 10% boven 1-1-1 en 20% boven het NHG-inkomen komen uit het concept van 2024; de acceptatiegids noemt ze niet. ZIB houdt ze aan (voorzichtig) en ze zijn instelbaar.',
+      'De grenzen van 10% boven 1-1-1 en 20% boven het NHG-inkomen komen uit het concept van 2024; de acceptatiegids noemt ze niet. InCoyle houdt ze aan (voorzichtig) en ze zijn instelbaar.',
       'De overwinst wordt (zoals in het kader) niet verminderd met het uitgekeerde dividend; bij de combinatieroute begrenst de uitzonderingsroute het totaal.',
       'Starters: het gemiddelde over de actieve jaren (niet over maanden), zoals de werkinstructie B.2.2.2 beschrijft; dat is de 1-1-1-methode uit de acceptatiegids, met de afslag van 80% of 90% uit het concept.',
     ],
@@ -335,8 +335,8 @@ export const KADERS = {
   },
   OPT: {
     id: 'OPT',
-    naam: 'Optimaal toetskader (ZIB): eerlijk en realistisch bestendig inkomen',
-    versie: 'ZIB-ontwerp 1.0 (november 2026)',
+    naam: 'Optimaal toetskader (InCoyle): eerlijk en realistisch bestendig inkomen',
+    versie: 'InCoyle-ontwerp 1.0 (november 2026)',
     kort: 'Optimaal',
     bestemdVoor: 'Referentiekader; geen beleid van een geldverstrekker',
     nhg: false,
@@ -391,7 +391,7 @@ export const KADERS = {
       'Correctie voor beweeglijkheid (variatiecoëfficiënt) en voor het lopende jaar naar rato van de lengte van de periode',
       'Ingehouden winst telt alleen voor zover die uitkeerbaar is (dubbele balanstoets en vrije reserves)',
     ],
-    bron: 'Eigen ontwerp in ZIB, op basis van NHG, ABN AMRO, ASN Bank en Knab',
+    bron: 'Eigen ontwerp in InCoyle, op basis van NHG, ABN AMRO, ASN Bank en Knab',
     bronStatus: 'Referentiekader voor een eerlijke en realistische inschatting. Geen beleid van een geldverstrekker; gebruik het als tweede mening.',
     regels: [
       'Economisch inkomen: wat de ondernemer verdient, niet hoe het fiscaal is ingericht. Een DGA met zeggenschap telt loon plus zijn aandeel in de winst na Vpb; dividend telt dan niet nog eens (dat komt uit dezelfde winst).',
@@ -408,7 +408,7 @@ export const KADERS = {
     ],
     aannames: [
       'De parameters (weging, beweeglijkheid, lopend jaar, starters) zijn ontwerpkeuzes en zijn per dossier instelbaar.',
-      'Ontvangen dividend van deelnemingen moet bij de ontvanger onder Resultaat deelnemingen zijn geboekt; ZIB haalt die post weg en telt de bron naar belang.',
+      'Ontvangen dividend van deelnemingen moet bij de ontvanger onder Resultaat deelnemingen zijn geboekt; InCoyle haalt die post weg en telt de bron naar belang.',
     ],
     instelbaar: ['volatiliteit.drempel', 'volatiliteit.factor', 'volatiliteit.max', 'methode123.maxBoven111',
       'controlejaarWeging.volledigVanaf', 'starterFactoren.0.factor', 'starterFactoren.1.factor', 'minderheidsdividend.trackrecordJaren'],
@@ -476,7 +476,7 @@ export function kaderLabel(id) {
 /** Keuzelijst voor een kader: { id: naam }. */
 export function kaderOpties() {
   // Elke geldverstrekker staat er op dezelfde manier in: alleen de naam, alfabetisch.
-  return Object.fromEntries(KADER_VOLGORDE.map((id) => [id, id === 'OPT' ? 'Optimaal (referentiekader van ZIB)' : KADERS[id].kort]));
+  return Object.fromEntries(KADER_VOLGORDE.map((id) => [id, id === 'OPT' ? 'Optimaal (referentiekader van InCoyle)' : KADERS[id].kort]));
 }
 
 function zetPad(obj, pad, waarde) {

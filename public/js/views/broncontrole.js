@@ -76,7 +76,7 @@ export function renderBroncontrole(d, r, { archief = false } = {}) {
   const vergelijking = r.inkomen?.abnBronVergelijking;
   const beoordelingNodig = punten.length && !d.notities?.bronverschilOnderbouwing?.trim();
   return `<section class="paneel" id="fiat-bronvergelijking"><h2>Uitkomst vergeleken met bronbestanden</h2>
-    <p>${archief ? 'Historisch dossier. De uitkomsten hieronder komen uit de bron.' : `<strong>Uitkomst in ZIB:</strong> ${esc(uitkomst.tekst)}${uitkomst.label ? ` <span class="dempen">(${esc(uitkomst.label)})</span>` : ''} · ${esc(r.kaderCfg.kort)}.${beoordelingNodig ? ' <span class="dempen">Onderbouw de bronverschillen hieronder voordat je het dossier gereedmeldt.</span>' : ''}`}</p>
+    <p>${archief ? 'Historisch dossier. De uitkomsten hieronder komen uit de bron.' : `<strong>Uitkomst in InCoyle:</strong> ${esc(uitkomst.tekst)}${uitkomst.label ? ` <span class="dempen">(${esc(uitkomst.label)})</span>` : ''} · ${esc(r.kaderCfg.kort)}.${beoordelingNodig ? ' <span class="dempen">Onderbouw de bronverschillen hieronder voordat je het dossier gereedmeldt.</span>' : ''}`}</p>
     ${bron.referentieversie ? `<p><strong>Versie in bron:</strong> ${esc(bron.referentieversie)}</p>` : ''}
     ${renderBronUitkomsten(uitkomsten)}
     ${renderAbnBronVergelijking(vergelijking)}

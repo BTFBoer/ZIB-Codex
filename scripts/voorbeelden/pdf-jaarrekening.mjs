@@ -415,11 +415,11 @@ function tekstLijst(waarde, ctx) {
 function opdrachtSectie(ctx) {
   const { v } = ctx;
   return alineas([
-    `Dit document is een fictieve ${ctx.soort === 'tussentijds' ? 'set tussentijdse cijfers' : 'jaarrekening'}. Het is gemaakt als oefenmateriaal voor ZIB, het programma waarmee hypotheekacceptanten het duurzaam zakelijk inkomen van ondernemers en directeuren-grootaandeelhouders (DGA's) bepalen. Het hoort bij oefendossier ${v.nummer} (${persoonNaam(v.aanvrager)}).`,
+    `Dit document is een fictieve ${ctx.soort === 'tussentijds' ? 'set tussentijdse cijfers' : 'jaarrekening'}. Het is gemaakt als oefenmateriaal voor InCoyle, het programma waarmee hypotheekacceptanten het duurzaam zakelijk inkomen van ondernemers en directeuren-grootaandeelhouders (DGA's) bepalen. Het hoort bij oefendossier ${v.nummer} (${persoonNaam(v.aanvrager)}).`,
     'De onderneming, de personen, de adressen, de KvK-nummers en alle bedragen zijn verzonnen. Er bestaat geen onderneming met deze naam en dit nummer. Er is geen accountantskantoor bij betrokken. Er is dus geen samenstellingsverklaring, geen beoordelingsverklaring en geen controleverklaring afgegeven.',
-    'De opbouw lijkt op die van een jaarrekening van een Nederlands accountantskantoor. Zo kun je oefenen met het overnemen van de cijfers in ZIB. Alle bedragen zijn in hele euro\'s. De balans, de winst-en-verliesrekening, het kasstroomoverzicht en de toelichting komen uit één rekenmodel en sluiten op elkaar aan.',
-  ]) + `<h2>Gebruik in ZIB</h2>` + alineas([
-    'Neem de balans en de winst-en-verliesrekening over bij de jaarcijfers van deze onderneming. In de toelichting vind je de details die ZIB vraagt: de verdeling van de posten, leningen, deelnemingen, de rekening-courant met de DGA, management fees en dividend.',
+    'De opbouw lijkt op die van een jaarrekening van een Nederlands accountantskantoor. Zo kun je oefenen met het overnemen van de cijfers in InCoyle. Alle bedragen zijn in hele euro\'s. De balans, de winst-en-verliesrekening, het kasstroomoverzicht en de toelichting komen uit één rekenmodel en sluiten op elkaar aan.',
+  ]) + `<h2>Gebruik in InCoyle</h2>` + alineas([
+    'Neem de balans en de winst-en-verliesrekening over bij de jaarcijfers van deze onderneming. In de toelichting vind je de details die InCoyle vraagt: de verdeling van de posten, leningen, deelnemingen, de rekening-courant met de DGA, management fees en dividend.',
     `Het document "Overzicht voorbeelddossiers.pdf" beschrijft per dossier het verhaal, de structuur en waar je als acceptant op let.`,
   ]);
 }
@@ -1044,10 +1044,10 @@ export function titelVan(ctx) {
 
 export function omslagGegevens(ctx, extra = []) {
   const { v, o } = ctx;
-  return [[REGNR[o.land || 'NL'], o.kvk], ['Oefendossier ZIB', `${v.nummer} (${persoonNaam(v.aanvrager)})`], ...extra];
+  return [[REGNR[o.land || 'NL'], o.kvk], ['Oefendossier InCoyle', `${v.nummer} (${persoonNaam(v.aanvrager)})`], ...extra];
 }
 
-const ONDER_OMSLAG = (ctx) => `<strong>Fictief oefendocument voor ZIB.</strong> Dit document hoort bij oefendossier ${esc(ctx.v.nummer)}. De onderneming, de personen en alle bedragen zijn verzonnen. Er is geen accountant bij betrokken: dit document bevat geen samenstellingsverklaring, beoordelingsverklaring of controleverklaring.`;
+const ONDER_OMSLAG = (ctx) => `<strong>Fictief oefendocument voor InCoyle.</strong> Dit document hoort bij oefendossier ${esc(ctx.v.nummer)}. De onderneming, de personen en alle bedragen zijn verzonnen. Er is geen accountant bij betrokken: dit document bevat geen samenstellingsverklaring, beoordelingsverklaring of controleverklaring.`;
 
 function adresRegels(o) {
   return (o.adres || '').split(', ');
@@ -1113,7 +1113,7 @@ function tussentijdsToelichting(ctx) {
     `Deze cijfers geven de stand per ${datum(per.tot)} en het resultaat over ${periodeTekst(per)} (${maandenTekst(per.maanden)}). De directie heeft ze opgesteld uit de administratie.`,
     'De cijfers zijn niet gecontroleerd en niet beoordeeld door een accountant. Er zijn geen volledige eindejaarsboekingen gedaan. De vennootschapsbelasting is een schatting over het resultaat tot en met deze datum.',
     `Naast de balans per ${datum(per.tot)} staat de balans per ${datum(vorig.tot)}. Naast de winst-en-verliesrekening over ${maandenTekst(per.maanden)} staan de cijfers over het hele boekjaar ${jaarLabel(vorig)} (${maandenTekst(vorig.maanden)}). Reken de tussentijdse cijfers dus niet zonder meer door naar een heel jaar.`,
-    'Dit document is fictief oefenmateriaal voor ZIB. Er is geen accountant bij betrokken.',
+    'Dit document is fictief oefenmateriaal voor InCoyle. Er is geen accountant bij betrokken.',
   ];
   if (o.rechtsvorm === 'EZ') z[1] = 'De cijfers zijn niet gecontroleerd en niet beoordeeld door een accountant. Er zijn geen volledige eindejaarsboekingen gedaan.';
   const extra = tekstLijst(teksten.ond?.[o.id]?.tussentijds, ctx);

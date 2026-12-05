@@ -1,3 +1,4 @@
+import { monogram, woordmerk } from './merk.js';
 import { esc, fmt, naamAanvrager, num, isIngevuld } from '../util.js';
 import { get, lijst } from '../state.js';
 import { KADERS, RECHTSVORMEN, SOORTEN, kaderVoor, PARAM_LABELS } from '../engine/kaders.js';
@@ -468,6 +469,7 @@ export function renderRapport(d, r, modus = ui.rapportModus, gebouwd = bouwRappo
   const { titel, kern, hoofdstukken } = gebouwd;
   return `<article class="rapport" id="rapport">
     <header class="rapport-kop">
+      <div class="rapport-merk" role="img" aria-label="InCoyle">${monogram()}${woordmerk()}</div>
       <div class="rapport-soort">${esc(titel)}</div>
       <h1>${esc(naamAanvrager(d.aanvrager))}</h1>
       <div class="vertrouwelijk">${modus === 'uitgebreid' ? 'Uitgebreide rapportage' : 'Korte rapportage'}${d.nummer ? `, dossier ${esc(d.nummer)}` : ''}. Vertrouwelijk: uitsluitend bestemd voor intern gebruik.</div>

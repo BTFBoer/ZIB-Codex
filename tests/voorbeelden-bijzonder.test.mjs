@@ -337,7 +337,7 @@ test('Bijzondere voorbeelden: de uitkomst bij de gekozen geldverstrekker past bi
     prioriteit: { status: 'akkoord', soort: 'berekend' },
     verkoop: { status: 'attentie', soort: 'indicatie', label: 'Indicatie volgens toetskader' },
     'fiscale-eenheid': { status: 'attentie', soort: 'indicatie', label: 'Indicatie op NHG-rekenbasis' },
-    'gebroken-boekjaar': { status: 'attentie', soort: 'indicatie', label: 'ZIB-indicatie · zakelijke jaarinkomens' },
+    'gebroken-boekjaar': { status: 'attentie', soort: 'indicatie', label: 'InCoyle-indicatie · zakelijke jaarinkomens' },
     maatschap: { status: 'attentie', soort: 'indicatie', label: 'Indicatie volgens toetskader' },
   };
   for (const d of dossiers) {

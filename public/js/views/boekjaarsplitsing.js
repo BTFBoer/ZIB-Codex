@@ -16,7 +16,7 @@ export function boekjaarPaneel(ond, jaren) {
     if (!origineel) {
       if (!jaren.includes(jaar - 1) || !kanBoekjaarSplitsen(ond, jaar)) return '';
       return `<section class="melding"><strong>Verlengd boekjaar ${fmt.datum(j.van)} – ${fmt.datum(j.tot)}</strong>
-        <p>Met een specificatie uit de administratie kun je twee aansluitende perioden invoeren. ZIB bewaart de oorspronkelijke jaarrekening en controleert de aansluiting per post.</p>
+        <p>Met een specificatie uit de administratie kun je twee aansluitende perioden invoeren. InCoyle bewaart de oorspronkelijke jaarrekening en controleert de aansluiting per post.</p>
         <button type="button" class="knop sec klein" data-actie="boekjaar-splitsen" data-ond="${esc(ond.id)}" data-jaar="${jaar}">Verdeel boekjaar over twee perioden</button></section>`;
     }
     const punten = controleerSplitsing(ond, jaar);

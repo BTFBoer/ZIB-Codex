@@ -464,7 +464,7 @@ export const RABO_NIBC = [
     documenten: [IKV_RABO],
     regels: [
       'IB en VPB met meer dan 25% aandelenbelang of zeggenschap samen met de partner gebruiken een inkomensverklaring of nulverklaring.',
-      'Voor IB met drie volledige boekjaren zonder NHG toont ZIB een indicatie met drie gelijk gewogen jaren.',
+      'Voor IB met drie volledige boekjaren zonder NHG toont InCoyle een indicatie met drie gelijk gewogen jaren.',
       'Bij een zzp’er met meer dan één jaar historie gebruikt Rabobank één volledig boekjaar; bij meer dan twee jaar het gemiddelde van twee volledige boekjaren, maximaal het laatste jaar. Kortere verslagperioden en eerdere loondienst vragen een individuele beoordeling.',
       'Bij ten hoogste 25% aandelenbelang en zeggenschap geldt de werkgeversverklaring. Bruto dividend telt voor het laagste jaarbedrag mee als het in alle drie de jaren bij de huidige werkgever is ontvangen.',
       'Netto resultaat uit overige werkzaamheden wordt gemiddeld over drie kalenderjaren, tot maximaal het laatste jaar.',

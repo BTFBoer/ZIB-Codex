@@ -186,8 +186,8 @@ export function maakBziCsv(d, r) {
 export function bziVerschil(werkelijk, indicatie) {
   if (!isIngevuld(werkelijk)) return 'Nog te vergelijken';
   const verschil = rond2(Number(werkelijk) - indicatie);
-  if (!verschil) return 'Gelijk aan ZIB';
-  return `${verschil > 0 ? '+' : '−'} ${fmt.eur(Math.abs(verschil), verschil % 1 ? 2 : 0)} t.o.v. ZIB`;
+  if (!verschil) return 'Gelijk aan InCoyle';
+  return `${verschil > 0 ? '+' : '−'} ${fmt.eur(Math.abs(verschil), verschil % 1 ? 2 : 0)} t.o.v. InCoyle`;
 }
 
 export function renderBziInvoer(d, r) {
@@ -211,7 +211,7 @@ export function renderBziInvoer(d, r) {
   const ph = r.inkomen?.perHoofdbedrijf || [];
   const advies = r.familie === 'ABN' && ph.length ? `<div class="paneel"><h2>BZI-uitkomst vergelijken</h2>
     <p class="dempen klein">Neem per hoofdbedrijf het berekend inkomen uit BZI over, vóór eventuele afslag of afwijking. Het ingevoerde bedrag dient voor de vergelijking.</p>
-    <div class="scroll"><table class="tabel compact invoer-tabel"><thead><tr><th>Hoofdbedrijf</th><th>Toetskader</th><th class="num">BZI-indicatie (ZIB)</th><th>Werkelijke uitkomst in BZI</th><th class="num">Inkomen volgens Woonbeleid (ZIB)</th><th>Advies</th></tr></thead><tbody>
+    <div class="scroll"><table class="tabel compact invoer-tabel"><thead><tr><th>Hoofdbedrijf</th><th>Toetskader</th><th class="num">BZI-indicatie (InCoyle)</th><th>Werkelijke uitkomst in BZI</th><th class="num">Inkomen volgens Woonbeleid (InCoyle)</th><th>Advies</th></tr></thead><tbody>
       ${ph.map((x) => {
     const verschil = !x.nul && Math.abs(x.woonbeleidVoorAfslag - x.berekend) > 1;
     const adviesT = x.nul ? '0-inkomen afgeven (vinkje "0-inkomen afgegeven?")'
@@ -239,6 +239,6 @@ export function renderBziInvoer(d, r) {
       <dt>Hoofdbedrijven</dt><dd>${hoofdbedrijven(d).map((h) => `${esc(h.naam || '(naamloos)')} (${deelnemingenVan(d, h.id).length} deelneming${deelnemingenVan(d, h.id).length === 1 ? '' : 'en'})`).join('; ') || '–'}</dd>
       <dt>Periode</dt><dd>${esc(`${r.T[0]} - ${r.T[2] + 1}`)} (laatste toetsjaar ${r.T3}${r.C ? `, lopend jaar ${r.C}` : ''})</dd>
     </dl>
-    <p class="dempen klein">ZIB vult deze tabellen vanuit de broninvoer. ‘Werkelijke uitkomst in BZI’ dient voor vergelijking. De CSV volgt de getoonde jaarvolgorde, met bedragen in hele euro's.</p></div>`;
+    <p class="dempen klein">InCoyle vult deze tabellen vanuit de broninvoer. ‘Werkelijke uitkomst in BZI’ dient voor vergelijking. De CSV volgt de getoonde jaarvolgorde, met bedragen in hele euro's.</p></div>`;
   return `${alg}${advies}${tabellen.join('')}`;
 }

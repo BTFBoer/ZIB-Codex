@@ -7,7 +7,7 @@ export const geldExact = (v) => Number.isFinite(v) ? fmt.eur(v, Number.isInteger
 export function rekenbedragLabel(r) {
   const u = r.rekenuitkomst;
   if (u?.indicatieBron === 'nhg-referentie') return 'Indicatie op NHG-rekenbasis';
-  if (u?.indicatieBron === 'zib-jaargrondslag') return 'ZIB-indicatie · zakelijke jaarinkomens';
+  if (u?.indicatieBron === 'zib-jaargrondslag') return 'InCoyle-indicatie · zakelijke jaarinkomens';
   if (u?.boxBron?.startsWith('Groepsmodel')) return `ABN AMRO · ${u.boxBron}`;
   if (r.broncontroleOpen || (r.bron === 'open' && r.bronpunten?.length)) return 'Voorlopig · broncontrole open';
   return r.beleid ? 'Indicatie volgens toetskader' : 'Berekend toetsinkomen';

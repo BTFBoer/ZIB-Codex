@@ -1,8 +1,8 @@
 {
-  "name": "zib",
+  "name": "incoyle",
   "version": "1.0.0",
   "private": true,
-  "description": "ZIB - bepaling van bestendig zakelijk inkomen (inkomensverklaring, 0-verklaring en inkomensanalyse) volgens NHG en het beleid van alle opgenomen geldverstrekkers",
+  "description": "InCoyle - bepaling van bestendig zakelijk inkomen (inkomensverklaring, 0-verklaring en inkomensanalyse) volgens NHG en het beleid van alle opgenomen geldverstrekkers",
   "type": "module",
   "scripts": {
     "test": "node --test",

@@ -59,7 +59,7 @@ function maakNieuw(bron, nummer) {
 
 /** Vul uitsluitend herleidbare lege velden in. Gedeelde dossiers worden nooit op naam alleen gematcht. */
 export function voorstelBroncijfers(pakket, opgeslagen, { nummerVoorNieuw } = {}) {
-  if (pakket?.app !== 'ZIB' || pakket.formaat !== 'dossiercijfers-1' || !Array.isArray(pakket.dossiers)) throw new Error('Dit bestand is geen ZIB-broncijfersbestand.');
+  if (pakket?.app !== 'ZIB' || pakket.formaat !== 'dossiercijfers-1' || !Array.isArray(pakket.dossiers)) throw new Error('Dit bestand is geen InCoyle-broncijfersbestand.');
   const werk = opgeslagen.filter((d) => d?.type === 'dossier' && !d.deleted && !d.demo && !d.id.startsWith('dos_demo_'));
   const voorstellen = [];
   for (const [index, bron] of pakket.dossiers.entries()) {
@@ -74,7 +74,7 @@ export function voorstelBroncijfers(pakket, opgeslagen, { nummerVoorNieuw } = {}
     if (!origineel) { issues.push(matches.length > 1 ? 'Meerdere dossiers komen overeen; koppel handmatig.' : 'Geen bestaand dossier met een unieke combinatie van identificatie en onderneming.'); continue; }
     if (AFGEROND.includes(origineel.status)) { issues.push('Dit dossier is afgesloten; open eerst een herbeoordeling.'); continue; }
     if (origineel.soort !== 'ANALYSE' && bron.toetskader?.kader && kaderVoor(origineel).id !== (bron.toetskader.metNhg ? 'NHG' : bron.toetskader.kader)) {
-      issues.push('Het bronkader verschilt van het gekozen kader in ZIB. Koppel pas na controle.'); continue;
+      issues.push('Het bronkader verschilt van het gekozen kader in InCoyle. Koppel pas na controle.'); continue;
     }
     const d = clone(origineel);
     const provenance = [];

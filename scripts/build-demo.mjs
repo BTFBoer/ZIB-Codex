@@ -1,8 +1,8 @@
-// Bouwt dist/zib-demo.html: één zelfstandig bestand met alle code en styling.
-// Handig om ZIB te tonen zonder server (dubbelklikken of als bijlage). De demo gebruikt
+// Bouwt dist/incoyle-demo.html: één zelfstandig bestand met alle code en styling.
+// Handig om InCoyle te tonen zonder server (dubbelklikken of als bijlage). De demo gebruikt
 // altijd lokale opslag in de browser en zoekt geen cloud-API.
-// Daarnaast dist/zib-artifact.html: dezelfde demo als pagina-inhoud zonder eigen documentskelet,
-// voor een ingesloten voorbeeldweergave. Daar zijn afdrukken en downloaden geblokkeerd; ZIB verbergt
+// Daarnaast dist/incoyle-artifact.html: dezelfde demo als pagina-inhoud zonder eigen documentskelet,
+// voor een ingesloten voorbeeldweergave. Daar zijn afdrukken en downloaden geblokkeerd; InCoyle verbergt
 // de afdrukknop en biedt downloads als tekst om te kopiëren (vlag ZIB_ARTIFACT).
 //   npm run build:demo
 import { execFileSync } from 'node:child_process';
@@ -24,9 +24,9 @@ const js = execFileSync(npxCli ? process.execPath : 'npx', [...(npxCli ? [npxCli
 const css = ['app.css', 'werkruimte.css', 'dossier.css', 'kerninvoer.css', 'rekenwerkruimte.css', 'documenten.css'].map((bestand) => readFileSync(path.join(root, 'public/css', bestand), 'utf8')).join('\n');
 const favicon = readFileSync(path.join(root, 'public/favicon.svg'), 'utf8');
 const faviconData = `data:image/svg+xml,${encodeURIComponent(favicon)}`;
-const app = '<div id="app"><div class="pagina"><p class="dempen">ZIB wordt geladen…</p></div></div>';
+const app = '<div id="app"><div class="pagina"><p class="dempen">InCoyle wordt geladen…</p></div></div>';
 // De losse demo wordt ook als ingesloten pagina gebruikt (bijvoorbeeld gepubliceerd in een voorbeeldweergave).
-// In een ingesloten venster zijn afdrukken en downloaden geblokkeerd; ZIB schakelt dan zelf over op de
+// In een ingesloten venster zijn afdrukken en downloaden geblokkeerd; InCoyle schakelt dan zelf over op de
 // alternatieven (rapport downloaden via de viewer of tekst kopiëren).
 const INGESLOTEN = '(function () { try { return window.self !== window.top; } catch (e) { return true; } })()';
 
@@ -35,8 +35,9 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0D2B23">
 <meta name="robots" content="noindex, nofollow">
-<title>ZIB | Zakelijk inkomen (demo)</title>
+<title>InCoyle | Zakelijk inkomen (demo)</title>
 <link rel="icon" href="${faviconData}">
 <style data-zib-stijl>${css}</style>
 </head>
@@ -47,7 +48,7 @@ ${app}
 </body>
 </html>`;
 
-const artifact = `<title>ZIB Zakelijk inkomen</title>
+const artifact = `<title>InCoyle Zakelijk inkomen</title>
 <meta name="robots" content="noindex, nofollow">
 <style data-zib-stijl>${css}</style>
 ${app}
@@ -55,12 +56,13 @@ ${app}
 <script>${js}</script>
 `;
 
-const lokaal = html.replace('<title>ZIB | Zakelijk inkomen (demo)</title>', '<title>ZIB | Lokale werkruimte</title>')
+const lokaal = html.replace('<title>InCoyle | Zakelijk inkomen (demo)</title>', '<title>InCoyle | Lokale werkruimte</title>')
   .replace('window.ZIB_DEMO = true; window.ZIB_ARTIFACT = ', 'window.ZIB_LOCAL_PRIVATE = true; window.ZIB_ARTIFACT = ');
 
 mkdirSync(path.join(root, 'dist'), { recursive: true });
-const uit = path.join(root, 'dist/zib-demo.html');
-writeFileSync(uit, html);
-writeFileSync(path.join(root, 'dist/zib-artifact.html'), artifact);
-writeFileSync(path.join(root, 'dist/zib-lokaal.html'), lokaal);
-console.log(`Demo gebouwd: ${uit} (${Math.round(html.length / 1024)} kB) en dist/zib-artifact.html`);
+for (const [variant, inhoud] of Object.entries({ demo: html, artifact, lokaal })) {
+  writeFileSync(path.join(root, `dist/incoyle-${variant}.html`), inhoud);
+  // Bestaande file://-favorieten en hun browseropslag zijn aan het oude bestandspad gekoppeld.
+  writeFileSync(path.join(root, `dist/zib-${variant}.html`), inhoud);
+}
+console.log(`InCoyle gebouwd in dist/incoyle-demo.html (${Math.round(html.length / 1024)} kB), dist/incoyle-lokaal.html en dist/incoyle-artifact.html.`);

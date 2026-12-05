@@ -181,7 +181,7 @@ function afgeslotenKalenderbron(o, jaar, checks) {
     checks.push({ ...rekeninvoer(tekst), bronpunten });
     return false;
   }
-  if (relevant.some(p => !definitief(jaar, p))) checks.push(info(`${o.naam}: afwijkend boekjaar in ${jaar}. ZIB gebruikt het persoonlijke loon en dividend uit de IB-aangifte over het kalenderjaar.`));
+  if (relevant.some(p => !definitief(jaar, p))) checks.push(info(`${o.naam}: afwijkend boekjaar in ${jaar}. InCoyle gebruikt het persoonlijke loon en dividend uit de IB-aangifte over het kalenderjaar.`));
   return true;
 }
 
@@ -761,7 +761,7 @@ function berekenTulpBunq({ dossier, ctx, nhg, invoer }, bunq) {
   const actueelInLijn = vergelijkActueelJaar(reeks, invoer, stappen, checks);
   const uit = driejaarsResultaat(starterJaren, reeks, stappen, checks);
   return { ...uit, berekendToetsinkomen: uit.bedrag, bedrag: actueelInLijn ? uit.bedrag : null,
-    rekenToelichting: kalenderjaar ? '' : 'ZIB gebruikt de twee volledige kalenderjaren vóór het startjaar en de fiscale winst over de eerste twaalf maanden. Laat de aansluiting met de loondienstperiode tot de start beoordelen door de rekenexpert.' };
+    rekenToelichting: kalenderjaar ? '' : 'InCoyle gebruikt de twee volledige kalenderjaren vóór het startjaar en de fiscale winst over de eerste twaalf maanden. Laat de aansluiting met de loondienstperiode tot de start beoordelen door de rekenexpert.' };
 }
 
 const starterVeld = veld('actueelJaarinkomen', 'Actueel jaarinkomen voor starterstoets', 'bedrag', {
@@ -778,7 +778,7 @@ export const EXTRA_PROFIELEN = [
     id: 'ATTENS', kort: 'Attens', versie: '1 juli 2026', bron: 'Acceptatiegids, Inkomen uit onderneming, p. 10',
     bronUrl: 'https://www.attens.nl/-/media/attens/documenten/documenten-en-formulieren/2026/acceptatiegids-attens-1-juli-2026.pdf',
     basis: 'NHG', methode: 'extern', ikvOptioneel: true, definitiefVanaf: { m: 5, d: 1 }, extraVelden: achmeaVelden,
-    bronStatus: 'Niet-NHG: ZIB rekent de gepubliceerde standaardroute voor één IB-onderneming. Attens beoordeelt de aanvraag.',
+    bronStatus: 'Niet-NHG: InCoyle rekent de gepubliceerde standaardroute voor één IB-onderneming. Attens beoordeelt de aanvraag.',
     regels: [...achmeaRegels, 'Met NHG is een geldige IKV van een NHG-rekenexpert vereist. Zonder NHG beoordeelt Attens het zakelijk inkomen.'],
     documenten: (args) => achmeaStukken(args, false), bereken: metOpstellers((args) => berekenAchmea(args, false), ({ nhg }) => nhg ? nhgOpstellers : ['Attens']),
   },

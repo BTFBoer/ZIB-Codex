@@ -1,22 +1,23 @@
 // Google Drive als opslag voor de ingesloten demo (claude.ai-artifact).
 //
-// ZIB bewaart alle records als JSON-bestand in de map "ZIB" in de Google Drive van de gebruiker,
+// InCoyle bewaart alle records als JSON-bestand in de dossiermap in de Google Drive van de gebruiker,
 // via de Google Drive-koppeling van claude.ai (runtime-capability "mcp"). De koppeling kan de
 // inhoud van een bestaand bestand niet overschrijven, dus elke opslag is een nieuwe versie
-// ("ZIB-gegevens <tijd>.json"); de tien nieuwste blijven staan, oudere gaan naar de prullenbak.
-// Bij het ophalen voegt ZIB de nieuwste versie samen met wat in deze browser staat: per record
-// wint de nieuwste wijziging. Daarna slaat ZIB automatisch op, kort na elke wijziging.
+// ("InCoyle-gegevens <tijd>.json"); de tien nieuwste blijven staan, oudere gaan naar de prullenbak.
+// Bij het ophalen voegt InCoyle de nieuwste versie samen met wat in deze browser staat: per record
+// wint de nieuwste wijziging. Daarna slaat InCoyle automatisch op, kort na elke wijziging.
 //
 // De zoekfunctie van de koppeling geeft haar antwoord in pagina's en zonder sortering op relevantie.
-// ZIB vraagt daarom om de laatst gewijzigde versie eerst en leest alle pagina's (zie verzamelVersies):
-// zo is de nieuwste versie altijd gevonden en ruimt ZIB ook echt op tot de tien nieuwste.
+// InCoyle vraagt daarom om de laatst gewijzigde versie eerst en leest alle pagina's (zie verzamelVersies):
+// zo is de nieuwste versie altijd gevonden en ruimt InCoyle ook echt op tot de tien nieuwste.
 import { state, exporteer, importeer, opWijziging } from '../state.js';
-import { samenvoegen, vingerafdruk, versieNaam, base64NaarTekst, verzamelVersies, teVerwijderen } from './samenvoegen.js';
+import { samenvoegen, vingerafdruk, versieNaam, base64NaarTekst, nieuwsteEerst, verzamelVersies, teVerwijderen } from './samenvoegen.js';
 
 export const DRIVE_SERVER = 'Google Drive';
 export const DRIVE_TOOLS = ['search_files', 'create_file', 'download_file_content', 'trash_file'];
-const MAP = 'ZIB';
-const PREFIX = 'ZIB-gegevens';
+const MAP = 'InCoyle';
+const OUDE_MAP = 'ZIB';
+const PREFIX = 'InCoyle-gegevens';
 const BEWAAR = 10;
 const MAX_OPRUIMEN = 10; // per synchronisatie hooguit zoveel oude versies naar de prullenbak
 const OPRUIM_MS = 8000; // en niet langer dan dit, zodat een volgende opslag niet hoeft te wachten
@@ -140,18 +141,21 @@ async function roep(tool, invoer, { lezen = false } = {}) {
 }
 
 async function zorgVoorMap() {
-  const r = await roep('search_files', {
-    query: `title = '${MAP}' and mimeType = 'application/vnd.google-apps.folder' and owner = 'me'`,
-    excludeContentSnippets: true, pageSize: 10,
-  }, { lezen: true });
-  const mappen = (r?.files || []).filter((f) => f && f.id)
-    .sort((a, b) => String(a.createdTime || '').localeCompare(String(b.createdTime || '')));
+  const zoekMap = async naam => {
+    const r = await roep('search_files', {
+      query: `title = '${naam}' and mimeType = 'application/vnd.google-apps.folder' and owner = 'me'`,
+      excludeContentSnippets: true, pageSize: 10,
+    }, { lezen: true });
+    return (r?.files || []).filter(f => f?.id)
+      .sort((a, b) => String(a.createdTime || '').localeCompare(String(b.createdTime || '')));
+  };
   const voorkeur = lsGet('zib.drive.map');
-  const gekozen = mappen.find((f) => f.id === voorkeur) || mappen[0];
+  const [huidig, oud] = await Promise.all([zoekMap(MAP), zoekMap(OUDE_MAP)]);
+  const gekozen = [...huidig, ...oud].find(f => f.id === voorkeur) || huidig[0] || oud[0];
   if (gekozen) mapId = gekozen.id;
   else {
     const m = await roep('create_file', { title: MAP, contentMimeType: 'application/vnd.google-apps.folder' });
-    if (!m?.id) throw { code: 'tool_error', message: 'De map ZIB kon niet worden aangemaakt.' };
+    if (!m?.id) throw { code: 'tool_error', message: 'De map InCoyle kon niet worden aangemaakt.' };
     mapId = m.id;
   }
   lsSet('zib.drive.map', mapId);
@@ -160,11 +164,10 @@ async function zorgVoorMap() {
 
 /** Alle versies in de map, nieuwste eerst (alle pagina's van de zoekfunctie, niet alleen de eerste). */
 async function versies() {
-  const { versies: lijst } = await verzamelVersies(
-    (invoer) => roep('search_files', invoer, { lezen: true }),
-    { mapId, prefix: PREFIX },
-  );
-  return lijst;
+  const resultaten = await Promise.all([PREFIX, 'ZIB-gegevens'].map(prefix => verzamelVersies(
+    invoer => roep('search_files', invoer, { lezen: true }), { mapId, prefix },
+  )));
+  return nieuwsteEerst(resultaten.flatMap(r => r.versies));
 }
 
 async function lees(id) {
@@ -172,7 +175,7 @@ async function lees(id) {
   let json;
   try { json = JSON.parse(base64NaarTekst(r?.content)); } catch { json = null; }
   if (!json || json.app !== 'ZIB' || !Array.isArray(json.records)) {
-    throw { code: 'formaat', message: 'De nieuwste versie in de map ZIB is geen leesbaar ZIB-bestand.' };
+    throw { code: 'formaat', message: 'De nieuwste versie in je dossiermap is geen leesbaar InCoyle-bestand.' };
   }
   return json;
 }
@@ -184,7 +187,7 @@ async function schrijf(records) {
   const invoer = { title, parentId: mapId, contentMimeType: 'application/json', disableConversionToGoogleType: true };
   if (tekst.length <= MAX_TEKST) invoer.textContent = tekst;
   else if (bestandsArgumenten) {
-    invoer.base64Content = { $file: { data: new Blob([tekst], { type: 'application/json' }), name: 'zib-gegevens.json', type: 'application/json' } };
+    invoer.base64Content = { $file: { data: new Blob([tekst], { type: 'application/json' }), name: 'InCoyle-gegevens.json', type: 'application/json' } };
   } else {
     throw { code: 'te_groot', message: `De gegevens (${Math.round(tekst.length / 1024)} kB) zijn te groot om in één keer naar Google Drive te sturen. Maak een back-up via Downloads.` };
   }

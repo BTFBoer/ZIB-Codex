@@ -88,7 +88,7 @@ function exportVoorbeeld({ v, model, consolidaties, dossier }) {
 /** Dezelfde JSON-waarden als in model.json, ook voor optionele velden en afgeronde nullen. */
 export function exportModel(alles) {
   const model = {
-    omschrijving: 'Rekenmodel van de fictieve voorbeeldjaarrekeningen (bijzondere groepsvoorbeelden ZIB). Bedragen in hele euro\'s.',
+    omschrijving: 'Rekenmodel van de fictieve voorbeeldjaarrekeningen (bijzondere groepsvoorbeelden InCoyle). Bedragen in hele euro\'s.',
     gegenereerdDoor: 'scripts/voorbeelden/bouw.mjs',
     berekeningsdatum: alles[0].dossier.berekeningsdatum,
     schema: {

@@ -281,7 +281,7 @@ function stapAlgemeen(d, r) {
         <input value="${esc(a.straat || '')}" data-bind="aanvrager.straat" data-type="tekst" placeholder="Straat" aria-label="Straat">
         <input value="${esc(a.woonplaats || '')}" data-bind="aanvrager.woonplaats" data-type="tekst" placeholder="Woonplaats" aria-label="Woonplaats">
       </div>
-      <p class="dempen klein">Adressen worden handmatig ingevoerd; ZIB raadpleegt geen externe adresbestanden. Leg geen BSN of rekeningnummers vast.</p>
+      <p class="dempen klein">Adressen worden handmatig ingevoerd; InCoyle raadpleegt geen externe adresbestanden. Leg geen BSN of rekeningnummers vast.</p>
     </div>
     <div class="bzi-blok">
       <h3>Aanvraag en berekening</h3>
@@ -622,7 +622,7 @@ function stapVerplichtingen(d, r) {
   const heeftVPB = (d.ondernemingen || []).some((o) => soortOndernemer(o.rechtsvorm) === 'VPB');
   const nulNodig = d.soort === 'NUL' || (d.ondernemingen || []).some((o) => o.nulInkomen || o.meenemen === false);
   return `<h1>Geldstromen en verplichtingen</h1>
-    <p class="dempen">Geldstromen met partijen binnen en buiten de structuur, en verplichtingen die de beoordeling of de financieringslast in privé raken. Deze stap staat niet in de rekentool van de bank; ZIB gebruikt de gegevens in de toetsing, de meldingen en het rapport.</p>
+    <p class="dempen">Geldstromen met partijen binnen en buiten de structuur, en verplichtingen die de beoordeling of de financieringslast in privé raken. Deze stap staat niet in de rekentool van de bank; InCoyle gebruikt de gegevens in de toetsing, de meldingen en het rapport.</p>
     ${paneelGeldstromen(d, r)}
     ${paneelZK(d)}
     ${heeftVPB ? paneelRC(d, r) : ''}

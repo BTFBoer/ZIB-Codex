@@ -40,7 +40,7 @@ export function toetsinkomenNaBegrenzing(kader, bedrag, inkomen, beleid, soort) 
   if (soort === 'NUL') return { ...uit, bedrag: 0, box1: 0, box2: 0, indicatieBron: 'kader' };
   const indicatieBron = beleid?.rekenBron || beleid?.indicatieBron || 'kader';
   const bron = beleid || (kader.familie === 'ABN' ? abnToetsboxen(inkomen) : inkomen);
-  const beleidsBron = { 'nhg-referentie': 'NHG-referentie', 'zib-jaargrondslag': 'ZIB-jaargrondslag', kader: 'Berekende indicatie' };
+  const beleidsBron = { 'nhg-referentie': 'NHG-referentie', 'zib-jaargrondslag': 'InCoyle-jaargrondslag', kader: 'Berekende indicatie' };
   const boxBron = bron?.boxBron || (beleid ? beleidsBron[indicatieBron] : null);
   const boxen = begrensBoxen(bedrag, bron?.box1, bron?.box2);
   return { bedrag: rond2(bedrag), ...boxen, indicatieBron, boxBron, verdeling: bron?.verdeling || boxen.verdeling, toelichting: beleid?.rekenToelichting || null };

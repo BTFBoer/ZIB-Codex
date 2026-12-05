@@ -71,7 +71,7 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
     && grondslag.vergelijkOpNhg === true && !grondslag.geenReferentie && Number.isFinite(nhgBedrag) && nhgInkomenBeschikbaar(nhg);
   if (referentie) {
     indicatie = Math.max(0, nhgBedrag);
-    stappen.push({ fase: 'grondslag', label: 'ZIB-vergelijkingsindicatie op NHG-grondslag', formule: 'Berekening op dezelfde broninvoer. De geldverstrekker beoordeelt deze situatie afzonderlijk.', waarde: indicatie });
+    stappen.push({ fase: 'grondslag', label: 'InCoyle-vergelijkingsindicatie op NHG-grondslag', formule: 'Berekening op dezelfde broninvoer. De geldverstrekker beoordeelt deze situatie afzonderlijk.', waarde: indicatie });
   }
   if (maximum !== null && indicatie !== null && indicatie > maximum) {
     indicatie = maximum;
@@ -174,7 +174,7 @@ export function toetsBeleidsprofiel(profiel, dossier, analyses, ctx, nhg) {
     methode: extern ? 'extern' : grondslag.methode || (profiel.methode === 'extern' ? 'eigen' : profiel.methode),
     bronpunten: grondslag.bronpunten || [],
     berekendToetsinkomen, rekenBron: berekendToetsinkomen === null ? null : referentie ? 'nhg-referentie' : grondslag.rekenBron || 'kader',
-    rekenToelichting: [referentie && 'ZIB berekent deze vergelijking op NHG-grondslag. De geldverstrekker of rekenexpert beoordeelt de specifieke aanvraag.',
+    rekenToelichting: [referentie && 'InCoyle berekent deze vergelijking op NHG-grondslag. De geldverstrekker of rekenexpert beoordeelt de specifieke aanvraag.',
       grondslag.rekenToelichting].filter(Boolean).join(' ') || null,
     bedrag, indicatie, indicatieBron: indicatie === null ? null : referentie ? 'nhg-referentie' : grondslag.rekenBron || 'kader',
     balansgrondslag: !grondslag.geenReferentie && !afwijzing &&

@@ -244,16 +244,16 @@
   background: var(--groen-donker);
   color: #fff;
 }
-.reken-inkomenstabel thead tr:first-child th small, .reken-toetsingstabel thead th small { color: #e2f0ee; }
+.reken-inkomenstabel thead tr:first-child th small, .reken-toetsingstabel thead th small { color: var(--merk-ivoor); }
 .reken-inkomenstabel th.reken-tabelkop { text-align: left; }
-.reken-inkomenstabel tbody th, .reken-inkomenstabel tbody td { background: var(--info-bg); }
+.reken-inkomenstabel tbody th, .reken-inkomenstabel tbody td { background: var(--mint-zacht); }
 .reken-inkomenstabel tfoot th, .reken-inkomenstabel tfoot td { border-top: 2px solid var(--accenttekst); }
 .reken-inkomenstabel tfoot tr.totaal td.reken-uitkomstbedrag { background: var(--att-bg); color: var(--att); }
 .reken-inkomenstabel tfoot td.reken-uitkomstbedrag small { color: inherit; opacity: .85; white-space: normal; }
-.reken-inkomenstabel caption { caption-side: top; text-align: left; padding: 0 0 .65rem; color: var(--tekst-zacht, #465b56); font-size: .9rem; }
+.reken-inkomenstabel caption { caption-side: top; text-align: left; padding: 0 0 .65rem; color: var(--grijs); font-size: .9rem; }
 .reken-inkomenstabel tbody tr.reken-box2-post > * { background: var(--vlak); }
 .reken-inkomenstabel .reken-box2-post th { padding-inline-start: 1.65rem; }
-.reken-inkomenstabel .reken-bedrijf-box2 { display: block; color: var(--tekst-zacht, #465b56); font-weight: 500; font-size: .75rem; }
+.reken-inkomenstabel .reken-bedrijf-box2 { display: block; color: var(--grijs); font-weight: 500; font-size: .75rem; }
 .reken-inkomenstabel .reken-box2-post th small { max-width: 32ch; font-weight: normal; }
 .reken-inkomenstabel tbody tr.reken-aanpassing > * { background: var(--vlak); font-style: italic; }
 /* Rekenwijzen: niet aangeboden = grijs en leeg, toegepast = vet */

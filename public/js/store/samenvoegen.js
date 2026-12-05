@@ -45,9 +45,9 @@ export function isVersieNaam(prefix, titel) {
 
 const aflopend = (a, b) => (a < b ? 1 : a > b ? -1 : 0);
 
-/** Versies van nieuw naar oud: de naam bevat het tijdstip; bij gelijke naam beslist het aanmaaktijdstip. */
+/** De bestandsnamen eindigen op het tijdstip, ook bij versies met de oude productnaam. */
 export function nieuwsteEerst(versies = []) {
-  return [...(versies || [])].sort((a, b) => aflopend(String(a?.title || ''), String(b?.title || ''))
+  return [...(versies || [])].sort((a, b) => aflopend(String(a?.title || '').split(' ').at(-1), String(b?.title || '').split(' ').at(-1))
     || aflopend(String(a?.createdTime || ''), String(b?.createdTime || '')));
 }
 

@@ -141,7 +141,7 @@ function controleerDossier({ v, model, consolidaties, dossier }) {
   const t = dossier.nummer;
   for (const o of dossier.ondernemingen) {
     for (const [y, j] of Object.entries(o.jaren)) {
-      gelijk(balansTotalen(j.balans).VERSCHIL, 0, `${t} ${o.naam} ${y}: ZIB-balans sluit niet`);
+      gelijk(balansTotalen(j.balans).VERSCHIL, 0, `${t} ${o.naam} ${y}: InCoyle-balans sluit niet`);
       const bron = o.jaren[y];
       if (bron.bzi && (bron.bzi.omzet !== undefined || bron.bzi.ev !== undefined)) fout(`${t} ${o.naam} ${y}: totaalposten naast detailcijfers`);
     }

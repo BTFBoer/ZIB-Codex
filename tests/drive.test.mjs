@@ -35,6 +35,10 @@ test('Vingerafdruk verandert bij wijziging of verwijdering, niet bij volgorde', 
 
 test('Versienaam sorteert op tijd en base64 met UTF-8 wordt goed gelezen', () => {
   assert.equal(versieNaam('ZIB-gegevens', new Date('2026-10-07T19:37:17.609Z')), 'ZIB-gegevens 2026-10-07T19-37-17Z.json');
+  const eerder = { title: versieNaam('ZIB-gegevens', new Date('2026-12-03T19:37:17Z')) };
+  const later = { title: versieNaam('InCoyle-gegevens', new Date('2026-12-04T19:37:17Z')) };
+  assert.deepEqual(nieuwsteEerst([eerder, later]), [later, eerder]);
+  assert.deepEqual(teVerwijderen([eerder, later], 1), [eerder]);
   assert.ok(versieNaam('P', new Date('2026-10-07T19:37:18Z')) > versieNaam('P', new Date('2026-10-07T19:37:17Z')));
   const tekst = JSON.stringify({ app: 'ZIB', naam: 'Coöperatie € 1.000' });
   const b64 = Buffer.from(tekst, 'utf8').toString('base64');

@@ -6,7 +6,7 @@
 // alle toetsjaren direct 100% van de aandelen en is Earth Bidco B.V. een derde (financier en houder van 33,9%
 // van Renewi Europe B.V.).
 //
-// Gebroken boekjaar (1 april - 31 maart). Het jaar in ZIB is het boekjaar dat in dat kalenderjaar begint:
+// Gebroken boekjaar (1 april - 31 maart). Het jaar in InCoyle is het boekjaar dat in dat kalenderjaar begint:
 // 2023 = 2023/2024, 2024 = 2024/2025, 2025 = 2025/2026; het lopende boekjaar 2026/2027 is het controlejaar.
 
 const k = (x) => Math.round(x * 1000); // bronbedragen x € 1.000 naar euro's
@@ -198,7 +198,7 @@ Kernactiviteiten
 - Activiteiten: omzet 2025/2026 € 1.752 mln (Nederland 66%, België 31%), gemiddeld 5.675 medewerkers.
 
 Bijzonderheden
-- Gebroken boekjaar (1 april - 31 maart). Jaar in ZIB = boekjaar dat in dat kalenderjaar begint: 2023 = 2023/2024, 2024 = 2024/2025, 2025 = 2025/2026. Het lopende boekjaar 2026/2027 is het controlejaar; tussentijdse cijfers ontbreken.
+- Gebroken boekjaar (1 april - 31 maart). Jaar in InCoyle = boekjaar dat in dat kalenderjaar begint: 2023 = 2023/2024, 2024 = 2024/2025, 2025 = 2025/2026. Het lopende boekjaar 2026/2027 is het controlejaar; tussentijdse cijfers ontbreken.
 - Buitenlandse vennootschap (Schots recht, gevestigd en belastingplichtig in het Verenigd Koninkrijk).
 - Boekjaar 2022/2023 (alleen ter informatie): omzet € 1.892 mln, resultaat na belastingen € 66,6 mln, toe te rekenen aan de aandeelhouder € 62,9 mln.`,
   financieelOnderneming: {

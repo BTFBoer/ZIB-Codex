@@ -14,7 +14,7 @@ export function beleidInvoer(d, r, { analyse = false } = {}) {
   const bewijs = d.soort !== 'NUL' && (r.beleid?.methode === 'extern' || p.ikvOptioneel);
   const offertedatum = d.datumBindendAanbod ?? (p.id === 'NIBC' ? invoer.nibcAanboddatum : '');
   const datumveld = veld('Datum bindend aanbod', 'datumBindendAanbod', offertedatum, { ...render, type: 'datum',
-    hint: 'Voor het hele dossier. Zolang de offertedatum openstaat, gebruikt ZIB de berekeningsdatum.' });
+    hint: 'Voor het hele dossier. Zolang de offertedatum openstaat, gebruikt InCoyle de berekeningsdatum.' });
   const extra = (p.extraVelden || []).map(({ key, label, type, opties, hint, standaard }) => {
     const bind = `${pad}.${key}`;
     const waarde = invoer[key] ?? standaard;

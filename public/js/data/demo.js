@@ -557,6 +557,7 @@ export function migreerOefenleerpunten(d) {
 function standaardOefenbron(id) {
   if (id === 'dos_demo_icon') return iconRecords()[0];
   if (id === 'dos_demo_renewi') return renewiRecords().find(d => d.id === id);
+  if (id.startsWith('dos_demo_groep_')) return groepRecords().find(d => d.id === id);
   if (id.startsWith('dos_demo_praktijk_')) return praktijkRecords().find(d => d.id === id);
   return (id === 'dos_demo_bijzonder_getijwerk' ? concernRecords() : bijzondereRecords()).find(d => d.id === id);
 }
@@ -565,19 +566,31 @@ function standaardOefenbron(id) {
 // 0154 kende twee geleverde notitieversies. Bij 0150, 0154 en 0157 is ook de
 // oorspronkelijke invoer met alleen de actuele standaardnotitie herkenbaar.
 const historischeOefenbronnen = {
-  dos_demo_icon: ['531528e9fe149817de8a21ae9b13fe6b4d40002fa836e09b067523e04462285f'],
-  dos_demo_renewi: ['731c38cf521504f3a57a649604d008f9f22b92d2717323d067485cd5b68402b9'],
+  dos_demo_icon: ['531528e9fe149817de8a21ae9b13fe6b4d40002fa836e09b067523e04462285f',
+    '8944a53202e8113cea1f53d82d3cf16d19d9ced218358faac3f10df0964dc1be'],
+  dos_demo_renewi: ['731c38cf521504f3a57a649604d008f9f22b92d2717323d067485cd5b68402b9',
+    '88d7352c8941f3ee134aed3e06631ff72f98979811098596ec938a32a2672c86'],
   dos_demo_praktijk_minderheid: ['aab4ef0f3b9a7321dd9819983ea57bc79a9987bf6464504989f306a51ce8a2fe'],
-  dos_demo_praktijk_ez: ['682e14cc51aec873d3e93e6c3a9c6fb5adc663ba72a42766c5682ca5f6519556'],
+  dos_demo_praktijk_ez: ['682e14cc51aec873d3e93e6c3a9c6fb5adc663ba72a42766c5682ca5f6519556',
+    '99c68bdbcaeb2bda607f2cdbc2944cdcadda3e29cf0ec1c3bcede64bc3174ed6'],
   dos_demo_praktijk_nul: ['8014e3d0ff156bef800563ae47c7ea3e430a57871d2611e5613af7938f5e1399', '4677b538758e3edb47bb9498359205fcc323062478d89f191bf8c4240e4ea6a6',
     '3a54590c83529a037575628ee64a45f454248ba1499d40f16b7de9f2447a731c'],
   dos_demo_praktijk_onvolledig: ['f8da998a40aab0742ce106ab02cf6829197c631e3782fcb7dd7a20855e9ab9a1',
     'c189f320cb024000dbe246ec2b102192243cf404d7f5173bc55c8370cd41dc92'],
-  dos_demo_bijzonder_inbreng: ['ce9fc8b3ba4def9bc50c884a6c574b4208594a924a24a6cece424b7b1bdaafdc', '7177661cfc41758078240206ee0cf761ef7a5f1095ba3a2b8bd4197c4d93a58a'],
-  dos_demo_bijzonder_verkoop: ['0b253f07ff676305a3ae85313ac6bded4313081a2b122cdcf8cc0e7c0c50a836'],
-  'dos_demo_bijzonder_gebroken-boekjaar': ['1ee9237f48530d8f04c7d6f71b6a37d667a2024101016e55d4dd3607d4a23ff1', '2bf9bbc51d8967bdee58206ed2bc64d350388fa41f4dd0156120df0adb3798f8', '869cebbbb9a36967a53bc6b777efdc64a0c50deb34306bb485b9d9c1c2b498fe'],
-  dos_demo_bijzonder_maatschap: ['d352fea5931392449cdea120ac66c42ce7523a6c0a289b37cc35f76885d8b551'],
+  dos_demo_bijzonder_inbreng: ['ce9fc8b3ba4def9bc50c884a6c574b4208594a924a24a6cece424b7b1bdaafdc', '7177661cfc41758078240206ee0cf761ef7a5f1095ba3a2b8bd4197c4d93a58a',
+    'f4d36e062c63b32b0409d10ba4579fb95b040d91b83024ae9f91d2915a439ea1'],
+  dos_demo_bijzonder_verkoop: ['0b253f07ff676305a3ae85313ac6bded4313081a2b122cdcf8cc0e7c0c50a836',
+    '934eb3c3ece3841cc344e2fd184b872cb53c8839c8051d74bf5b191c65dd313e'],
+  'dos_demo_bijzonder_gebroken-boekjaar': ['1ee9237f48530d8f04c7d6f71b6a37d667a2024101016e55d4dd3607d4a23ff1', '2bf9bbc51d8967bdee58206ed2bc64d350388fa41f4dd0156120df0adb3798f8', '869cebbbb9a36967a53bc6b777efdc64a0c50deb34306bb485b9d9c1c2b498fe',
+    'fdce28e433e861cd014a751778d65aa4a6a15a2e99ec896f6af058aca4c80c4f'],
+  dos_demo_bijzonder_maatschap: ['d352fea5931392449cdea120ac66c42ce7523a6c0a289b37cc35f76885d8b551',
+    'de1c1eba0a428bcc7705a3a12e74cffe3a16364682d1995f623ba8f8818efb27'],
   dos_demo_bijzonder_getijwerk: ['5c834b9a95c3fb99008e4e9528f8b1d73cb644e2ce016c8346038772e978924f', '3d95e258ce66f37bb2aeb1ff0abc566079f6d45ee5978b482fac0d49a8d7bbc5'],
+  dos_demo_groep_echtpaar: ['35fa4f984d060a8a8498056f8aa3a64eb92ccac61635ae74a8c6fd3cf0c01d43'],
+  dos_demo_groep_buyin: ['55dfae6b3481d913d68479d23c061a91c61b82e36595d326fbb4697a55083542'],
+  dos_demo_groep_mengvorm: ['a54990d21dda2dc631200259058c91c0d9f68791d80dfe5b3b2939e7c70e313c'],
+  dos_demo_bijzonder_prioriteit: ['92affcecea68d1f52195006ccb965e8821656f34a3127829749fd8f673b0eb51'],
+  'dos_demo_bijzonder_fiscale-eenheid': ['b08e3477749e3e945d6178db71b00b1e8dbb78e06ae19266e59700b908de4da7'],
 };
 
 /** Alleen eerder lokaal ingevoegde, volledig ongewijzigde oefendossiers bijwerken. */

@@ -26,4 +26,4 @@ createServer(async (req, res) => {
   } catch (e) {
     res.writeHead(500, { 'content-type': 'text/plain' }).end(String(e));
   }
-}).listen(port, () => console.log(`ZIB draait op http://localhost:${port}`));
+}).listen(port, () => console.log(`InCoyle draait op http://localhost:${port}`));

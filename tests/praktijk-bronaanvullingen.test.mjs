@@ -37,6 +37,7 @@ function eerdereVersie(standaard, metLoon = false) {
   const d = structuredClone(standaard);
   d.broncontrole.controlepunten.pop();
   if (d.nummer === 'ZIB-2026-0132') {
+    d.broncontrole.controlepunten[0] = d.broncontrole.controlepunten[0].replaceAll('InCoyle', 'ZIB');
     delete d.ondernemingen[0].medewerkers;
     for (const [jaar, ev, bt, va, kvv, voorraad, omzet, nettowinst] of historie) {
       const j = d.ondernemingen[0].jaren[jaar];
@@ -67,6 +68,7 @@ function eerdereVersie(standaard, metLoon = false) {
 test('Renewi: het in de oefenaanvraag vastgelegde 100%-belang neemt werkelijk ontvangen privédividend mee bij Lloyds', async () => {
   const standaard = renewiRecords().find(d => d.nummer === 'ZIB-2026-0103');
   const oud = { ...structuredClone(standaard), version: 1, updated_at: standaard.gewijzigd };
+  oud.notities.algemeen = oud.notities.algemeen.replaceAll('InCoyle', 'ZIB');
   delete oud.beleidsinvoer;
   const eigen = structuredClone(oud);
   eigen.beleidsinvoer = { LLOYDS: { gezamenlijkVolledigBelang: false } };

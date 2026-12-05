@@ -380,7 +380,7 @@ export function render({ behoudScroll = false } = {}) {
   if (route.pagina === 'login') {
     if (state.modus === 'cloud') { navigeerZonderVraag('#/klanten'); return; }
     app.innerHTML = renderLogin();
-    document.title = 'ZIB | Aanmelden';
+    document.title = 'InCoyle | Aanmelden';
     return;
   }
   let inhoud = '';
@@ -417,7 +417,7 @@ export function render({ behoudScroll = false } = {}) {
     default: inhoud = leeg('Pagina niet gevonden.', '<a class="knop" href="#/klanten">Naar aanvragen</a>');
   }
   app.innerHTML = `${balk(MENU_KEY[route.pagina] || '')}${banners()}<main class="pagina${breed ? ' breed' : ''}" id="main" tabindex="-1">${inhoud}</main>`;
-  document.title = `ZIB | ${titel}`;
+  document.title = `InCoyle | ${titel}`;
   if (behoudScroll) window.scrollTo(0, y);
   naRender();
   if (route.pagina === 'brongegevens') vulBronoverzicht(app.querySelector('[data-bronoverzicht]'), lijst('dossier'), route.dossier);
@@ -1414,7 +1414,7 @@ const ACTIES = {
     if (window.ZIB_ARTIFACT) {
       const el = document.getElementById('kern-plaktekst');
       if (el) { el.value = s; el.focus(); el.select(); }
-    } else downloadBestand('ZIB-kerncijfers.tsv', `\uFEFF${s}`, 'text/tab-separated-values;charset=utf-8');
+    } else downloadBestand('InCoyle-kerncijfers.tsv', `\uFEFF${s}`, 'text/tab-separated-values;charset=utf-8');
   },
   'kern-plak-voorstel'() {
     const el = document.getElementById('kern-plaktekst');
@@ -1671,7 +1671,7 @@ const ACTIES = {
   },
   'meekijken-toestemming'() {
     openModaal('Meekijken in een dossier', `<p>Met toestemming van de behandelaar kijk je vandaag mee in een dossier. Het dossier krijgt een lichtgele achtergrond in de aanvragenlijst (alleen vandaag).</p>
-      <label class="veld"><span>Dossiernummer *</span><input name="nummer" placeholder="ZIB-${new Date().getFullYear()}-0001" autocomplete="off"></label>
+      <label class="veld"><span>Dossiernummer *</span><input name="nummer" placeholder="InCoyle-${new Date().getFullYear()}-0001" autocomplete="off"></label>
       <label class="check" style="margin-top:10px"><input type="checkbox" name="toestemming"><span>Toestemming ontvangen om vandaag mee te kijken *</span></label>`,
     '<button class="knop" data-actie="meekijken-bevestig">Bevestig</button>');
   },
@@ -2094,7 +2094,7 @@ const ACTIES = {
     gbVoorbeeld = null;
     const { jaren, kandidaatC } = roosterJaren(d);
     const laatsteJaar = Math.max(...jaren.filter((y) => y !== kandidaatC));
-    openModaal(`Grootboek importeren: ${o.naam}`, `<p class="dempen">Plak een grootboek- of saldibalans (rekening; omschrijving; saldo of debet; credit) of kies een CSV-bestand. ZIB verdeelt de rekeningen volgens het decimale rekeningschema (zie Downloads) en toont eerst een voorbeeld.</p>
+    openModaal(`Grootboek importeren: ${o.naam}`, `<p class="dempen">Plak een grootboek- of saldibalans (rekening; omschrijving; saldo of debet; credit) of kies een CSV-bestand. InCoyle verdeelt de rekeningen volgens het decimale rekeningschema (zie Downloads) en toont eerst een voorbeeld.</p>
       <div class="raster-3" style="grid-template-columns:1fr 1fr 2fr">
         <label class="veld"><span>Jaar</span><select name="jaar">${jaren.map((y) => `<option${y === laatsteJaar ? ' selected' : ''}>${y}</option>`).join('')}</select></label>
         <label class="veld"><span>Rechtsvorm</span><input value="${esc(RECHTSVORMEN[o.rechtsvorm]?.label || o.rechtsvorm)}" disabled></label>
@@ -2149,7 +2149,7 @@ const ACTIES = {
   },
   'download-grootboeksjabloon'() {
     const tekst = 'Rekening;Omschrijving;Debet;Credit\n001;Gebouwen;100000;0\n011;Afschrijving gebouwen (cumulatief);0;20000\n040;Aandelenkapitaal;0;18000\n110;Bank;40000;0\n140;Crediteuren;0;12000\n800;Omzet;0;150000\n410;Directe loonkosten;50000;0\n';
-    downloadBestand('zib-grootboek-sjabloon.csv', tekst, 'text/csv');
+    downloadBestand('InCoyle-grootboek-sjabloon.csv', tekst, 'text/csv');
   },
 
   // ---- Dossier: fiattering ------------------------------------------------
@@ -2281,7 +2281,7 @@ const ACTIES = {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rapport ${esc(d.nummer || '')}</title>
+<title>InCoyle | Rapport ${esc(d.nummer || '')}</title>
 <style>${css}</style>
 </head>
 <body>
@@ -2292,7 +2292,7 @@ const ACTIES = {
   },
   async 'drive-koppel'() {
     const r = await synchroniseer();
-    if (r) toast(r.opgehaald ? `Google Drive gekoppeld: ${r.opgehaald} ${r.opgehaald === 1 ? 'record' : 'records'} opgehaald.` : 'Google Drive gekoppeld: je dossiers staan in de map ZIB.');
+    if (r) toast(r.opgehaald ? `Google Drive gekoppeld: ${r.opgehaald} ${r.opgehaald === 1 ? 'record' : 'records'} opgehaald.` : 'Google Drive gekoppeld: je dossiers staan in je dossiermap.');
   },
   async 'drive-sync'() {
     const r = await synchroniseer();
@@ -2515,7 +2515,7 @@ const ACTIES = {
   async export() {
     try {
       const json = await exporteer();
-      downloadBestand(`zib-backup-${todayISO()}.json`, JSON.stringify(json, null, 2));
+      downloadBestand(`InCoyle-backup-${todayISO()}.json`, JSON.stringify(json, null, 2));
     } catch (e) {
       toast(`Back-up mislukt: ${e.message}`);
     }
@@ -2525,7 +2525,7 @@ const ACTIES = {
     if (!bestand) return;
     try {
       const json = JSON.parse(await bestand.text());
-      if (!Array.isArray(json.records)) throw new Error('Geen geldig ZIB-back-upbestand.');
+      if (!Array.isArray(json.records)) throw new Error('Geen geldig InCoyle-back-upbestand.');
       if (!(await bevestig(`${json.records.length} records terugzetten? Bestaande records met hetzelfde id worden overschreven.`, 'Terugzetten'))) return;
       const uitkomst = await importeer(json);
       if (typeof uitkomst === 'number') toast(`${uitkomst} records teruggezet.`);
@@ -2537,7 +2537,7 @@ const ACTIES = {
   },
   'download-formats'() {
     const tekst = Object.entries(FORMATS).map(([k, v]) => `### ${k}\n${v}`).join('\n\n');
-    downloadBestand('zib-formats-dossieraantekeningen.txt', tekst, 'text/plain');
+    downloadBestand('InCoyle-formats-dossieraantekeningen.txt', tekst, 'text/plain');
   },
   'wis-kaderfilter'() { filterToetskaders(true); document.querySelector('[data-beleid-zoek]')?.focus(); },
   'naar-kader'(el, e) {
@@ -2656,7 +2656,7 @@ function voerUit(actie, el, e) {
     if (!globalThis.ZIB_LOCAL_PRIVATE) initDrive();
   } catch (e) {
     console.error(e);
-    app.innerHTML = `<div class="pagina"><div class="melding niet_akkoord">ZIB kon niet starten: ${esc(e.message || String(e))}</div></div>`;
+    app.innerHTML = `<div class="pagina"><div class="melding niet_akkoord">InCoyle kon niet starten: ${esc(e.message || String(e))}</div></div>`;
   }
 })();
 

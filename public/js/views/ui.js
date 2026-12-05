@@ -198,7 +198,7 @@ if (globalThis.ZIB_ARTIFACT && typeof globalThis.claude?.use === 'function') {
 function toonKopie(naam, inhoud, reden = '') {
   const tekst = typeof inhoud === 'string' ? inhoud : null;
   openModaal(`Downloaden: ${naam}`,
-    `<p class="dempen klein">${esc(reden || 'In deze voorbeeldweergave kan ZIB geen bestanden opslaan.')} ${tekst !== null
+    `<p class="dempen klein">${esc(reden || 'In deze voorbeeldweergave kan InCoyle geen bestanden opslaan.')} ${tekst !== null
       ? 'Kopieer de inhoud hieronder, of download het bestand in de losse demo of je eigen installatie.'
       : 'Download dit bestand in de losse demo of je eigen installatie.'}</p>
     ${tekst !== null ? `<textarea id="download-tekst" class="mono" rows="12" readonly aria-label="Inhoud van ${esc(naam)}">${esc(tekst)}</textarea>` : ''}`,

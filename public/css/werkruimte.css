@@ -1,23 +1,16 @@
-/* ZIB Werkruimte. Bestaande invoer, tabellen en themavoorkeuren blijven beschikbaar. */
+/* InCoyle – navigatie en werkruimte. */
 :root {
   --radius: 10px;
-  --font: "Segoe UI", system-ui, -apple-system, sans-serif;
-  --werk-donker: #112e2c;
-  --werk-licht: #d8eee7;
-  --werk-accent: #dbf585;
-  --schaduw: 0 2px 7px rgb(15 47 42 / 6%);
+  --schaduw: 0 2px 7px rgb(13 43 35 / 6%);
 }
-.balk { background: var(--werk-donker); }
-.naar-inhoud { position: absolute; z-index: 20; inset: 5px auto auto 8px; transform: translateY(-180%); padding: 8px 12px; border: 2px solid var(--werk-donker); background: var(--vlak); color: var(--inkt); font: inherit; border-radius: 6px; }
+.balk { background: var(--merk-groen); color: var(--merk-ivoor); }
+.balk :focus-visible { outline-color: var(--merk-goud); }
+.naar-inhoud { position: absolute; z-index: 20; inset: 5px auto auto 8px; transform: translateY(-180%); padding: 8px 12px; border: 2px solid var(--merk-goud); background: var(--vlak); color: var(--inkt); font: inherit; border-radius: 6px; }
 .naar-inhoud:focus { transform: none; }
-.woordmerk { flex-direction: row; align-items: center; gap: 10px; flex-shrink: 0; }
-.woordmerk .woordmerk-teken { display: grid; place-items: center; margin: 0; opacity: 1; width: 35px; height: 35px; border-radius: 9px; color: var(--werk-donker); background: var(--werk-accent); }
-.woordmerk-teken .ico { width: 20px; height: 20px; }
-.woordmerk .woordmerk-tekst { display: grid; gap: 2px; margin: 0; opacity: 1; }
-.woordmerk b { font-size: 20px; }
-.woordmerk b::after { content: none; }
-.woordmerk .woordmerk-tekst span { margin: 0; font-size: 10px; letter-spacing: .025em; white-space: nowrap; }
-.menu > a.actief { border-bottom-color: var(--werk-accent); }
+.woordmerk { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; padding-right: 6px; }
+.woordmerk .incoyle-monogram { display: block; width: 28px; height: 36px; }
+.woordmerk .incoyle-woordmerk { display: block; width: 82px; height: auto; }
+.menu > a.actief { border-bottom-color: var(--merk-goud); }
 .balk-rechts { flex-shrink: 0; }
 .menu-meer { flex-shrink: 0; }
 @media (max-width: 1260px) {
@@ -26,7 +19,7 @@
   .balk-binnen { justify-content: space-between; }
 }
 .werkstart { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 8px 0 20px; }
-.werkstart h1 { margin: 0; color: var(--inkt); font-size: clamp(32px, 3.5vw, 46px); line-height: 1.08; letter-spacing: -.045em; }
+.werkstart h1 { margin: 0; color: var(--inkt); font-family: var(--font-kop); font-size: clamp(32px, 3.5vw, 44px); font-weight: 500; line-height: 1.1; letter-spacing: -.035em; }
 .werkstart-acties { display: flex; flex-wrap: wrap; gap: 8px; }
 .werkstart-acties .knop.sec[aria-pressed="true"] { background: var(--mint); border-color: var(--accenttekst); }
 .opslag-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -45,8 +38,14 @@
 .werkkaart b { display: block; font-size: 24px; line-height: 1.1; letter-spacing: -.04em; }
 .werkkaart b + span { display: block; color: var(--grijs); font-size: 13px; margin-top: 3px; }
 .rapport { min-width: 0; padding: clamp(15px, 3vw, 38px); }
-.rapport-kop { border-bottom: 1px solid var(--lijn); padding-bottom: 15px; margin-bottom: 18px; }
-.rapport h1 { font-size: clamp(25px, 4vw, 38px); letter-spacing: -.035em; }
+.rapport-kop { display: flow-root; border-bottom: 1px solid var(--merk-goud); padding-bottom: 18px; margin-bottom: 20px; }
+.rapport-merk { float: right; display: flex; align-items: center; gap: 7px; color: var(--inkt); margin: 1px 0 12px 20px; }
+.rapport-merk .incoyle-monogram { display: block; width: 22px; height: 30px; }
+.rapport-merk .incoyle-woordmerk { display: block; width: 76px; height: auto; }
+@media screen and (max-width: 680px) {
+  .rapport-merk { float: none; margin: 0 0 18px; }
+}
+.rapport h1 { font-family: var(--font-kop); font-weight: 500; font-size: clamp(27px, 4vw, 38px); letter-spacing: -.03em; }
 .rapport .kern { background: var(--mint-zacht); border: 1px solid var(--lijn); padding: clamp(14px, 2vw, 24px); }
 .rapport .kern .bedrag-groot { font-size: clamp(28px, 4vw, 46px); letter-spacing: -.045em; border-bottom: 0; }
 .rapport-fiatstatus { font-size: 12px; color: var(--grijs); margin-left: 6px; }
@@ -126,6 +125,7 @@
 }
 @media print {
   .rapport { padding: 0; }
+  .rapport-merk { color: var(--merk-groen); print-color-adjust: exact; }
   .rapport-disclaimer { break-inside: avoid-page; margin-top: 12pt; padding-top: 6pt; font-size: 9pt; }
   .rapport-analysetabel { width: 100%; }
   .rapport .rapport-analysetabel th, .rapport .rapport-analysetabel td { padding: 2pt 4pt; line-height: 1.15; font-variant-numeric: tabular-nums; }

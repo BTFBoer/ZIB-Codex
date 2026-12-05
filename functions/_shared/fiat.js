@@ -146,7 +146,7 @@ export function beveiligDossier(actor, vorige, volgende, { nu = new Date().toISO
     return afwijzing('De dossierinhoud is vergrendeld tijdens de tweede beoordeling en na akkoord.');
   }
   if (!vorige && (fiat.eerste || fiat.tweede?.resultaat || getekendeDossierfase(volgende))) {
-    return afwijzing('Een nieuw dossier doorloopt de eerste en tweede beoordeling in ZIB.');
+    return afwijzing('Een nieuw dossier doorloopt de eerste en tweede beoordeling in InCoyle.');
   }
   if (laatsteFiatAkkoord(oudFiat) || vorige?.status === 'afgerond') {
     if (eersteGewijzigd || tweedeGewijzigd || statusGewijzigd || !gelijk(vorige.fiatteur, volgende.fiatteur)) return afwijzing('Maak een herbeoordeling voor een afgerond dossier.');
